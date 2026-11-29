@@ -5,20 +5,21 @@
  */
 
 import { GoogleGenAI, GenerateContentParameters, GenerateContentResponse } from '@google/genai';
+import { getServerConfig } from '../config.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-4-hydrogen';
 
 const LEGACY_MODEL_PATTERN = /^(gemini-(1\.|2\.0)|gemini-pro)/i;
 
 export function resolveGeminiModel(requested?: string): string {
-  const candidate = String(requested || process.env.MRS_GEMINI_MODEL || '').trim();
+  const candidate = String(requested || getServerConfig().geminiModel || '').trim();
   if (!candidate || LEGACY_MODEL_PATTERN.test(candidate)) {
     return GEMINI_DEFAULT_MODEL;
   }
   return candidate;
 }
 
-export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY || ''): GoogleGenAI | null {
+export function createGeminiClient(apiKey = getServerConfig().geminiApiKey): GoogleGenAI | null {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey || cleanKey === 'MY_GEMINI_API_KEY') {
     return null;

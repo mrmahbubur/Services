@@ -41,6 +41,7 @@ import {
 } from './security/auth.js';
 import { buildContext7Manifest } from './context7/index.js';
 import { runVibeSecAudit, vibesecHeadersMiddleware } from './security/vibesec.js';
+import { getServerConfig, getAllowedOrigins } from './config.js';
 import { runPlaywrightMcpSuite } from './tests/playwrightMcp.js';
 import {
   OrderRecord,
@@ -258,19 +259,70 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   if (typeof app.set === 'function') {
     app.set('trust proxy', 1);
   }
+  if (typeof app.disable === 'function') {
+    app.disable('x-powered-by');
+  }
   app.use(vibesecHeadersMiddleware);
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const rawOrigin = req.headers.origin;
+    if (rawOrigin) {
+      const normalizedOrigin = String(rawOrigin).trim().toLowerCase();
+      const requestHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+      const allowedOrigins = getAllowedOrigins(requestHost);
+      if (!allowedOrigins.has(normalizedOrigin)) {
+        return res.status(403).json({ success: false, error: 'Cross-origin request blocked by CORS policy.' });
+      }
+      res.setHeader('Access-Control-Allow-Origin', rawOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Timestamp,X-Signature');
+      if (req.method === 'OPTIONS') {
+        return res.sendStatus(204);
+      }
+    } else if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    return next();
+  });
   app.use(express.json({ limit: '15mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-  const ai = options.ai || createGeminiClient(process.env.GEMINI_API_KEY);
+  const cfg = getServerConfig();
+  const ai = options.ai || createGeminiClient(cfg.geminiApiKey);
 
   const GEMINI_MODEL = resolveGeminiModel();
-  const OWNER_EMAIL = process.env.OWNER_EMAIL || 'mr216873@gmail.com';
-  const ENV_ADMIN_PASSWORD = process.env.MRS_ADMIN_PASSWORD?.trim() || '';
-  const SMS_SIGNING_KEY = process.env.MRS_SMS_SIGNING_KEY || crypto.randomBytes(24).toString('hex');
-  const INGEST_SECRET = process.env.MRS_INGEST_SECRET || crypto.randomBytes(32).toString('hex');
-  const CRON_SECRET = process.env.MRS_CRON_SECRET || INGEST_SECRET;
+  const OWNER_EMAIL = cfg.ownerEmail;
+  const ENV_ADMIN_PASSWORD = cfg.adminPassword;
+  const SMS_SIGNING_KEY = cfg.smsSigningKey || crypto.randomBytes(24).toString('hex');
+  const INGEST_SECRET = cfg.ingestSecret || crypto.randomBytes(32).toString('hex');
+  const CRON_SECRET = cfg.cronSecret || INGEST_SECRET;
   const adminAuthLimiter = createAttemptLimiter(10, 15 * 60 * 1000);
+  const aiEndpointLimiter = createAttemptLimiter(25, 60 * 1000);
+  const publicEndpointLimiter = createAttemptLimiter(120, 60 * 1000);
+  const clientLoginLimiter = createAttemptLimiter(20, 15 * 60 * 1000);
+
+  function getClientIp(req: Request): string {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+      return fwd.split(',')[0].trim();
+    }
+    return req.ip || req.socket?.remoteAddress || 'unknown';
+  }
+
+  function rateLimitByIp(limiter: ReturnType<typeof createAttemptLimiter>, scope: string) {
+    return (req: Request, res: Response, next: NextFunction) => {
+      const check = limiter.check(`${scope}:${getClientIp(req)}`);
+      if (!check.allowed) {
+        res.setHeader('Retry-After', String(check.retryAfterSec));
+        return res.status(429).json({
+          success: false,
+          error: `Too many requests. Please wait ${check.retryAfterSec}s before trying again.`,
+        });
+      }
+      return next();
+    };
+  }
 
   function isHttpsRequest(req: Request): boolean {
     const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
@@ -652,7 +704,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   });
 
   app.get('/robots.txt', (req: Request, res: Response) => {
-    const origin = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get('host')}`;
+    const liveCfg = getServerConfig();
+    const origin = liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${req.get('host')}`;
     res.type('text/plain').send(
       [
         'User-agent: *',
@@ -665,7 +718,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   });
 
   app.get('/sitemap.xml', async (req: Request, res: Response) => {
-    const origin = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const liveCfg = getServerConfig();
+    const origin = (liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
     const staticPaths = [
       '/',
       '/services',
@@ -781,8 +835,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     });
   });
 
-  app.post('/api/status/subscribe', async (req: Request, res: Response) => {
-    const email = String(req.body?.email || '').trim().toLowerCase();
+  app.post('/api/status/subscribe', rateLimitByIp(publicEndpointLimiter, 'status_sub'), async (req: Request, res: Response) => {
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 180);
     if (!email || !email.includes('@')) {
       return res.status(400).json({ success: false, error: 'Valid email address is required' });
     }
@@ -835,7 +889,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   });
 
   // Real File Upload Endpoint (computes real SHA-256 and stores payload cleanly)
-  app.post('/api/uploads', async (req: Request, res: Response) => {
+  app.post('/api/uploads', rateLimitByIp(publicEndpointLimiter, 'uploads'), async (req: Request, res: Response) => {
     const { name, mimeType, base64Content } = req.body || {};
     if (!name || typeof name !== 'string') {
       return res.status(400).json({ success: false, error: 'File name is required' });
@@ -882,10 +936,13 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   // CAMELLIA CONCIERGE CHAT (100% Real Gemini + Context7 + Approved KB)
   // ===========================================================================
 
-  app.post('/api/concierge/chat', async (req: Request, res: Response) => {
+  app.post('/api/concierge/chat', rateLimitByIp(aiEndpointLimiter, 'concierge_chat'), async (req: Request, res: Response) => {
     const { message, history = [], prefillService } = req.body || {};
     if (!message || typeof message !== 'string') {
       return res.status(400).json({ success: false, error: 'Message is required' });
+    }
+    if (message.trim().length > 4000) {
+      return res.status(400).json({ success: false, error: 'Message is too long (maximum 4,000 characters).' });
     }
 
     if (!ai) {
@@ -958,9 +1015,10 @@ Respond as JSON with exact keys:
         handoffToOwner: Boolean(parsed.handoffToOwner),
       });
     } catch (err: any) {
+      console.error('[Camellia Concierge Error]', err?.message || err);
       return res.status(503).json({
         success: false,
-        error: `Camellia AI is temporarily unavailable: ${err?.message || 'Model error'}.`,
+        error: 'Camellia AI is temporarily unavailable. Please try again shortly or submit an order request.',
         handoffToOwner: true,
       });
     }
@@ -970,7 +1028,7 @@ Respond as JSON with exact keys:
   // LIVE FREE TOOLS (Real Node.js DNS/TLS + Real Gemini / Keyword Analysis)
   // ===========================================================================
 
-  app.post('/api/tools/dns', async (req: Request, res: Response) => {
+  app.post('/api/tools/dns', rateLimitByIp(publicEndpointLimiter, 'tools_dns'), async (req: Request, res: Response) => {
     const rawDomain = String(req.body?.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
     if (!rawDomain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain)) {
       return res.status(400).json({ success: false, error: 'Please enter a valid domain name (e.g. example.com).' });
@@ -1032,11 +1090,14 @@ Respond as JSON with exact keys:
     });
   });
 
-  app.post('/api/tools/ats', async (req: Request, res: Response) => {
+  app.post('/api/tools/ats', rateLimitByIp(aiEndpointLimiter, 'tools_ats'), async (req: Request, res: Response) => {
     const resumeText = String(req.body?.resumeText || '').trim();
     const jobDescription = String(req.body?.jobDescription || '').trim();
     if (!resumeText || !jobDescription) {
       return res.status(400).json({ success: false, error: 'Both your current CV/resume text and the target job description are required.' });
+    }
+    if (resumeText.length > 20000 || jobDescription.length > 12000) {
+      return res.status(400).json({ success: false, error: 'Input text exceeds maximum allowed length for ATS analysis.' });
     }
 
     const stopWords = new Set(['about', 'above', 'after', 'again', 'against', 'among', 'because', 'before', 'being', 'below', 'between', 'could', 'doing', 'during', 'every', 'first', 'found', 'great', 'having', 'other', 'should', 'since', 'still', 'such', 'their', 'there', 'these', 'thing', 'think', 'those', 'through', 'under', 'until', 'using', 'where', 'which', 'while', 'with', 'would', 'years', 'experience', 'working', 'skills', 'responsibilities', 'requirements', 'looking', 'strong', 'ability']);
@@ -1075,11 +1136,14 @@ Respond as JSON with exact keys:
     });
   });
 
-  app.post('/api/tools/proofread', async (req: Request, res: Response) => {
+  app.post('/api/tools/proofread', rateLimitByIp(aiEndpointLimiter, 'tools_proofread'), async (req: Request, res: Response) => {
     const text = String(req.body?.text || '').trim();
     if (!text) return res.status(400).json({ success: false, error: 'Text to proofread is required.' });
+    if (text.length > 10000) {
+      return res.status(400).json({ success: false, error: 'Text is too long (maximum 10,000 characters).' });
+    }
     if (!ai) {
-      return res.status(503).json({ success: false, error: 'Proofreading requires GEMINI_API_KEY on the server.' });
+      return res.status(503).json({ success: false, error: 'Proofreading service is not configured on the server.' });
     }
     try {
       const response = await generateWithRetry(ai, {
@@ -1094,15 +1158,19 @@ Respond as JSON with exact keys:
         wordCount: text.split(/\s+/).filter(Boolean).length,
       });
     } catch (err: any) {
-      return res.status(503).json({ success: false, error: `Proofreading service error: ${err.message}` });
+      console.error('[Tools Proofread Error]', err?.message || err);
+      return res.status(503).json({ success: false, error: 'Proofreading service is temporarily unavailable. Please try again.' });
     }
   });
 
-  app.post('/api/tools/recommend', async (req: Request, res: Response) => {
+  app.post('/api/tools/recommend', rateLimitByIp(aiEndpointLimiter, 'tools_recommend'), async (req: Request, res: Response) => {
     const goal = String(req.body?.goal || '').trim();
     if (!goal) return res.status(400).json({ success: false, error: 'Project description is required.' });
+    if (goal.length > 2000) {
+      return res.status(400).json({ success: false, error: 'Project description is too long (maximum 2,000 characters).' });
+    }
     if (!ai) {
-      return res.status(503).json({ success: false, error: 'Service matcher requires GEMINI_API_KEY on the server.' });
+      return res.status(503).json({ success: false, error: 'Service matcher is not configured on the server.' });
     }
     const catalogList = CATALOG_SERVICES.map((s) => `${s.id} (${s.serviceId}): ${s.name} — ${s.description}`).join('\n');
     try {
@@ -1115,20 +1183,22 @@ Respond as JSON with exact keys:
       const svc = CATALOG_SERVICES.find((s) => s.id === parsed.serviceId || s.serviceId === parsed.serviceId) || CATALOG_SERVICES[0];
       return res.json({ service: svc, reason: parsed.reason || svc.description });
     } catch (err: any) {
-      return res.status(503).json({ success: false, error: `Recommendation service error: ${err.message}` });
+      console.error('[Tools Recommend Error]', err?.message || err);
+      return res.status(503).json({ success: false, error: 'Recommendation service is temporarily unavailable. Please try again.' });
     }
   });
 
   // Authoritative Owner Profile (live sync from Gravatar REST API v3 / public JSON + verified fallback)
   let cachedOwnerProfile: { fetchedAt: number; data: any } | null = null;
   app.get('/api/owner/profile', async (_req: Request, res: Response) => {
-    const rawSlug = process.env.GRAVATAR_PROFILE_SLUG || 'mrxshahin';
+    const liveCfg = getServerConfig();
+    const rawSlug = liveCfg.gravatarProfileSlug || 'mrxshahin';
     const slug =
       rawSlug
         .trim()
         .replace(/^https?:\/\/(www\.)?gravatar\.com\//i, '')
         .replace(/^\/+|\/+$/g, '') || 'mrxshahin';
-    const gravatarApiKey = process.env.GRAVATAR_API_KEY;
+    const gravatarApiKey = liveCfg.gravatarApiKey;
     const now = Date.now();
     if (cachedOwnerProfile && now - cachedOwnerProfile.fetchedAt < 10 * 60 * 1000) {
       return res.json(cachedOwnerProfile.data);
@@ -1204,7 +1274,7 @@ Respond as JSON with exact keys:
     return res.json(canonicalFallback);
   });
 
-  app.post('/api/contact', async (req: Request, res: Response) => {
+  app.post('/api/contact', rateLimitByIp(publicEndpointLimiter, 'contact'), async (req: Request, res: Response) => {
     const { name, email, message } = req.body || {};
     if (!String(name || '').trim() || !String(email || '').trim() || !String(message || '').trim()) {
       return res.status(400).json({ success: false, error: 'Name, email, and message are required.' });
@@ -1230,7 +1300,7 @@ Respond as JSON with exact keys:
   // ORDERS & CLIENT PORTAL ROUTES
   // ===========================================================================
 
-  app.post('/api/orders', async (req: Request, res: Response) => {
+  app.post('/api/orders', rateLimitByIp(publicEndpointLimiter, 'orders_create'), async (req: Request, res: Response) => {
     const {
       serviceId,
       details,
@@ -1432,7 +1502,7 @@ Respond as JSON with exact keys:
     });
   });
 
-  app.post('/api/portal/register', async (req: Request, res: Response) => {
+  app.post('/api/portal/register', rateLimitByIp(publicEndpointLimiter, 'portal_register'), async (req: Request, res: Response) => {
     const { name, email, whatsapp = '', country = '', pin } = req.body || {};
     const cleanName = String(name || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -1494,7 +1564,7 @@ Respond as JSON with exact keys:
     });
   });
 
-  app.post('/api/portal/login', async (req: Request, res: Response) => {
+  app.post('/api/portal/login', rateLimitByIp(clientLoginLimiter, 'portal_login'), async (req: Request, res: Response) => {
     const { clientId, pin } = req.body || {};
     if (!clientId || !pin) {
       return res.status(400).json({ success: false, error: 'Client ID and PIN required' });
@@ -1660,7 +1730,7 @@ Respond as JSON with exact keys:
   });
 
   // Support tickets (stored persistently on server)
-  app.post('/api/support-tickets', async (req: Request, res: Response) => {
+  app.post('/api/support-tickets', rateLimitByIp(publicEndpointLimiter, 'support_tickets'), async (req: Request, res: Response) => {
     const { device, issueType, description, orderId } = req.body || {};
     if (!String(device || '').trim() || !String(description || '').trim()) {
       return res.status(400).json({ success: false, error: 'Device and issue description are required.' });
@@ -3872,13 +3942,15 @@ Return valid JSON:
   });
 
   app.post('/api/admin/playwright-mcp/run', adminAuth, async (_req: Request, res: Response) => {
-    const report = await runPlaywrightMcpSuite(`http://127.0.0.1:${process.env.PORT || 3000}`, store);
+    const liveCfg = getServerConfig();
+    const report = await runPlaywrightMcpSuite(`http://127.0.0.1:${liveCfg.port}`, store);
     return res.json(report);
   });
 
   app.get('/api/admin/supabase/status', adminAuth, (_req: Request, res: Response) => {
-    const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-    const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+    const liveCfg = getServerConfig();
+    const url = liveCfg.supabaseUrl;
+    const key = liveCfg.supabaseKey;
     const configured = Boolean(url && key);
     return res.json({
       configured,
@@ -4122,8 +4194,9 @@ Return valid JSON:
 
   // Real Gmail status, ingested messages, and Gemini draft composer
   app.get('/api/admin/gmail/status', adminAuth, async (_req: Request, res: Response) => {
+    const liveCfg = getServerConfig();
     const bridges = await getBridges();
-    const configured = Boolean(process.env.GOOGLE_GMAIL_REFRESH_TOKEN || process.env.GMAIL_OAUTH_TOKEN);
+    const configured = Boolean(liveCfg.gmailRefreshToken || liveCfg.gmailOAuthToken);
     const ledgers = await store.list<LedgerRecord>('ledger', (l) => l.channel === 'email');
     const quarantine = await store.list<any>('quarantine');
     return res.json({
@@ -4186,7 +4259,8 @@ Owner instruction: ${String(instruction || 'Respond politely and clearly.').slic
         signedAs: 'Camellia, M R S AI assistant',
       });
     } catch (err: any) {
-      return res.status(503).json({ success: false, error: `Gemini draft failed: ${err.message}` });
+      console.error('[Admin Gmail Draft Error]', err?.message || err);
+      return res.status(503).json({ success: false, error: 'Draft generation is temporarily unavailable. Please try again.' });
     }
   });
 
@@ -4195,7 +4269,8 @@ Owner instruction: ${String(instruction || 'Respond politely and clearly.').slic
     if (!to || !subject || !body) {
       return res.status(400).json({ success: false, error: 'to, subject, and body are required' });
     }
-    const configured = Boolean(process.env.GOOGLE_GMAIL_REFRESH_TOKEN || process.env.GMAIL_OAUTH_TOKEN);
+    const liveCfg = getServerConfig();
+    const configured = Boolean(liveCfg.gmailRefreshToken || liveCfg.gmailOAuthToken);
     if (!configured) {
       return res.status(501).json({
         success: false,
@@ -4214,8 +4289,9 @@ Owner instruction: ${String(instruction || 'Respond politely and clearly.').slic
     const timestamp = req.headers['x-timestamp'] as string;
     const signature = req.headers['x-signature'] as string;
     const authHeader = req.headers['authorization'];
+    const liveBearer = getServerConfig().smsBearerToken;
 
-    if (authHeader && process.env.MRS_SMS_BEARER_TOKEN && authHeader === `Bearer ${process.env.MRS_SMS_BEARER_TOKEN}`) {
+    if (authHeader && liveBearer && authHeader === `Bearer ${liveBearer}`) {
       return next();
     }
     if (!timestamp || !signature) {

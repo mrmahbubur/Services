@@ -7,6 +7,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { getServerConfig } from '../config.js';
 
 export interface IStore {
   isDurable(): boolean;
@@ -93,7 +94,7 @@ export class MemoryStore implements IStore {
 export class FileStore extends MemoryStore {
   private filePath: string;
 
-  constructor(filePath = path.join(process.env.MRS_DATA_DIR || path.join(process.cwd(), '.mrs-data'), 'store.json')) {
+  constructor(filePath = path.join(getServerConfig().dataDir || path.join(process.cwd(), '.mrs-data'), 'store.json')) {
     super();
     this.filePath = filePath;
     this.loadFromDisk();

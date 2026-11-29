@@ -10,13 +10,16 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { installMrsCore, FirestoreStore, FileStore } from './server/mrs-core/index.js';
 import { createGeminiClient } from './server/mrs-core/ai/client.js';
 import { parseServiceAccountJson } from './server/mrs-core/utils/dataUri.js';
+import { getServerConfig } from './server/mrs-core/config.js';
 
 dotenv.config();
+
+const serverConfig = getServerConfig();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ai: GoogleGenAI | null = createGeminiClient(process.env.GEMINI_API_KEY);
+const ai: GoogleGenAI | null = createGeminiClient(serverConfig.geminiApiKey);
 
 function getOrInitializeFirebaseApp(credential: any, projectId: string) {
   return getApps().length
@@ -40,13 +43,8 @@ try {
 
   const hasValidProject =
     Boolean(firebaseProjectId) && firebaseProjectId !== 'remixed-project-id';
-  const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT?.trim();
-  const isGcpRuntime = Boolean(
-    process.env.K_SERVICE ||
-      process.env.GOOGLE_CLOUD_PROJECT ||
-      process.env.FUNCTION_TARGET ||
-      process.env.CLOUD_RUN_JOB
-  );
+  const serviceAccount = serverConfig.firebaseServiceAccount;
+  const isGcpRuntime = serverConfig.isGcpRuntime;
 
   if (serviceAccount) {
     const parsedAccount = parseServiceAccountJson(serviceAccount);
@@ -81,40 +79,36 @@ const store = db
   ? new FirestoreStore(db, { projectId: firebaseProjectId, databaseId: firebaseDbId })
   : new FileStore();
 
-function getPort(): number {
-  const portArgIndex = process.argv.indexOf('--port');
-  if (portArgIndex !== -1 && process.argv[portArgIndex + 1]) {
-    const val = Number(process.argv[portArgIndex + 1]);
-    if (!isNaN(val) && val > 0) return val;
-  }
-  if (process.env.PORT) {
-    const envPort = Number(process.env.PORT);
-    if (!isNaN(envPort) && envPort > 0) return envPort;
-  }
-  return 3000;
-}
-
-function getHost(): string {
-  const hostArgIndex = process.argv.indexOf('--host');
-  if (hostArgIndex !== -1 && process.argv[hostArgIndex + 1]) {
-    return process.argv[hostArgIndex + 1];
-  }
-  return '0.0.0.0';
-}
-
-const PORT = getPort();
-const HOST = getHost();
+const PORT = serverConfig.port;
+const HOST = serverConfig.host;
 
 async function startServer() {
   if (store instanceof FirestoreStore) {
     await store.init();
   }
+
+  if (serverConfig.isProduction) {
+    app.use((req, res, next) => {
+      const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+        .split(',')[0]
+        .trim();
+      const isLoopback = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host);
+      const isHealthProbe =
+        req.path === '/api/health/readiness' || req.path === '/api/health/liveness';
+      if (proto === 'http' && host && !isLoopback && !isHealthProbe) {
+        return res.redirect(301, `https://${host}${req.originalUrl}`);
+      }
+      next();
+    });
+  }
+
   installMrsCore(app, {
     store,
     ai,
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!serverConfig.isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',

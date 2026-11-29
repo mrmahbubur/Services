@@ -6,6 +6,7 @@
 
 import nodemailer from 'nodemailer';
 import { IStore } from '../store/index.js';
+import { getServerConfig } from '../config.js';
 
 export interface EmailDispatchParams {
   to: string;
@@ -50,10 +51,11 @@ export async function dispatchBackendEmail(
   store: IStore,
   params: EmailDispatchParams
 ): Promise<EmailDispatchResult> {
+  const cfg = getServerConfig();
   const cleanTo = String(params.to || '').trim();
   const nowIso = new Date().toISOString();
-  const ownerEmail = process.env.OWNER_EMAIL || 'mr216873@gmail.com';
-  const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || `M R S Services <${ownerEmail}>`;
+  const ownerEmail = cfg.ownerEmail;
+  const fromAddress = cfg.smtpFrom || cfg.emailFrom || `M R S Services <${ownerEmail}>`;
 
   const outboxId = `EML-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -81,12 +83,12 @@ export async function dispatchBackendEmail(
   }
 
   // 1. Resend REST API
-  if (process.env.RESEND_API_KEY) {
+  if (cfg.resendApiKey) {
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${cfg.resendApiKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -148,16 +150,15 @@ export async function dispatchBackendEmail(
   }
 
   // 2. Standard SMTP via Nodemailer
-  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  if (cfg.smtpHost && cfg.smtpUser && cfg.smtpPass) {
     try {
-      const port = Number(process.env.SMTP_PORT || 587);
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port,
-        secure: port === 465 || process.env.SMTP_SECURE === 'true',
+        host: cfg.smtpHost,
+        port: cfg.smtpPort,
+        secure: cfg.smtpSecure,
         auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
+          user: cfg.smtpUser,
+          pass: cfg.smtpPass,
         },
       });
       const info = await transporter.sendMail({
@@ -173,7 +174,7 @@ export async function dispatchBackendEmail(
         provider: 'smtp',
         status: 'sent',
         messageId: info.messageId,
-        detail: `Delivered via SMTP (${process.env.SMTP_HOST}) to ${cleanTo}`,
+        detail: `Delivered via SMTP (${cfg.smtpHost}) to ${cleanTo}`,
         sentAt: nowIso,
       };
       await store.set('email_outbox', outboxId, {
@@ -214,7 +215,7 @@ export async function dispatchBackendEmail(
   }
 
   // 3. Gmail REST API OAuth Access Token (if provided)
-  const gmailToken = process.env.GMAIL_OAUTH_TOKEN || process.env.GOOGLE_GMAIL_ACCESS_TOKEN;
+  const gmailToken = cfg.gmailOAuthToken;
   if (gmailToken) {
     try {
       const rawMime = [

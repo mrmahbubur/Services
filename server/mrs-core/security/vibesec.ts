@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import { IStore } from '../store/index.js';
+import { getServerConfig } from '../config.js';
 
 export interface VibeSecAuditResult {
   score: number;
@@ -17,10 +18,31 @@ export interface VibeSecAuditResult {
 }
 
 export function vibesecHeadersMiddleware(req: Request, res: Response, next: NextFunction) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  const isHttps = Boolean(req.secure || proto.includes('https'));
+
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https://1.gravatar.com https://secure.gravatar.com https://api.qrserver.com",
+      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.supabase.co https://api.gravatar.com",
+      "frame-ancestors 'self' https://aistudio.google.com https://*.google.com",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+    ].join('; ')
+  );
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 }
 
@@ -34,12 +56,13 @@ export function sanitizeInputString(input: string): string {
 }
 
 export async function runVibeSecAudit(store?: IStore): Promise<VibeSecAuditResult> {
+  const cfg = getServerConfig();
   const isDurable = store ? store.isDurable() : false;
   const isCloud = store && typeof store.isCloudConnected === 'function' ? store.isCloudConnected() : isDurable;
   const claimedAdmin = store ? await store.get<{ passwordHash?: string }>('config', 'admin_auth') : null;
-  const hasCustomAdminPassword = Boolean(process.env.MRS_ADMIN_PASSWORD || claimedAdmin?.passwordHash);
-  const hasSmsKey = Boolean(process.env.MRS_SMS_SIGNING_KEY);
-  const hasIngestKey = Boolean(process.env.MRS_INGEST_SECRET);
+  const hasCustomAdminPassword = Boolean(cfg.adminPassword || claimedAdmin?.passwordHash);
+  const hasSmsKey = Boolean(cfg.smsSigningKey);
+  const hasIngestKey = Boolean(cfg.ingestSecret);
 
   let rulesLocked = false;
   try {
@@ -99,10 +122,10 @@ export async function runVibeSecAudit(store?: IStore): Promise<VibeSecAuditResul
     },
     {
       id: 'VIBE-06',
-      name: 'Secure HTTP Headers',
+      name: 'Secure HTTP Headers, CSP & CORS',
       category: 'headers',
       status: 'pass',
-      detail: 'X-Content-Type-Options: nosniff, Referrer-Policy, and Permissions-Policy active.',
+      detail: 'Content-Security-Policy, HSTS, X-Content-Type-Options: nosniff, Referrer-Policy, same-origin CORS, and API rate limiting active.',
     },
     {
       id: 'VIBE-07',
