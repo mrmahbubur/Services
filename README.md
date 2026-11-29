@@ -47,6 +47,7 @@ Full-stack service catalog, Client ID & PIN portal, automated evidence-based pay
 | `MRS_ADMIN_PASSWORD` | Optional | Initial owner admin passcode (or claim via `/admin` setup) |
 | `OWNER_EMAIL` | Optional | Owner email used in replies and audit logs |
 | `APP_URL` | Optional | Public HTTPS URL used for CORS allowlist, `robots.txt`, and `sitemap.xml` |
+| `ALLOWED_ORIGINS` | Optional | Comma-separated list of additional trusted CORS origins |
 | `MRS_INGEST_SECRET` | Production webhooks | HMAC-SHA256 secret for `/api/ingest/email`, `/api/ingest/provider`, and cron ticks |
 | `MRS_SMS_SIGNING_KEY` | Production webhooks | HMAC-SHA256 secret for `/api/ingest/sms` |
 | `MRS_SMS_BEARER_TOKEN` | Optional | Static Bearer token for Android SMS forwarder webhooks |

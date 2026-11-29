@@ -778,6 +778,38 @@ async function run() {
       assert.equal(allowedOriginRes.status, 200);
       assert.equal(allowedOriginRes.headers.get('access-control-allow-origin'), bootUrl);
 
+      // Dynamic ALLOWED_ORIGINS + host sanitization + X-Requested-With preflight check
+      const prevAllowedOrigins = process.env.ALLOWED_ORIGINS;
+      process.env.ALLOWED_ORIGINS = 'https://portal.mrs.example, not-a-valid-url';
+      try {
+        const envOriginRes = await fetch(`${bootUrl}/api/catalog`, {
+          headers: { Origin: 'https://portal.mrs.example' },
+        });
+        assert.equal(envOriginRes.status, 200, 'Origin configured in ALLOWED_ORIGINS must be allowed');
+        assert.equal(envOriginRes.headers.get('access-control-allow-origin'), 'https://portal.mrs.example');
+
+        const preflightRes = await fetch(`${bootUrl}/api/catalog`, {
+          method: 'OPTIONS',
+          headers: { Origin: 'https://portal.mrs.example' },
+        });
+        assert.equal(preflightRes.status, 204, 'CORS preflight must return 204');
+        assert.ok(
+          preflightRes.headers.get('access-control-allow-headers')?.includes('X-Requested-With'),
+          'Access-Control-Allow-Headers must include X-Requested-With'
+        );
+
+        const spoofedHostRes = await fetch(`${bootUrl}/api/catalog`, {
+          headers: {
+            'X-Forwarded-Host': 'evil.example/@trusted.example',
+            Origin: 'https://evil.example',
+          },
+        });
+        assert.equal(spoofedHostRes.status, 403, 'Malformed/spoofed X-Forwarded-Host must not authorize origin');
+      } finally {
+        if (prevAllowedOrigins !== undefined) process.env.ALLOWED_ORIGINS = prevAllowedOrigins;
+        else delete process.env.ALLOWED_ORIGINS;
+      }
+
       // Brute-force protection: 11th consecutive failed attempt returns 429
       let rateLimitedStatus = 0;
       let retryAfterHeader: string | null = null;
