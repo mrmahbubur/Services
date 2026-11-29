@@ -36,6 +36,7 @@ export interface ServerConfig {
   gmailRefreshToken: string;
   supabaseUrl: string;
   supabaseKey: string;
+  allowedOrigins: string[];
 }
 
 export function getServerConfig(): ServerConfig {
@@ -98,6 +99,10 @@ export function getServerConfig(): ServerConfig {
     gmailRefreshToken: (process.env.GOOGLE_GMAIL_REFRESH_TOKEN || '').trim(),
     supabaseUrl: (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim(),
     supabaseKey: (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim(),
+    allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
   };
 }
 
@@ -107,16 +112,26 @@ export function getAllowedOrigins(requestHost?: string): Set<string> {
 
   if (requestHost) {
     const cleanHost = requestHost.split(',')[0].trim().toLowerCase();
-    if (cleanHost) {
-      allowed.add(`https://${cleanHost}`);
-      allowed.add(`http://${cleanHost}`);
+    if (cleanHost && /^[a-z0-9.-]+(?::\d{1,5})?$/.test(cleanHost)) {
+      try {
+        const httpsOrigin = new URL(`https://${cleanHost}`);
+        if (httpsOrigin.host.toLowerCase() === cleanHost) {
+          allowed.add(httpsOrigin.origin.toLowerCase());
+          allowed.add(`http://${cleanHost}`);
+        }
+      } catch {
+        // Ignore invalid host headers
+      }
     }
   }
 
-  for (const candidate of [cfg.appUrl, cfg.renderExternalUrl]) {
+  for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
     if (!candidate) continue;
     try {
-      allowed.add(new URL(candidate).origin.toLowerCase());
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        allowed.add(parsed.origin.toLowerCase());
+      }
     } catch {
       // Ignore malformed URL entries
     }

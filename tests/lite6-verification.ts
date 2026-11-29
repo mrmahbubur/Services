@@ -741,6 +741,10 @@ async function run() {
       assert.ok(setCookie.includes('SameSite=None'), 'HTTPS forwarded cookie must use SameSite=None');
       assert.ok(setCookie.includes('Partitioned'), 'HTTPS forwarded cookie must include Partitioned');
       assert.equal(httpsLoginRes.headers.get('x-frame-options'), null, 'Restrictive X-Frame-Options header must not be emitted');
+      assert.equal(httpsLoginRes.headers.get('x-powered-by'), null, 'X-Powered-By header must be disabled');
+      assert.ok(httpsLoginRes.headers.get('content-security-policy'), 'Content-Security-Policy header must be set');
+      assert.equal(httpsLoginRes.headers.get('x-content-type-options'), 'nosniff', 'X-Content-Type-Options must be nosniff');
+      assert.ok(httpsLoginRes.headers.get('strict-transport-security')?.includes('max-age='), 'HSTS must be emitted over HTTPS');
 
       const loginOkBody = await httpsLoginRes.json();
       assert.ok(loginOkBody.token);
@@ -762,6 +766,17 @@ async function run() {
         body: JSON.stringify({ exchangeRate: 120 }),
       });
       assert.equal(crossOriginRes.status, 403, 'Cross-origin cookie mutation must be blocked');
+
+      const nullOriginRes = await fetch(`${bootUrl}/api/catalog`, {
+        headers: { Origin: 'null' },
+      });
+      assert.equal(nullOriginRes.status, 403, 'Null Origin header must be blocked');
+
+      const allowedOriginRes = await fetch(`${bootUrl}/api/catalog`, {
+        headers: { Origin: bootUrl },
+      });
+      assert.equal(allowedOriginRes.status, 200);
+      assert.equal(allowedOriginRes.headers.get('access-control-allow-origin'), bootUrl);
 
       // Brute-force protection: 11th consecutive failed attempt returns 429
       let rateLimitedStatus = 0;

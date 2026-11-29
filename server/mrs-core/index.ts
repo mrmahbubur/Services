@@ -264,19 +264,30 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   }
   app.use(vibesecHeadersMiddleware);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Vary', 'Origin');
     const rawOrigin = req.headers.origin;
     if (rawOrigin) {
-      const normalizedOrigin = String(rawOrigin).trim().toLowerCase();
+      let normalizedOrigin = '';
+      try {
+        const parsed = new URL(String(rawOrigin).trim());
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          normalizedOrigin = parsed.origin.toLowerCase();
+        }
+      } catch {
+        normalizedOrigin = '';
+      }
       const requestHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
       const allowedOrigins = getAllowedOrigins(requestHost);
-      if (!allowedOrigins.has(normalizedOrigin)) {
+      if (!normalizedOrigin || !allowedOrigins.has(normalizedOrigin)) {
         return res.status(403).json({ success: false, error: 'Cross-origin request blocked by CORS policy.' });
       }
-      res.setHeader('Access-Control-Allow-Origin', rawOrigin);
-      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Timestamp,X-Signature');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type,Authorization,X-Timestamp,X-Signature,X-Requested-With'
+      );
       if (req.method === 'OPTIONS') {
         return res.sendStatus(204);
       }

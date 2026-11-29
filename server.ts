@@ -74,6 +74,7 @@ try {
 }
 
 const app = express();
+app.disable('x-powered-by');
 
 const store = db
   ? new FirestoreStore(db, { projectId: firebaseProjectId, databaseId: firebaseDbId })
