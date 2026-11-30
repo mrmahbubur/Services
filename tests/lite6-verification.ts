@@ -830,8 +830,16 @@ async function run() {
         // Direct unit validation of sanitizeHostHeader & resolveTrustedRequestHost
         assert.equal(sanitizeHostHeader('evil.example/@good.example'), '');
         assert.equal(sanitizeHostHeader('evil.example:99999'), '');
+        assert.equal(sanitizeHostHeader('evil.example:0'), '');
+        assert.equal(sanitizeHostHeader('evil.example:080'), '');
         assert.equal(sanitizeHostHeader('evil..example'), '');
+        assert.equal(sanitizeHostHeader('-evil.example'), '');
+        assert.equal(sanitizeHostHeader('evil-.example'), '');
+        assert.equal(sanitizeHostHeader('0177.0.0.1'), '');
+        assert.equal(sanitizeHostHeader('2130706433'), '');
         assert.equal(sanitizeHostHeader('a.example, b.example', false), '');
+        assert.equal(sanitizeHostHeader(['a.example', 'b.example'], false), '');
+        assert.equal(sanitizeHostHeader('portal.mrs.example, evil/@bad', true), '');
         assert.equal(sanitizeHostHeader('portal.mrs.example:8443'), 'portal.mrs.example:8443');
         assert.equal(
           resolveTrustedRequestHost({
@@ -843,16 +851,29 @@ async function run() {
         assert.equal(
           resolveTrustedRequestHost({
             host: '127.0.0.1:3000',
-            'x-forwarded-host': 'ais-dev-demo.asia-southeast1.run.app',
+            'x-forwarded-host': 'unpermitted-tenant.onrender.com',
           }),
-          'ais-dev-demo.asia-southeast1.run.app'
+          '127.0.0.1:3000'
+        );
+        assert.equal(
+          resolveTrustedRequestHost({
+            host: 'unpermitted.example',
+          }),
+          ''
+        );
+        assert.equal(
+          resolveTrustedRequestHost({
+            host: '127.0.0.1:3000',
+            'x-forwarded-host': 'portal.mrs.example',
+          }),
+          'portal.mrs.example'
         );
         assert.equal(
           resolveTrustedRequestHost({
             host: 'app.onrender.com',
             'x-forwarded-host': 'portal.mrs.example',
           }),
-          'portal.mrs.example'
+          ''
         );
       } finally {
         if (prevAllowedOrigins !== undefined) process.env.ALLOWED_ORIGINS = prevAllowedOrigins;

@@ -107,25 +107,35 @@ export function getServerConfig(): ServerConfig {
 }
 
 const STRICT_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/;
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function sanitizeHostHeader(raw?: string | string[], allowCommaList = false): string {
-  if (!raw) return '';
-  const rawStr = Array.isArray(raw) ? (allowCommaList ? raw[0] : '') : raw;
-  if (!rawStr) return '';
-  if (!allowCommaList && rawStr.includes(',')) return '';
-  const value = rawStr.split(',')[0].trim().toLowerCase();
-  if (!value || !STRICT_HOST_RE.test(value)) return '';
-  const hostnameOnly = value.split(':')[0];
-  if (
-    !hostnameOnly ||
-    hostnameOnly.startsWith('.') ||
-    hostnameOnly.endsWith('.') ||
-    hostnameOnly.includes('..')
-  ) {
+function validateSingleHost(rawHost: string): string {
+  const value = rawHost.trim().toLowerCase();
+  if (!value || value.length > 255 || !STRICT_HOST_RE.test(value)) return '';
+
+  const colonIdx = value.indexOf(':');
+  const hostnameOnly = colonIdx === -1 ? value : value.slice(0, colonIdx);
+  const portPart = colonIdx === -1 ? '' : value.slice(colonIdx + 1);
+
+  if (!hostnameOnly || hostnameOnly.length > 253) return '';
+  if (hostnameOnly.startsWith('.') || hostnameOnly.endsWith('.') || hostnameOnly.includes('..')) {
     return '';
   }
+
+  const labels = hostnameOnly.split('.');
+  if (labels.some((label) => !DNS_LABEL_RE.test(label))) {
+    return '';
+  }
+
+  if (portPart) {
+    if (!/^[1-9]\d{0,4}$/.test(portPart)) return '';
+    const portNum = Number(portPart);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return '';
+  }
+
   try {
     const parsed = new URL(`https://${value}`);
+    if (parsed.username || parsed.password) return '';
     const parsedHostname = parsed.hostname.toLowerCase();
     const expected = parsed.port ? `${parsedHostname}:${parsed.port}` : parsedHostname;
     return expected === value ? value : '';
@@ -134,11 +144,33 @@ export function sanitizeHostHeader(raw?: string | string[], allowCommaList = fal
   }
 }
 
+export function sanitizeHostHeader(raw?: string | string[], allowCommaList = false): string {
+  if (!raw) return '';
+  if (Array.isArray(raw)) {
+    if (!allowCommaList || raw.length === 0) return '';
+    return sanitizeHostHeader(raw.join(','), true);
+  }
+  if (!allowCommaList) {
+    if (raw.includes(',')) return '';
+    return validateSingleHost(raw);
+  }
+
+  const segments = raw.split(',').map((part) => part.trim());
+  if (segments.length === 0 || segments.some((part) => !part)) return '';
+  const validated = segments.map((part) => validateSingleHost(part));
+  if (validated.some((v) => !v)) return '';
+  return validated[0];
+}
+
+function isLoopbackHost(hostWithPort: string): boolean {
+  const hostname = hostWithPort.split(':')[0].toLowerCase();
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
 function isInternalProxyHost(hostWithPort: string): boolean {
   const hostname = hostWithPort.split(':')[0].toLowerCase();
   return (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
+    isLoopbackHost(hostWithPort) ||
     hostname === '0.0.0.0' ||
     hostname.startsWith('10.') ||
     hostname.startsWith('192.168.') ||
@@ -146,14 +178,25 @@ function isInternalProxyHost(hostWithPort: string): boolean {
   );
 }
 
-function isPlatformHostedDomain(hostWithPort: string): boolean {
-  const hostname = hostWithPort.split(':')[0].toLowerCase();
-  return (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname.endsWith('.run.app') ||
-    hostname.endsWith('.onrender.com')
-  );
+function getConfiguredOriginHosts(cfg: ServerConfig): { hosts: Set<string>; origins: Set<string> } {
+  const hosts = new Set<string>();
+  const origins = new Set<string>();
+  for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
+    if (!candidate) continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        const cleanHost = validateSingleHost(parsed.host);
+        if (cleanHost) {
+          hosts.add(cleanHost);
+          origins.add(parsed.origin.toLowerCase());
+        }
+      }
+    } catch {
+      // Ignore malformed URL entries
+    }
+  }
+  return { hosts, origins };
 }
 
 export function resolveTrustedRequestHost(headers: {
@@ -163,66 +206,40 @@ export function resolveTrustedRequestHost(headers: {
   const cfg = getServerConfig();
   const host = sanitizeHostHeader(headers.host, false);
   const fwdHost = sanitizeHostHeader(headers['x-forwarded-host'], true);
-
-  const configuredHosts = new Set<string>();
-  for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
-    if (!candidate) continue;
-    try {
-      const parsed = new URL(candidate);
-      configuredHosts.add(parsed.host.toLowerCase());
-    } catch {
-      // Ignore malformed URL entries
-    }
-  }
+  const { hosts: configuredHosts } = getConfiguredOriginHosts(cfg);
 
   if (fwdHost) {
-    if (fwdHost === host && (!cfg.isProduction || configuredHosts.size === 0 || configuredHosts.has(fwdHost) || isPlatformHostedDomain(fwdHost))) {
-      return fwdHost;
-    }
     if (configuredHosts.has(fwdHost)) {
-      return fwdHost;
+      if (!host || isInternalProxyHost(host) || host === fwdHost || configuredHosts.has(host)) {
+        return fwdHost;
+      }
     }
-    if (
-      (!host || isInternalProxyHost(host) || isPlatformHostedDomain(host)) &&
-      isPlatformHostedDomain(fwdHost)
-    ) {
+    if (isLoopbackHost(fwdHost) && (!host || isInternalProxyHost(host))) {
       return fwdHost;
     }
   }
 
-  if (
-    cfg.isProduction &&
-    configuredHosts.size > 0 &&
-    host &&
-    !configuredHosts.has(host) &&
-    !isInternalProxyHost(host) &&
-    !isPlatformHostedDomain(host)
-  ) {
-    return '';
+  if (host) {
+    if (configuredHosts.has(host) || isLoopbackHost(host)) {
+      return host;
+    }
   }
 
-  return host;
+  return '';
 }
 
 export function getAllowedOrigins(requestHost?: string): Set<string> {
   const cfg = getServerConfig();
-  const allowed = new Set<string>();
+  const { hosts: configuredHosts, origins: configuredOrigins } = getConfiguredOriginHosts(cfg);
+  const allowed = new Set<string>(configuredOrigins);
 
-  const cleanHost = sanitizeHostHeader(requestHost);
+  const cleanHost = sanitizeHostHeader(requestHost, false);
   if (cleanHost) {
-    allowed.add(`https://${cleanHost}`);
-    allowed.add(`http://${cleanHost}`);
-  }
-
-  for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
-    if (!candidate) continue;
-    try {
-      const parsed = new URL(candidate);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        allowed.add(parsed.origin.toLowerCase());
-      }
-    } catch {
-      // Ignore malformed URL entries
+    if (isLoopbackHost(cleanHost)) {
+      allowed.add(`https://${cleanHost}`);
+      allowed.add(`http://${cleanHost}`);
+    } else if (configuredHosts.has(cleanHost)) {
+      allowed.add(`https://${cleanHost}`);
     }
   }
 
