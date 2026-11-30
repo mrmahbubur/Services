@@ -41,7 +41,12 @@ import {
 } from './security/auth.js';
 import { buildContext7Manifest } from './context7/index.js';
 import { runVibeSecAudit, vibesecHeadersMiddleware } from './security/vibesec.js';
-import { getServerConfig, getAllowedOrigins, resolveTrustedRequestHost } from './config.js';
+import {
+  getServerConfig,
+  getAllowedOrigins,
+  resolveTrustedRequestHost,
+  sanitizeOriginHeader,
+} from './config.js';
 import { runPlaywrightMcpSuite } from './tests/playwrightMcp.js';
 import {
   OrderRecord,
@@ -267,15 +272,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     res.setHeader('Vary', 'Origin');
     const rawOrigin = req.headers.origin;
     if (rawOrigin) {
-      let normalizedOrigin = '';
-      try {
-        const parsed = new URL(String(rawOrigin).trim());
-        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-          normalizedOrigin = parsed.origin.toLowerCase();
-        }
-      } catch {
-        normalizedOrigin = '';
-      }
+      const normalizedOrigin = sanitizeOriginHeader(rawOrigin);
       const requestHost = resolveTrustedRequestHost(req.headers);
       const allowedOrigins = getAllowedOrigins(requestHost);
       if (!normalizedOrigin || !allowedOrigins.has(normalizedOrigin)) {
@@ -562,10 +559,12 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
     if (secFetchSite === 'cross-site') return false;
 
-    const originHeader = String(req.headers.origin || '').trim();
-    if (!originHeader) return true;
+    const rawOriginHeader = req.headers.origin;
+    if (!rawOriginHeader) return true;
+    const cleanOrigin = sanitizeOriginHeader(rawOriginHeader);
+    if (!cleanOrigin) return false;
     try {
-      const originHost = new URL(originHeader).host.toLowerCase();
+      const originHost = new URL(cleanOrigin).host.toLowerCase();
       const rawHost = resolveTrustedRequestHost(req.headers);
       if (!rawHost) return false;
       return originHost === rawHost;

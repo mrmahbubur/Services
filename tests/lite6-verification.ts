@@ -12,7 +12,11 @@ import { installMrsCore, MemoryStore } from '../server/mrs-core/index.js';
 import { GENERIC_CLIENT_CORRECTION_MSG } from '../server/mrs-core/payments/aiVerifier.js';
 import { CATALOG_SERVICES } from '../server/mrs-core/orders/catalog.js';
 import { hashPasswordScrypt, verifyPasswordScrypt } from '../server/mrs-core/security/auth.js';
-import { sanitizeHostHeader, resolveTrustedRequestHost } from '../server/mrs-core/config.js';
+import {
+  sanitizeHostHeader,
+  resolveTrustedRequestHost,
+  sanitizeOriginHeader,
+} from '../server/mrs-core/config.js';
 
 interface AiMockScenario {
   detectedProvider: string;
@@ -848,11 +852,37 @@ async function run() {
         assert.equal(sanitizeHostHeader('portal.mrs.example\n'), '');
         assert.equal(sanitizeHostHeader(`${'a'.repeat(64)}.example`), '');
         assert.equal(sanitizeHostHeader(`${'a'.repeat(62)}.${'b'.repeat(62)}.${'c'.repeat(62)}.${'d'.repeat(62)}.example`), '');
+        assert.equal(sanitizeHostHeader('127.0.0.999'), '');
+        assert.equal(sanitizeHostHeader('127.000.0.1'), '');
+        assert.equal(sanitizeHostHeader('127.0.0.1.5'), '');
+        assert.equal(sanitizeHostHeader('evil.12345'), '');
         assert.equal(sanitizeHostHeader('a.example, b.example', false), '');
         assert.equal(sanitizeHostHeader(['a.example', 'b.example'], false), '');
         assert.equal(sanitizeHostHeader('portal.mrs.example, evil/@bad', true), '');
         assert.equal(sanitizeHostHeader('portal.mrs.example, proxy.internal', true), 'portal.mrs.example');
         assert.equal(sanitizeHostHeader('portal.mrs.example:8443'), 'portal.mrs.example:8443');
+
+        // Origin user/password/path/backslash bypass protection
+        assert.equal(sanitizeOriginHeader('https://user:pass@portal.mrs.example'), '');
+        assert.equal(sanitizeOriginHeader('https://user@portal.mrs.example'), '');
+        assert.equal(sanitizeOriginHeader('https://evil.example\\@portal.mrs.example'), '');
+        assert.equal(sanitizeOriginHeader('https://portal.mrs.example/admin'), '');
+        assert.equal(sanitizeOriginHeader('https://portal.mrs.example?foo=bar'), '');
+        assert.equal(sanitizeOriginHeader('https://portal.mrs.example:443'), '');
+        assert.equal(sanitizeOriginHeader('ftp://portal.mrs.example'), '');
+        assert.equal(sanitizeOriginHeader('null'), '');
+        assert.equal(sanitizeOriginHeader('https://portal.mrs.example\r\n'), '');
+        assert.equal(sanitizeOriginHeader('https://portal.mrs.example'), 'https://portal.mrs.example');
+
+        const userinfoOriginRes = await fetch(`${bootUrl}/api/catalog`, {
+          headers: { Origin: 'https://user:pass@portal.mrs.example' },
+        });
+        assert.equal(userinfoOriginRes.status, 403, 'Origin with user/password credentials must be rejected');
+
+        const userinfoLoopbackRes = await fetch(`${bootUrl}/api/catalog`, {
+          headers: { Origin: `http://admin:secret@127.0.0.1:${bootPort}` },
+        });
+        assert.equal(userinfoLoopbackRes.status, 403, 'Loopback origin with user/password credentials must be rejected');
         assert.equal(
           resolveTrustedRequestHost({
             host: '127.0.0.1:3000',

@@ -108,10 +108,21 @@ export function getServerConfig(): ServerConfig {
 
 const STRICT_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/;
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const IPV4_OCTET_RE = /^(?:0|[1-9]\d{0,2})$/;
+
+function isCanonicalIpv4(hostnameOnly: string): boolean {
+  const parts = hostnameOnly.split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((p) => {
+    if (!IPV4_OCTET_RE.test(p)) return false;
+    const num = Number(p);
+    return num >= 0 && num <= 255;
+  });
+}
 
 function validateSingleHost(rawHost: string): string {
-  if (/[\x00-\x1f\x7f]/.test(rawHost)) return '';
-  const value = rawHost.trim().toLowerCase();
+  if (/[\x00-\x1f\x7f\s\\@]/.test(rawHost)) return '';
+  const value = rawHost.toLowerCase();
   if (!value || value.length > 255 || !STRICT_HOST_RE.test(value)) return '';
 
   const colonIdx = value.indexOf(':');
@@ -126,6 +137,13 @@ function validateSingleHost(rawHost: string): string {
   const labels = hostnameOnly.split('.');
   if (labels.some((label) => !DNS_LABEL_RE.test(label))) {
     return '';
+  }
+
+  if (labels.every((l) => /^\d+$/.test(l))) {
+    if (!isCanonicalIpv4(hostnameOnly)) return '';
+  } else {
+    const tld = labels[labels.length - 1];
+    if (!/[a-z]/.test(tld)) return '';
   }
 
   if (portPart) {
@@ -145,15 +163,34 @@ function validateSingleHost(rawHost: string): string {
   }
 }
 
+export function sanitizeOriginHeader(rawOrigin?: string | string[]): string {
+  if (!rawOrigin || Array.isArray(rawOrigin)) return '';
+  if (/[\x00-\x1f\x7f\\@]/.test(rawOrigin)) return '';
+  const trimmed = rawOrigin.trim();
+  if (!trimmed || /\s/.test(trimmed) || trimmed.toLowerCase() === 'null') return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    if (parsed.username || parsed.password) return '';
+    if (parsed.pathname !== '/' || parsed.search || parsed.hash) return '';
+    const canonicalOrigin = parsed.origin.toLowerCase();
+    if (canonicalOrigin !== trimmed.toLowerCase()) return '';
+    return validateSingleHost(parsed.host) ? canonicalOrigin : '';
+  } catch {
+    return '';
+  }
+}
+
 export function sanitizeHostHeader(raw?: string | string[], allowCommaList = false): string {
   if (!raw) return '';
   if (Array.isArray(raw)) {
     if (!allowCommaList || raw.length === 0) return '';
     return sanitizeHostHeader(raw.join(','), true);
   }
+  if (/[\x00-\x1f\x7f\\@]/.test(raw)) return '';
   if (!allowCommaList) {
     if (raw.includes(',')) return '';
-    return validateSingleHost(raw);
+    return validateSingleHost(raw.trim());
   }
 
   const segments = raw.split(',').map((part) => part.trim());
@@ -184,18 +221,15 @@ function getConfiguredOriginHosts(cfg: ServerConfig): { hosts: Set<string>; orig
   const origins = new Set<string>();
   for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
     if (!candidate) continue;
+    const normalizedCandidate = candidate.trim().replace(/\/+$/, '');
+    const cleanOrigin = sanitizeOriginHeader(normalizedCandidate);
+    if (!cleanOrigin) continue;
     try {
-      const parsed = new URL(candidate);
-      if (
-        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-        !parsed.username &&
-        !parsed.password
-      ) {
-        const cleanHost = validateSingleHost(parsed.host);
-        if (cleanHost) {
-          hosts.add(cleanHost);
-          origins.add(parsed.origin.toLowerCase());
-        }
+      const parsed = new URL(cleanOrigin);
+      const cleanHost = validateSingleHost(parsed.host);
+      if (cleanHost) {
+        hosts.add(cleanHost);
+        origins.add(cleanOrigin);
       }
     } catch {
       // Ignore malformed URL entries
