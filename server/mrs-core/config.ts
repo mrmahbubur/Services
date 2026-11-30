@@ -110,6 +110,7 @@ const STRICT_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/;
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 function validateSingleHost(rawHost: string): string {
+  if (/[\x00-\x1f\x7f]/.test(rawHost)) return '';
   const value = rawHost.trim().toLowerCase();
   if (!value || value.length > 255 || !STRICT_HOST_RE.test(value)) return '';
 
@@ -185,7 +186,11 @@ function getConfiguredOriginHosts(cfg: ServerConfig): { hosts: Set<string>; orig
     if (!candidate) continue;
     try {
       const parsed = new URL(candidate);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        !parsed.username &&
+        !parsed.password
+      ) {
         const cleanHost = validateSingleHost(parsed.host);
         if (cleanHost) {
           hosts.add(cleanHost);

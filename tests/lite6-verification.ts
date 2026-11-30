@@ -832,14 +832,26 @@ async function run() {
         assert.equal(sanitizeHostHeader('evil.example:99999'), '');
         assert.equal(sanitizeHostHeader('evil.example:0'), '');
         assert.equal(sanitizeHostHeader('evil.example:080'), '');
+        assert.equal(sanitizeHostHeader('evil.example:'), '');
+        assert.equal(sanitizeHostHeader('evil.example:443'), '');
         assert.equal(sanitizeHostHeader('evil..example'), '');
+        assert.equal(sanitizeHostHeader('.evil.example'), '');
+        assert.equal(sanitizeHostHeader('evil.example.'), '');
         assert.equal(sanitizeHostHeader('-evil.example'), '');
         assert.equal(sanitizeHostHeader('evil-.example'), '');
         assert.equal(sanitizeHostHeader('0177.0.0.1'), '');
+        assert.equal(sanitizeHostHeader('0x7f000001'), '');
+        assert.equal(sanitizeHostHeader('127.1'), '');
         assert.equal(sanitizeHostHeader('2130706433'), '');
+        assert.equal(sanitizeHostHeader('[::1]:3000'), '');
+        assert.equal(sanitizeHostHeader('portal.mrs.example\r\nX-Injected: 1'), '');
+        assert.equal(sanitizeHostHeader('portal.mrs.example\n'), '');
+        assert.equal(sanitizeHostHeader(`${'a'.repeat(64)}.example`), '');
+        assert.equal(sanitizeHostHeader(`${'a'.repeat(62)}.${'b'.repeat(62)}.${'c'.repeat(62)}.${'d'.repeat(62)}.example`), '');
         assert.equal(sanitizeHostHeader('a.example, b.example', false), '');
         assert.equal(sanitizeHostHeader(['a.example', 'b.example'], false), '');
         assert.equal(sanitizeHostHeader('portal.mrs.example, evil/@bad', true), '');
+        assert.equal(sanitizeHostHeader('portal.mrs.example, proxy.internal', true), 'portal.mrs.example');
         assert.equal(sanitizeHostHeader('portal.mrs.example:8443'), 'portal.mrs.example:8443');
         assert.equal(
           resolveTrustedRequestHost({
