@@ -12,6 +12,7 @@ import { installMrsCore, MemoryStore } from '../server/mrs-core/index.js';
 import { GENERIC_CLIENT_CORRECTION_MSG } from '../server/mrs-core/payments/aiVerifier.js';
 import { CATALOG_SERVICES } from '../server/mrs-core/orders/catalog.js';
 import { hashPasswordScrypt, verifyPasswordScrypt } from '../server/mrs-core/security/auth.js';
+import { sanitizeHostHeader, resolveTrustedRequestHost } from '../server/mrs-core/config.js';
 
 interface AiMockScenario {
   detectedProvider: string;
@@ -825,6 +826,34 @@ async function run() {
           body: JSON.stringify({ exchangeRate: 120 }),
         });
         assert.equal(spoofedCookieCsrf.status, 403, 'Spoofed X-Forwarded-Host must not bypass cookie CSRF check');
+
+        // Direct unit validation of sanitizeHostHeader & resolveTrustedRequestHost
+        assert.equal(sanitizeHostHeader('evil.example/@good.example'), '');
+        assert.equal(sanitizeHostHeader('evil.example:99999'), '');
+        assert.equal(sanitizeHostHeader('evil..example'), '');
+        assert.equal(sanitizeHostHeader('a.example, b.example', false), '');
+        assert.equal(sanitizeHostHeader('portal.mrs.example:8443'), 'portal.mrs.example:8443');
+        assert.equal(
+          resolveTrustedRequestHost({
+            host: '127.0.0.1:3000',
+            'x-forwarded-host': 'evil.example',
+          }),
+          '127.0.0.1:3000'
+        );
+        assert.equal(
+          resolveTrustedRequestHost({
+            host: '127.0.0.1:3000',
+            'x-forwarded-host': 'ais-dev-demo.asia-southeast1.run.app',
+          }),
+          'ais-dev-demo.asia-southeast1.run.app'
+        );
+        assert.equal(
+          resolveTrustedRequestHost({
+            host: 'app.onrender.com',
+            'x-forwarded-host': 'portal.mrs.example',
+          }),
+          'portal.mrs.example'
+        );
       } finally {
         if (prevAllowedOrigins !== undefined) process.env.ALLOWED_ORIGINS = prevAllowedOrigins;
         else delete process.env.ALLOWED_ORIGINS;

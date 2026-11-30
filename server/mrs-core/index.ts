@@ -716,7 +716,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
 
   app.get('/robots.txt', (req: Request, res: Response) => {
     const liveCfg = getServerConfig();
-    const origin = liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${req.get('host')}`;
+    const trustedHost = resolveTrustedRequestHost(req.headers) || `127.0.0.1:${liveCfg.port}`;
+    const origin = liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${trustedHost}`;
     res.type('text/plain').send(
       [
         'User-agent: *',
@@ -730,7 +731,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
 
   app.get('/sitemap.xml', async (req: Request, res: Response) => {
     const liveCfg = getServerConfig();
-    const origin = (liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const trustedHost = resolveTrustedRequestHost(req.headers) || `127.0.0.1:${liveCfg.port}`;
+    const origin = (liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${trustedHost}`).replace(/\/+$/, '');
     const staticPaths = [
       '/',
       '/services',

@@ -108,10 +108,22 @@ export function getServerConfig(): ServerConfig {
 
 const STRICT_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/;
 
-export function sanitizeHostHeader(raw?: string | string[]): string {
+export function sanitizeHostHeader(raw?: string | string[], allowCommaList = false): string {
   if (!raw) return '';
-  const value = (Array.isArray(raw) ? raw[0] : raw).split(',')[0].trim().toLowerCase();
+  const rawStr = Array.isArray(raw) ? (allowCommaList ? raw[0] : '') : raw;
+  if (!rawStr) return '';
+  if (!allowCommaList && rawStr.includes(',')) return '';
+  const value = rawStr.split(',')[0].trim().toLowerCase();
   if (!value || !STRICT_HOST_RE.test(value)) return '';
+  const hostnameOnly = value.split(':')[0];
+  if (
+    !hostnameOnly ||
+    hostnameOnly.startsWith('.') ||
+    hostnameOnly.endsWith('.') ||
+    hostnameOnly.includes('..')
+  ) {
+    return '';
+  }
   try {
     const parsed = new URL(`https://${value}`);
     const parsedHostname = parsed.hostname.toLowerCase();
@@ -149,11 +161,8 @@ export function resolveTrustedRequestHost(headers: {
   'x-forwarded-host'?: string | string[];
 }): string {
   const cfg = getServerConfig();
-  const host = sanitizeHostHeader(headers.host);
-  const fwdHost = sanitizeHostHeader(headers['x-forwarded-host']);
-
-  if (!fwdHost) return host;
-  if (fwdHost === host) return host;
+  const host = sanitizeHostHeader(headers.host, false);
+  const fwdHost = sanitizeHostHeader(headers['x-forwarded-host'], true);
 
   const configuredHosts = new Set<string>();
   for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
@@ -166,15 +175,30 @@ export function resolveTrustedRequestHost(headers: {
     }
   }
 
-  if (configuredHosts.has(fwdHost)) {
-    return fwdHost;
+  if (fwdHost) {
+    if (fwdHost === host && (!cfg.isProduction || configuredHosts.size === 0 || configuredHosts.has(fwdHost) || isPlatformHostedDomain(fwdHost))) {
+      return fwdHost;
+    }
+    if (configuredHosts.has(fwdHost)) {
+      return fwdHost;
+    }
+    if (
+      (!host || isInternalProxyHost(host) || isPlatformHostedDomain(host)) &&
+      isPlatformHostedDomain(fwdHost)
+    ) {
+      return fwdHost;
+    }
   }
 
   if (
-    (!host || isInternalProxyHost(host) || isPlatformHostedDomain(host)) &&
-    isPlatformHostedDomain(fwdHost)
+    cfg.isProduction &&
+    configuredHosts.size > 0 &&
+    host &&
+    !configuredHosts.has(host) &&
+    !isInternalProxyHost(host) &&
+    !isPlatformHostedDomain(host)
   ) {
-    return fwdHost;
+    return '';
   }
 
   return host;
