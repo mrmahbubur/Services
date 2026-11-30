@@ -805,6 +805,26 @@ async function run() {
           },
         });
         assert.equal(spoofedHostRes.status, 403, 'Malformed/spoofed X-Forwarded-Host must not authorize origin');
+
+        const cleanSpoofedHostRes = await fetch(`${bootUrl}/api/catalog`, {
+          headers: {
+            'X-Forwarded-Host': 'evil.example',
+            Origin: 'https://evil.example',
+          },
+        });
+        assert.equal(cleanSpoofedHostRes.status, 403, 'Spoofed external X-Forwarded-Host must not authorize CORS origin');
+
+        const spoofedCookieCsrf = await fetch(`${bootUrl}/api/admin/settings`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: cookiePair,
+            'X-Forwarded-Host': 'evil.example',
+            Origin: 'https://evil.example',
+          },
+          body: JSON.stringify({ exchangeRate: 120 }),
+        });
+        assert.equal(spoofedCookieCsrf.status, 403, 'Spoofed X-Forwarded-Host must not bypass cookie CSRF check');
       } finally {
         if (prevAllowedOrigins !== undefined) process.env.ALLOWED_ORIGINS = prevAllowedOrigins;
         else delete process.env.ALLOWED_ORIGINS;

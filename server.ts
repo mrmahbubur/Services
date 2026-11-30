@@ -10,7 +10,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { installMrsCore, FirestoreStore, FileStore } from './server/mrs-core/index.js';
 import { createGeminiClient } from './server/mrs-core/ai/client.js';
 import { parseServiceAccountJson } from './server/mrs-core/utils/dataUri.js';
-import { getServerConfig } from './server/mrs-core/config.js';
+import { getServerConfig, resolveTrustedRequestHost } from './server/mrs-core/config.js';
 
 dotenv.config();
 
@@ -91,9 +91,7 @@ async function startServer() {
   if (serverConfig.isProduction) {
     app.use((req, res, next) => {
       const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-        .split(',')[0]
-        .trim();
+      const host = resolveTrustedRequestHost(req.headers);
       const isLoopback = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host);
       const isHealthProbe =
         req.path === '/api/health/readiness' || req.path === '/api/health/liveness';

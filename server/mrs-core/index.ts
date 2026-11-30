@@ -41,7 +41,7 @@ import {
 } from './security/auth.js';
 import { buildContext7Manifest } from './context7/index.js';
 import { runVibeSecAudit, vibesecHeadersMiddleware } from './security/vibesec.js';
-import { getServerConfig, getAllowedOrigins } from './config.js';
+import { getServerConfig, getAllowedOrigins, resolveTrustedRequestHost } from './config.js';
 import { runPlaywrightMcpSuite } from './tests/playwrightMcp.js';
 import {
   OrderRecord,
@@ -276,7 +276,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
       } catch {
         normalizedOrigin = '';
       }
-      const requestHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+      const requestHost = resolveTrustedRequestHost(req.headers);
       const allowedOrigins = getAllowedOrigins(requestHost);
       if (!normalizedOrigin || !allowedOrigins.has(normalizedOrigin)) {
         return res.status(403).json({ success: false, error: 'Cross-origin request blocked by CORS policy.' });
@@ -566,7 +566,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     if (!originHeader) return true;
     try {
       const originHost = new URL(originHeader).host.toLowerCase();
-      const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+      const rawHost = resolveTrustedRequestHost(req.headers);
       if (!rawHost) return false;
       return originHost === rawHost;
     } catch {
