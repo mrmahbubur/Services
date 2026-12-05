@@ -17,6 +17,22 @@ export interface VibeSecAuditResult {
   recommendations: string[];
 }
 
+export function buildContentSecurityPolicy(): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.googletagmanager.com https://tagmanager.google.com https://www.google-analytics.com https://*.google-analytics.com https://ssl.google-analytics.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://tagmanager.google.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https://1.gravatar.com https://secure.gravatar.com https://api.qrserver.com https://www.googletagmanager.com https://*.googletagmanager.com https://tagmanager.google.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://ssl.google-analytics.com https://stats.g.doubleclick.net https://www.google.com",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.supabase.co https://api.gravatar.com https://www.googletagmanager.com https://*.googletagmanager.com https://tagmanager.google.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://ssl.google-analytics.com https://stats.g.doubleclick.net https://www.google.com",
+    "frame-src 'self' https://www.googletagmanager.com https://*.googletagmanager.com https://tagmanager.google.com",
+    "frame-ancestors 'self' https://aistudio.google.com https://*.google.com",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
 export function vibesecHeadersMiddleware(req: Request, res: Response, next: NextFunction) {
   const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
   const isHttps = Boolean(req.secure || proto.includes('https'));
@@ -25,21 +41,7 @@ export function vibesecHeadersMiddleware(req: Request, res: Response, next: Next
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader(
-    'Content-Security-Policy',
-    [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.googletagmanager.com",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob: https://1.gravatar.com https://secure.gravatar.com https://api.qrserver.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com",
-      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.supabase.co https://api.gravatar.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com",
-      "frame-ancestors 'self' https://aistudio.google.com https://*.google.com",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "object-src 'none'",
-    ].join('; ')
-  );
+  res.setHeader('Content-Security-Policy', buildContentSecurityPolicy());
   if (isHttps) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }

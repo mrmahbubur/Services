@@ -231,18 +231,24 @@ export async function runPlaywrightMcpSuite(
     const nosniff = headRes.headers.get('x-content-type-options') === 'nosniff';
     const csp = headRes.headers.get('content-security-policy') || '';
     const hasCspFrameAncestors = csp.includes('frame-ancestors') && csp.includes("object-src 'none'");
+    const hasAnalyticsCsp =
+      csp.includes('https://www.googletagmanager.com') &&
+      csp.includes('https://tagmanager.google.com') &&
+      csp.includes('https://www.google-analytics.com') &&
+      csp.includes('https://analytics.google.com') &&
+      csp.includes('https://stats.g.doubleclick.net');
     const noPoweredBy = headRes.headers.get('x-powered-by') === null;
     const noXfo = headRes.headers.get('x-frame-options') === null;
-    const pass = nosniff && hasCspFrameAncestors && noPoweredBy && noXfo;
+    const pass = nosniff && hasCspFrameAncestors && hasAnalyticsCsp && noPoweredBy && noXfo;
 
     steps.push({
       stepId: 'MCP-06',
       name: 'VibeSec Security Headers Audit',
-      description: 'Verify nosniff, CSP frame-ancestors policy, and hidden server fingerprint across endpoints.',
+      description: 'Verify nosniff, CSP frame-ancestors + GA4/GTM tracking policy, and hidden server fingerprint across endpoints.',
       durationMs: Date.now() - s6Start,
       status: pass ? 'passed' : 'failed',
-      assertion: 'expect(headers["x-content-type-options"]).toBe("nosniff"); expect(headers["content-security-policy"]).toContain("frame-ancestors")',
-      detail: pass ? 'CSP frame-ancestors, nosniff, and disabled x-powered-by enforced.' : 'Security header check failed.',
+      assertion: 'expect(headers["x-content-type-options"]).toBe("nosniff"); expect(headers["content-security-policy"]).toContain("frame-ancestors" & GA4/GTM origins)',
+      detail: pass ? 'CSP frame-ancestors, GA4/GTM tracking origins, nosniff, and disabled x-powered-by enforced.' : 'Security header check failed.',
     });
   } catch (err: any) {
     steps.push({

@@ -19,6 +19,7 @@ import {
   sanitizeOriginHeader,
   validateCorsOriginRequest,
 } from '../server/mrs-core/security/origin.js';
+import { buildContentSecurityPolicy } from '../server/mrs-core/security/vibesec.js';
 
 interface AiMockScenario {
   detectedProvider: string;
@@ -751,10 +752,51 @@ async function run() {
       assert.equal(httpsLoginRes.headers.get('x-powered-by'), null, 'X-Powered-By header must be disabled');
       const cspHeader = httpsLoginRes.headers.get('content-security-policy') || '';
       assert.ok(cspHeader, 'Content-Security-Policy header must be set');
-      assert.ok(cspHeader.includes('https://www.googletagmanager.com'), 'CSP must allow GTM script/connect origin');
-      assert.ok(cspHeader.includes('https://www.google-analytics.com'), 'CSP must allow Google Analytics origin');
-      assert.ok(cspHeader.includes('https://analytics.google.com'), 'CSP must allow GA4 analytics.google.com origin');
-      assert.ok(cspHeader.includes('https://*.analytics.google.com'), 'CSP must allow GA4 regional analytics origins');
+      assert.equal(cspHeader, buildContentSecurityPolicy(), 'HTTP CSP header must match buildContentSecurityPolicy()');
+
+      const cspDirectives = Object.fromEntries(
+        cspHeader
+          .split(';')
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .map((part) => {
+            const [name, ...values] = part.split(/\s+/);
+            return [name, values];
+          })
+      ) as Record<string, string[]>;
+
+      for (const domain of [
+        'https://www.googletagmanager.com',
+        'https://*.googletagmanager.com',
+        'https://tagmanager.google.com',
+        'https://www.google-analytics.com',
+        'https://*.google-analytics.com',
+        'https://ssl.google-analytics.com',
+      ]) {
+        assert.ok(cspDirectives['script-src']?.includes(domain), `CSP script-src must allow ${domain}`);
+      }
+      assert.ok(cspDirectives['style-src']?.includes('https://tagmanager.google.com'), 'CSP style-src must allow Tag Manager badge styling');
+      for (const domain of [
+        'https://www.googletagmanager.com',
+        'https://*.googletagmanager.com',
+        'https://tagmanager.google.com',
+        'https://www.google-analytics.com',
+        'https://*.google-analytics.com',
+        'https://analytics.google.com',
+        'https://*.analytics.google.com',
+        'https://ssl.google-analytics.com',
+        'https://stats.g.doubleclick.net',
+        'https://www.google.com',
+      ]) {
+        assert.ok(cspDirectives['img-src']?.includes(domain), `CSP img-src must allow ${domain}`);
+        assert.ok(cspDirectives['connect-src']?.includes(domain), `CSP connect-src must allow ${domain}`);
+      }
+      for (const domain of ['https://www.googletagmanager.com', 'https://*.googletagmanager.com', 'https://tagmanager.google.com']) {
+        assert.ok(cspDirectives['frame-src']?.includes(domain), `CSP frame-src must allow ${domain}`);
+      }
+      assert.ok(cspDirectives['frame-ancestors']?.includes('https://aistudio.google.com'), 'CSP frame-ancestors must permit AI Studio embed');
+      assert.deepEqual(cspDirectives['object-src'], ["'none'"], "CSP object-src must remain 'none'");
+
       const indexHtml = fs.readFileSync('index.html', 'utf8');
       assert.ok(indexHtml.includes('https://www.googletagmanager.com/gtm.js?id=GTM-5QRH2ZQK'), 'index.html must include Google tag');
       assert.ok(indexHtml.includes("gtag('config', 'G-1JQB5TPQJD')"), 'index.html must initialize GA4 measurement ID G-1JQB5TPQJD');
