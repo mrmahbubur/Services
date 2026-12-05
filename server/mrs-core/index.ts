@@ -41,12 +41,12 @@ import {
 } from './security/auth.js';
 import { buildContext7Manifest } from './context7/index.js';
 import { runVibeSecAudit, vibesecHeadersMiddleware } from './security/vibesec.js';
+import { getServerConfig } from './config.js';
 import {
-  getServerConfig,
-  getAllowedOrigins,
   resolveTrustedRequestHost,
-  sanitizeOriginHeader,
-} from './config.js';
+  validateCorsOriginRequest,
+  isSameOriginRequest,
+} from './security/origin.js';
 import { runPlaywrightMcpSuite } from './tests/playwrightMcp.js';
 import {
   OrderRecord,
@@ -270,15 +270,12 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   app.use(vibesecHeadersMiddleware);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Vary', 'Origin');
-    const rawOrigin = req.headers.origin;
-    if (rawOrigin) {
-      const normalizedOrigin = sanitizeOriginHeader(rawOrigin);
-      const requestHost = resolveTrustedRequestHost(req.headers);
-      const allowedOrigins = getAllowedOrigins(requestHost);
-      if (!normalizedOrigin || !allowedOrigins.has(normalizedOrigin)) {
+    const cors = validateCorsOriginRequest(req.headers);
+    if (cors.hasOrigin) {
+      if (!cors.allowed) {
         return res.status(403).json({ success: false, error: 'Cross-origin request blocked by CORS policy.' });
       }
-      res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
+      res.setHeader('Access-Control-Allow-Origin', cors.normalizedOrigin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
       res.setHeader(
@@ -559,18 +556,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
     if (secFetchSite === 'cross-site') return false;
 
-    const rawOriginHeader = req.headers.origin;
-    if (!rawOriginHeader) return true;
-    const cleanOrigin = sanitizeOriginHeader(rawOriginHeader);
-    if (!cleanOrigin) return false;
-    try {
-      const originHost = new URL(cleanOrigin).host.toLowerCase();
-      const rawHost = resolveTrustedRequestHost(req.headers);
-      if (!rawHost) return false;
-      return originHost === rawHost;
-    } catch {
-      return false;
-    }
+    return isSameOriginRequest(req.headers);
   }
 
   // Auth middlewares

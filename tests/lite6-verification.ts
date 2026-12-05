@@ -16,7 +16,8 @@ import {
   sanitizeHostHeader,
   resolveTrustedRequestHost,
   sanitizeOriginHeader,
-} from '../server/mrs-core/config.js';
+  validateCorsOriginRequest,
+} from '../server/mrs-core/security/origin.js';
 
 interface AiMockScenario {
   detectedProvider: string;
@@ -856,11 +857,33 @@ async function run() {
         assert.equal(sanitizeHostHeader('127.000.0.1'), '');
         assert.equal(sanitizeHostHeader('127.0.0.1.5'), '');
         assert.equal(sanitizeHostHeader('evil.12345'), '');
+        assert.equal(sanitizeHostHeader('attacker'), '');
+        assert.equal(sanitizeHostHeader('localhost:3000'), 'localhost:3000');
         assert.equal(sanitizeHostHeader('a.example, b.example', false), '');
         assert.equal(sanitizeHostHeader(['a.example', 'b.example'], false), '');
         assert.equal(sanitizeHostHeader('portal.mrs.example, evil/@bad', true), '');
         assert.equal(sanitizeHostHeader('portal.mrs.example, proxy.internal', true), 'portal.mrs.example');
         assert.equal(sanitizeHostHeader('portal.mrs.example:8443'), 'portal.mrs.example:8443');
+
+        assert.deepEqual(
+          validateCorsOriginRequest({
+            origin: 'https://portal.mrs.example',
+            host: '127.0.0.1:3000',
+          }),
+          {
+            hasOrigin: true,
+            allowed: true,
+            normalizedOrigin: 'https://portal.mrs.example',
+            trustedHost: '127.0.0.1:3000',
+          }
+        );
+        assert.equal(
+          validateCorsOriginRequest({
+            origin: 'https://user:pass@portal.mrs.example',
+            host: '127.0.0.1:3000',
+          }).allowed,
+          false
+        );
 
         // Origin user/password/path/backslash bypass protection
         assert.equal(sanitizeOriginHeader('https://user:pass@portal.mrs.example'), '');
