@@ -5,6 +5,7 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import express from 'express';
 import { Jimp } from 'jimp';
@@ -748,7 +749,15 @@ async function run() {
       assert.ok(setCookie.includes('Partitioned'), 'HTTPS forwarded cookie must include Partitioned');
       assert.equal(httpsLoginRes.headers.get('x-frame-options'), null, 'Restrictive X-Frame-Options header must not be emitted');
       assert.equal(httpsLoginRes.headers.get('x-powered-by'), null, 'X-Powered-By header must be disabled');
-      assert.ok(httpsLoginRes.headers.get('content-security-policy'), 'Content-Security-Policy header must be set');
+      const cspHeader = httpsLoginRes.headers.get('content-security-policy') || '';
+      assert.ok(cspHeader, 'Content-Security-Policy header must be set');
+      assert.ok(cspHeader.includes('https://www.googletagmanager.com'), 'CSP must allow GTM script/connect origin');
+      assert.ok(cspHeader.includes('https://www.google-analytics.com'), 'CSP must allow Google Analytics origin');
+      assert.ok(cspHeader.includes('https://analytics.google.com'), 'CSP must allow GA4 analytics.google.com origin');
+      assert.ok(cspHeader.includes('https://*.analytics.google.com'), 'CSP must allow GA4 regional analytics origins');
+      const indexHtml = fs.readFileSync('index.html', 'utf8');
+      assert.ok(indexHtml.includes('https://www.googletagmanager.com/gtm.js?id=GTM-5QRH2ZQK'), 'index.html must include Google tag');
+      assert.ok(indexHtml.includes("gtag('config', 'G-1JQB5TPQJD')"), 'index.html must initialize GA4 measurement ID G-1JQB5TPQJD');
       assert.equal(httpsLoginRes.headers.get('x-content-type-options'), 'nosniff', 'X-Content-Type-Options must be nosniff');
       assert.ok(httpsLoginRes.headers.get('strict-transport-security')?.includes('max-age='), 'HSTS must be emitted over HTTPS');
 
