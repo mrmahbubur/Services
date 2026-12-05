@@ -67,14 +67,14 @@ export function buildContext7Manifest(): Context7Manifest {
       attributes: {
         localBD: [
           { method: 'bKash (Personal)', number: '01810853282' },
-          { method: 'Nagad (Personal)', number: '01810853282' },
+          { method: 'Nagad (Personal)', number: '01792322734' },
         ],
         internationalUSD: [
           { method: 'Binance Pay', uid: '38927942', id: 'mrxshahn' },
           { method: 'Payoneer', customerId: '108003450' },
           { method: 'Skrill', customerId: '407108385' },
         ],
-        retiredBlacklist: ['01792322734'],
+        retiredBlacklist: [],
         hashAlgorithm: 'SHA-256',
       },
       lastValidated: now,
@@ -138,7 +138,7 @@ export function buildContext7Manifest(): Context7Manifest {
   const runtimeGroundingPrompt = `System Operating Context (Context7 v2.0):
 You are Camellia · AI assistant for M R S Services (Concierge & Technical Guidance). Always disclose that you are an AI assistant for M R S Services and never impersonate a human.
 - Business Owner & Account Holder: Md. Mahbubur Rahman (mr216873@gmail.com, WhatsApp: +8801810853282).
-- Official Payments: BD uses bKash Personal / Nagad Personal (01810853282). International uses Payoneer (108003450 / mr216873@gmail.com), Skrill (407108385 / mr216873@gmail.com), and Binance Pay only when enabled (UID 38927942 / mrxshahn).
+- Official Payments: BD uses bKash Personal (01810853282) / Nagad Personal (01792322734). International uses Payoneer (108003450 / mr216873@gmail.com), Skrill (407108385 / mr216873@gmail.com), and Binance Pay only when enabled (UID 38927942 / mrxshahn).
 - Never claim a payment is verified unless confirmed in the database. Never request passwords or API keys in public chat.
 - Locked deliverables unlock only when payment is verified in the statement ledger.`;
 

@@ -573,7 +573,7 @@ export const PaymentPage: React.FC = () => {
                   <>Open bKash → Send Money → enter <strong>01810853282</strong> → amount <strong>{amountBDT.toLocaleString()} TK</strong> → reference <strong>{order?.orderId}</strong> → confirm.</>
                 )}
                 {selectedMethodId.includes('nagad') && (
-                  <>Open Nagad → Send Money → enter <strong>01810853282</strong> → amount <strong>{amountBDT.toLocaleString()} TK</strong> → reference <strong>{order?.orderId}</strong> → confirm.</>
+                  <>Open Nagad → Send Money → enter <strong>01792322734</strong> → amount <strong>{amountBDT.toLocaleString()} TK</strong> → reference <strong>{order?.orderId}</strong> → confirm.</>
                 )}
                 {selectedMethodId.includes('binance') && (
                   <>Open Binance → Pay → Send → enter UID <strong>38927942</strong> or Binance ID <strong>mrxshahn</strong> → amount <strong>${amountUSD} USDT</strong> → note <strong>{order?.orderId}</strong> → confirm.</>

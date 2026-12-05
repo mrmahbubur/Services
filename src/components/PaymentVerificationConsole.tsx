@@ -28,7 +28,7 @@ import {
 
 const OFFICIAL_METHODS = [
   { value: 'bkash-personal', label: 'bKash (Personal) — 01810853282 (BDT)', currency: 'BDT' as const },
-  { value: 'nagad-personal', label: 'Nagad (Personal) — 01810853282 (BDT)', currency: 'BDT' as const },
+  { value: 'nagad-personal', label: 'Nagad (Personal) — 01792322734 (BDT)', currency: 'BDT' as const },
   { value: 'payoneer', label: 'Payoneer — Customer ID 108003450 (USD)', currency: 'USD' as const },
   { value: 'skrill', label: 'Skrill — Customer ID 407108385 (USD)', currency: 'USD' as const },
   { value: 'binance-pay', label: 'Binance Pay — UID 38927942 / mrxshahn (USD)', currency: 'USD' as const },
@@ -1076,19 +1076,6 @@ export const PaymentVerificationConsole: React.FC = () => {
               These are the ONLY accounts M R S accepts payment into across all catalog and auto-built services per Section 5B.1.
               Changes require authorized administrative update with automated SHA-256 re-signing.
             </p>
-
-            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[11px] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>
-                  <strong>Retired Account Safety Guard:</strong> Nagad{' '}
-                  <code className="bg-rose-950/60 px-1.5 py-0.5 rounded text-rose-200">01792322734</code> was retired on 2026-04-18. It is never displayed to clients; incoming transactions trigger manual review.
-                </span>
-              </div>
-              <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[10px] font-bold shrink-0">
-                RETIRED
-              </span>
-            </div>
           </div>
 
           <div className="space-y-3">
@@ -1115,10 +1102,10 @@ export const PaymentVerificationConsole: React.FC = () => {
                   <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">BDT</span>
                 </div>
                 <div className="space-y-1 text-slate-300">
-                  <div>Account Number: <strong className="text-emerald-400 text-sm">01810853282</strong> (Shared with bKash)</div>
+                  <div>Account Number: <strong className="text-emerald-400 text-sm">01792322734</strong></div>
                   <div>Account Holder: <span className="text-slate-200">Md. Mahbubur Rahman</span></div>
                   <div>Allowed Type: <span className="text-amber-400 font-bold">Send Money only</span></div>
-                  <div className="text-[10px] text-slate-500 pt-0.5">Retired number: 01792322734 (safety flag)</div>
+                  <div className="text-[10px] text-slate-400">Rule: Status must be &quot;Successful&quot;. Receiver must match 01792322734.</div>
                 </div>
               </div>
             </div>

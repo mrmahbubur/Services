@@ -10,7 +10,7 @@ import http from 'node:http';
 import express from 'express';
 import { Jimp } from 'jimp';
 import { installMrsCore, MemoryStore } from '../server/mrs-core/index.js';
-import { GENERIC_CLIENT_CORRECTION_MSG } from '../server/mrs-core/payments/aiVerifier.js';
+import { GENERIC_CLIENT_CORRECTION_MSG, OFFICIAL_METHOD_SPECS } from '../server/mrs-core/payments/aiVerifier.js';
 import { CATALOG_SERVICES } from '../server/mrs-core/orders/catalog.js';
 import { hashPasswordScrypt, verifyPasswordScrypt } from '../server/mrs-core/security/auth.js';
 import {
@@ -1010,6 +1010,21 @@ async function run() {
       }
       assert.equal(rateLimitedStatus, 429, 'Repeated failed admin logins must trigger 429 rate limit');
       assert.ok(Number(retryAfterHeader) > 0, '429 response must include Retry-After header');
+
+      const registryRes = await bootCall('GET', '/api/payment-methods');
+      assert.equal(registryRes.status, 200);
+      const bkashMethod = (registryRes.data.registry?.methods || []).find((m: any) => m.method_id === 'bkash-personal');
+      const nagadMethod = (registryRes.data.registry?.methods || []).find((m: any) => m.method_id === 'nagad-personal');
+      assert.equal(bkashMethod?.identifiers?.[0]?.value, '01810853282', 'bKash number must remain 01810853282');
+      assert.equal(nagadMethod?.identifiers?.[0]?.value, '01792322734', 'Nagad number must be 01792322734');
+      assert.ok(
+        !(registryRes.data.registry?.retired || []).some((r: any) => r.value === '01792322734'),
+        '01792322734 must not be listed in retired accounts'
+      );
+      assert.ok(
+        OFFICIAL_METHOD_SPECS['nagad-personal'].receivers.includes('01792322734'),
+        'AI verifier Nagad receivers must include 01792322734'
+      );
     } finally {
       if (prevEnvAdmin !== undefined) process.env.MRS_ADMIN_PASSWORD = prevEnvAdmin;
       await new Promise<void>((resolve) => bootSrv.close(() => resolve()));

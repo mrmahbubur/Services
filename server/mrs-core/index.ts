@@ -170,7 +170,7 @@ const DEFAULT_KB_ARTICLES = [
     id: 'KB-02',
     category: 'payment',
     title: 'Official Receiving Accounts (Section 5B)',
-    content: 'Bangladesh (BDT): bKash Personal 01810853282 (Send Money) or Nagad Personal 01810853282 (Send Money). International (USD): Payoneer Customer ID 108003450 / mr216873@gmail.com, Skrill Customer ID 407108385 / mr216873@gmail.com. Binance Pay (UID 38927942 / mrxshahn) only when explicitly enabled.',
+    content: 'Bangladesh (BDT): bKash Personal 01810853282 (Send Money) or Nagad Personal 01792322734 (Send Money). International (USD): Payoneer Customer ID 108003450 / mr216873@gmail.com, Skrill Customer ID 407108385 / mr216873@gmail.com. Binance Pay (UID 38927942 / mrxshahn) only when explicitly enabled.',
     keywords: ['bkash', 'nagad', 'payoneer', 'skrill', 'binance', 'payment', 'account'],
     approvedByOwner: true,
     approvedAt: new Date().toISOString(),
@@ -458,14 +458,12 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
         label: 'Nagad (Personal)',
         region: 'BD',
         currency: 'BDT',
-        identifiers: [{ label: 'Nagad Number', value: '01810853282' }],
+        identifiers: [{ label: 'Nagad Number', value: '01792322734' }],
         txn_type_required: 'Send Money',
         status: 'active',
-        shared_identifier_with: 'bkash-personal',
-        shared_identifier_ack: true,
         holder_name: 'Md. Mahbubur Rahman',
         instructions:
-          'Open your Nagad app or dial *167#. Select "Send Money" (do not use Merchant Pay). Enter recipient 01810853282 and exact invoice amount. Copy the Transaction ID.',
+          'Open your Nagad app or dial *167#. Select "Send Money" (do not use Merchant Pay). Enter recipient 01792322734 and exact invoice amount. Copy the Transaction ID.',
         trx_id_hint: 'Alphanumeric Transaction ID',
       },
       {
@@ -525,14 +523,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
       registry_version: 2,
       business: 'M R S Services',
       methods,
-      retired: [
-        {
-          method_id: 'nagad-personal',
-          value: '01792322734',
-          retired_on: '2026-04-18',
-          action: 'route_to_manual_review_or_reject',
-        },
-      ],
+      retired: [],
       integrity_hash,
     };
   }
@@ -962,8 +953,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
 
     const kbSummary = kb.map((k: any) => `[${k.title}]: ${k.content}`).join('\n');
     const paymentNote = settings.cryptoEnabled
-      ? 'Official accounts: BD (bKash/Nagad Personal 01810853282 Send Money), International (Payoneer 108003450, Skrill 407108385, Binance Pay UID 38927942 / mrxshahn).'
-      : 'Official accounts: BD (bKash/Nagad Personal 01810853282 Send Money), International (Payoneer 108003450 / mr216873@gmail.com, Skrill 407108385 / mr216873@gmail.com). Crypto is currently OFF.';
+      ? 'Official accounts: BD (bKash Personal 01810853282, Nagad Personal 01792322734 Send Money), International (Payoneer 108003450, Skrill 407108385, Binance Pay UID 38927942 / mrxshahn).'
+      : 'Official accounts: BD (bKash Personal 01810853282, Nagad Personal 01792322734 Send Money), International (Payoneer 108003450 / mr216873@gmail.com, Skrill 407108385 / mr216873@gmail.com). Crypto is currently OFF.';
 
     const conversationHistory = Array.isArray(history)
       ? history.slice(-6).map((m: any) => `${m.role === 'user' ? 'Client' : 'Camellia'}: ${String(m.content || '').slice(0, 400)}`).join('\n')

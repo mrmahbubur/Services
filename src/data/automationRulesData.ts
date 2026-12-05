@@ -14,7 +14,7 @@ export const INITIAL_AUTOMATION_SETTINGS: AutomationSettings = {
   telegramAllowedChatIds: [],
   smsBridgeEnabled: true,
   smsBridgeSecret: '',
-  smsBridgeAllowedSenders: ['bKash', '16247', 'NAGAD', '16167', '01810853282'],
+  smsBridgeAllowedSenders: ['bKash', '16247', 'NAGAD', '16167', '01810853282', '01792322734'],
   cryptoRpcEnabled: false,
   cryptoRpcApiKey: '',
   cryptoMinConfirmations: 3,

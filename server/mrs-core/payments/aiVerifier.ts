@@ -85,7 +85,7 @@ export const OFFICIAL_METHOD_SPECS: Record<string, OfficialMethodSpec> = {
     id: 'nagad-personal',
     label: 'Nagad (Personal Send Money)',
     currency: 'BDT',
-    receivers: ['01810853282', '+8801810853282', '8801810853282', '3282'],
+    receivers: ['01792322734', '+8801792322734', '8801792322734', '2734'],
     trxDescription: '7–14 character alphanumeric Nagad TxnID (e.g., 71B89KX123)',
     trxRegex: /^[A-Z0-9]{7,14}$/,
     senderFormatHint: 'BD phone mask or digits',

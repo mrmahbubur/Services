@@ -50,7 +50,7 @@ export const INITIAL_KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
     id: 'KB-02',
     category: 'payment',
     title: 'Official Receiving Accounts (Section 5B)',
-    content: 'Bangladesh (BDT): bKash Personal 01810853282 (Send Money) or Nagad Personal 01810853282 (Send Money). International (USD): Payoneer Customer ID 108003450 / mr216873@gmail.com, Skrill Customer ID 407108385 / mr216873@gmail.com. Binance Pay only when enabled.',
+    content: 'Bangladesh (BDT): bKash Personal 01810853282 (Send Money) or Nagad Personal 01792322734 (Send Money). International (USD): Payoneer Customer ID 108003450 / mr216873@gmail.com, Skrill Customer ID 407108385 / mr216873@gmail.com. Binance Pay only when enabled.',
     keywords: ['bkash', 'nagad', 'payoneer', 'skrill', 'binance', 'payment'],
     approvedByOwner: true,
     useCount: 0,

@@ -192,7 +192,7 @@ export const AboutContactPage: React.FC = () => {
               }`}
             >
               <MessageCircle className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>WhatsApp & bKash/Nagad: {ownerWhatsapp}</span>
+              <span>WhatsApp & bKash: {ownerWhatsapp} · Nagad: 01792322734</span>
               <ExternalLink className="w-3 h-3 ml-auto text-slate-500" />
             </a>
 

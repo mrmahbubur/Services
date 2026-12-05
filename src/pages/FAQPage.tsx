@@ -24,7 +24,7 @@ const FAQ_DATA: FAQItem[] = [
   {
     category: 'Payments',
     question: 'Why does bKash / Nagad state "Send Money only"?',
-    answer: 'Our bKash account (01810853282) and Nagad account (01810853282) are official personal accounts. Using "Make Payment" or merchant counters will fail. You must use "Send Money" from your mobile app and enter your Order ID in the reference or note field.',
+    answer: 'Our bKash account (01810853282) and Nagad account (01792322734) are official personal accounts. Using "Make Payment" or merchant counters will fail. You must use "Send Money" from your mobile app and enter your Order ID in the reference or note field.',
   },
   {
     category: 'Payments',
