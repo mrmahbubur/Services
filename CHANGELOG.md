@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-05 — Google Tag & Analytics Integration
+- Installed Google Tag (`GTM-5QRH2ZQK`) immediately after `<head>` in `index.html` and configured Google Analytics measurement ID (`G-1JQB5TPQJD`).
+- Updated `Content-Security-Policy` in `server/mrs-core/security/vibesec.ts` to permit Google Tag Manager and Google Analytics requests while maintaining strict framing and script controls.
+- Aligned Playwright MCP (`MCP-06`) and E2E security header checks with CSP `frame-ancestors` and disabled `X-Powered-By` headers.
+
+## 2026-11-30 — Strict Origin & Host Header Hardening
+- Extracted host, origin, and CORS validation into `server/mrs-core/security/origin.ts` (`sanitizeHostHeader`, `sanitizeOriginHeader`, `resolveTrustedRequestHost`, `validateCorsOriginRequest`, `isSameOriginRequest`).
+- Added `ALLOWED_ORIGINS` support, `X-Requested-With` CORS preflight allowance, disabled `x-powered-by`, and expanded verification tests against `X-Forwarded-Host` spoofing and credentialed `Origin` bypasses.
+
 ## 2026-11-29 — Security & Structure Hardening
 - Centralized server environment configuration in `server/mrs-core/config.ts` and documented setup in `README.md` and `.env.example`.
 - Added strict API CORS origin validation, production HTTP-to-HTTPS redirect, `Strict-Transport-Security`, and `Content-Security-Policy` headers in `server/mrs-core/security/vibesec.ts` and `server.ts`.

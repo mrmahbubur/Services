@@ -229,17 +229,20 @@ export async function runPlaywrightMcpSuite(
   try {
     const headRes = await fetch(`${baseUrl}/api/health/liveness`);
     const nosniff = headRes.headers.get('x-content-type-options') === 'nosniff';
-    const sameorigin = Boolean(headRes.headers.get('x-frame-options'));
-    const pass = nosniff && sameorigin;
+    const csp = headRes.headers.get('content-security-policy') || '';
+    const hasCspFrameAncestors = csp.includes('frame-ancestors') && csp.includes("object-src 'none'");
+    const noPoweredBy = headRes.headers.get('x-powered-by') === null;
+    const noXfo = headRes.headers.get('x-frame-options') === null;
+    const pass = nosniff && hasCspFrameAncestors && noPoweredBy && noXfo;
 
     steps.push({
       stepId: 'MCP-06',
       name: 'VibeSec Security Headers Audit',
-      description: 'Verify nosniff and frame-options headers across endpoints.',
+      description: 'Verify nosniff, CSP frame-ancestors policy, and hidden server fingerprint across endpoints.',
       durationMs: Date.now() - s6Start,
       status: pass ? 'passed' : 'failed',
-      assertion: 'expect(headers["x-content-type-options"]).toBe("nosniff")',
-      detail: pass ? 'Security headers enforced.' : 'Missing security headers.',
+      assertion: 'expect(headers["x-content-type-options"]).toBe("nosniff"); expect(headers["content-security-policy"]).toContain("frame-ancestors")',
+      detail: pass ? 'CSP frame-ancestors, nosniff, and disabled x-powered-by enforced.' : 'Security header check failed.',
     });
   } catch (err: any) {
     steps.push({

@@ -69,7 +69,9 @@ test.describe('M R S Services — Playwright MCP End-to-End Test Suite', () => {
   test('06. VibeSec Security Headers Audit', async ({ request }) => {
     const res = await request.get(`${BASE_URL}/api/health/liveness`);
     expect(res.headers()['x-content-type-options']).toBe('nosniff');
-    expect(res.headers()['x-frame-options']).toBe('SAMEORIGIN');
+    expect(res.headers()['content-security-policy']).toContain('frame-ancestors');
+    expect(res.headers()['x-powered-by']).toBeUndefined();
+    expect(res.headers()['x-frame-options']).toBeUndefined();
   });
 
   test('07. Context7 Operational Dimensions', async ({ request }) => {

@@ -8,7 +8,7 @@ Full-stack service catalog, Client ID & PIN portal, automated evidence-based pay
 - `server.ts` — Express + Vite / production static entry point with HTTPS redirect and Firebase Admin initialization.
 - `server/mrs-core/config.ts` — Centralized server-side environment variable reader and origin allowlist resolver.
 - `server/mrs-core/index.ts` — Authenticated REST API gateway, rate limiting, CORS origin policy, and ingestion webhooks.
-- `server/mrs-core/security/` — `scrypt` password hashing, ephemeral HMAC-SHA256 session tokens, attempt rate limiters, and VibeSec HTTP security headers.
+- `server/mrs-core/security/` — `scrypt` password hashing, ephemeral HMAC-SHA256 session tokens, attempt rate limiters, strict host/CORS origin validation (`origin.ts`), and VibeSec HTTP security headers.
 - `server/mrs-core/store/` — Cloud Firestore persistence adapter with startup/operation timeouts and `.mrs-data/store.json` local fallback.
 - `server/mrs-core/payments/` — Payment matching, image evidence sanitization (`pHash` / EXIF strip), AI receipt verification, and email transport.
 - `collectors/` — Google Apps Script email collector (`gmail-collector.gs`) and provider poller (`poller.mjs`).
