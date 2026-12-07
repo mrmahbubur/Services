@@ -9,13 +9,23 @@ import {
   Linkedin,
   Lock,
   Globe,
+  ExternalLink,
 } from 'lucide-react';
 import { SponsorSupportPanel } from './SponsorSupportPanel';
 import { BrandLogo } from './BrandLogo';
+import {
+  getCatalogStats,
+  VERIFIED_SOCIAL_PROFILES,
+  CATALOG_LAST_UPDATED_ISO,
+  CATALOG_LAST_UPDATED_DISPLAY,
+} from '../data/siteMetadata';
 
 export const Footer: React.FC = () => {
-  const { theme, settings, t } = useApp();
+  const { theme, settings, t, services } = useApp();
   const isDark = theme === 'dark';
+  const stats = getCatalogStats(services);
+  const mrsCount = stats.categoryCounts.find((c) => c.slug === 'mrs-services')?.count ?? 0;
+  const grvCount = stats.categoryCounts.find((c) => c.slug === 'gravatar-services')?.count ?? 0;
 
   return (
     <footer
@@ -40,8 +50,11 @@ export const Footer: React.FC = () => {
             </p>
             <div className="flex items-center gap-2 text-xs text-[var(--color-success)] font-medium">
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Verified remittances & SLA delivery</span>
+              <span>Verified remittances &amp; SLA delivery</span>
             </div>
+            <p className="text-[11px] font-mono text-[var(--color-muted)]">
+              Catalog updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+            </p>
           </div>
 
           {/* Solution Categories */}
@@ -51,13 +64,13 @@ export const Footer: React.FC = () => {
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <Link to="/services?cat=M+R+S+Services" className="hover:text-[var(--color-accent)] transition-colors">
-                  M R S Services (12 Solutions)
+                <Link to="/services/category/mrs-services" className="hover:text-[var(--color-accent)] transition-colors">
+                  M R S Services ({mrsCount} Solutions)
                 </Link>
               </li>
               <li>
-                <Link to="/services?cat=Gravatar+Services" className="hover:text-[var(--color-accent)] transition-colors">
-                  Gravatar Identity & Domain Mapping
+                <Link to="/services/category/gravatar-services" className="hover:text-[var(--color-accent)] transition-colors">
+                  Gravatar Identity &amp; Domain ({grvCount} Solutions)
                 </Link>
               </li>
               <li>
@@ -67,7 +80,12 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/services" className="hover:text-[var(--color-accent)] transition-colors">
-                  Browse All 16 Solutions
+                  Browse All {stats.totalServices} Solutions
+                </Link>
+              </li>
+              <li>
+                <Link to="/guides" className="hover:text-[var(--color-accent)] transition-colors">
+                  Technical Guides &amp; Checklists
                 </Link>
               </li>
             </ul>
@@ -76,12 +94,12 @@ export const Footer: React.FC = () => {
           {/* Public & Legal */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
-              Information & Terms
+              Information &amp; Terms
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link to="/about" className="hover:text-[var(--color-accent)] transition-colors">
-                  About Operations & Skills
+                  About &amp; Contact Desk
                 </Link>
               </li>
               <li>
@@ -95,13 +113,18 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/disclosure" className="hover:text-[var(--color-accent)] transition-colors">
+                  Advertising Disclosure
+                </Link>
+              </li>
+              <li>
                 <Link to="/status" className="hover:text-[var(--color-accent)] transition-colors">
-                  System Status & Health
+                  System Status &amp; Health
                 </Link>
               </li>
               <li>
                 <Link to="/content-policy" className="hover:text-[var(--color-accent)] transition-colors">
-                  Content Policy & Prohibited Services
+                  Content Policy &amp; Prohibited Services
                 </Link>
               </li>
               <li>
@@ -111,23 +134,23 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/privacy" className="hover:text-[var(--color-accent)] transition-colors">
-                  Privacy Policy & Data Isolation
+                  Privacy Policy &amp; Data Isolation
                 </Link>
               </li>
               <li>
                 <Link to="/refund" className="hover:text-[var(--color-accent)] transition-colors">
-                  Refund & Cancellation Policy
+                  Refund &amp; Cancellation Policy
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Direct Operations Desk & Links */}
+          {/* Direct Operations Desk & Verified Profiles */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
               Executive Operations Desk
             </h4>
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2 text-xs">
               <a
                 href={`mailto:${settings.ownerEmail}`}
                 className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
@@ -138,39 +161,36 @@ export const Footer: React.FC = () => {
               <a
                 href={settings.calendlyUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
               >
                 <Calendar className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
                 <span>{t.bookCall}</span>
               </a>
-              <a
-                href={settings.githubUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
-              >
-                <Github className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
-                <span>GitHub (@mrmahbubur)</span>
-              </a>
-              <a
-                href={settings.linkedinUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
-              >
-                <Linkedin className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
-                <span>LinkedIn (@mrmahbubur)</span>
-              </a>
-              <a
-                href={settings.gravatarUrl || 'https://gravatar.com/mrxshahin'}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2 hover:text-pink-400 transition-colors"
-              >
-                <Globe className="w-3.5 h-3.5 text-pink-400 shrink-0" />
-                <span>Gravatar (mrxshahin)</span>
-              </a>
+              {VERIFIED_SOCIAL_PROFILES.map((profile) => {
+                const Icon =
+                  profile.shortname === 'github'
+                    ? Github
+                    : profile.shortname === 'linkedin'
+                    ? Linkedin
+                    : profile.shortname === 'gravatar'
+                    ? Globe
+                    : ExternalLink;
+                return (
+                  <a
+                    key={profile.shortname}
+                    href={profile.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
+                  >
+                    <Icon className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
+                    <span>
+                      {profile.label} ({profile.handle})
+                    </span>
+                  </a>
+                );
+              })}
             </div>
 
             <div className="mt-4 pt-3 border-t border-[var(--color-border)]">

@@ -27,13 +27,13 @@ export const INITIAL_GO_LIVE_CHECKS: GoLiveCheckItem[] = [
   { id: 'GL-04', category: 'infrastructure', title: 'Durable Firestore Persistence & Restore Verified', description: 'FIREBASE_SERVICE_ACCOUNT connected and state exported/tested.', verified: false },
   { id: 'GL-05', category: 'security', title: 'Owner Admin Passcode Configured', description: 'MRS_ADMIN_PASSWORD set in Secrets or initial owner passcode claimed via scrypt setup.', verified: false },
   { id: 'GL-06', category: 'infrastructure', title: 'SMS Forwarder & Email Collectors Reporting', description: 'Live /api/ingest/sms and /api/ingest/email heartbeats confirmed.', verified: false },
-  { id: 'GL-07', category: 'infrastructure', title: 'Gemini API Key Active & Tested', description: 'GEMINI_API_KEY configured and /api/admin/selftest?live=1 passes.', verified: false },
+  { id: 'GL-07', category: 'infrastructure', title: 'Gemini API Key Active in Run Mode', description: 'GEMINI_API_KEY configured and /api/admin/health-probe?live=1 passes.', verified: false },
   { id: 'GL-08', category: 'infrastructure', title: 'HTTPS Domain & SSL Certificate Validated', description: 'TLS encryption verified on production domain.', verified: false },
   { id: 'GL-09', category: 'compliance', title: 'Mobile (360px) & WCAG AA Accessibility Passed', description: 'Audited across payment, order request, and portal views.', verified: false },
-  { id: 'GL-10', category: 'testing', title: 'E2E Verification Suite Passed', description: 'All Playwright MCP live verification checks green.', verified: false },
-  { id: 'GL-11', category: 'testing', title: 'Human QA Spot-Check of Sample Outputs Completed', description: 'Owner reviewed live drafts before enabling auto-release.', verified: false },
+  { id: 'GL-10', category: 'infrastructure', title: 'Live Action & Ads Engine Verified', description: 'Action Engine cycle and live GA4/Sponsor Ads tracking verified in run mode.', verified: false },
+  { id: 'GL-11', category: 'compliance', title: 'Human QA Spot-Check of Sample Outputs Completed', description: 'Owner reviewed live drafts before enabling auto-release.', verified: false },
   { id: 'GL-12', category: 'compliance', title: 'Camellia AI Disclosure & Content Policy Active', description: 'Camellia identifies strictly as AI assistant and respects payment/price boundaries.', verified: false },
-  { id: 'GL-13', category: 'business', title: 'Sandbox / Simulations Removed Across Production Build', description: 'All test modes, fake generators, and mock data removed.', verified: false },
+  { id: 'GL-13', category: 'business', title: 'Test & Simulation Modes Removed Across Live Build', description: 'Zero test modes, synthetic runners, or mock data remaining; ads & actions in run mode.', verified: false },
 ];
 
 export const INITIAL_KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [

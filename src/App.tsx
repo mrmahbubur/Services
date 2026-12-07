@@ -1,30 +1,42 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
+import { trackPageView } from './utils/analytics';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { CamelliaModal } from './components/CamelliaModal';
 import { CookieNotice } from './components/CookieNotice';
 import { FloatingContact } from './components/FloatingContact';
+import { RouteSeoManager } from './components/RouteSeoManager';
 import { ShortLinkRedirect, DirectOrderRedirect } from './components/ServiceRedirector';
 import { HomePage } from './pages/HomePage';
-import { ServicesPage } from './pages/ServicesPage';
-import { ServiceDetailPage } from './pages/ServiceDetailPage';
-import { RequestOrderPage } from './pages/RequestOrderPage';
-import { PaymentPage } from './pages/PaymentPage';
-import { ClientPortalPage } from './pages/ClientPortalPage';
-import { IPTVPage } from './pages/IPTVPage';
-import { AboutContactPage } from './pages/AboutContactPage';
-import { FAQPage } from './pages/FAQPage';
-import { LegalPage } from './pages/LegalPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { FreeToolsPage } from './pages/FreeToolsPage';
-import { StatusPage } from './pages/StatusPage';
-import { ContentPolicyPage } from './pages/ContentPolicyPage';
-import { NotFoundPage } from './pages/NotFoundPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CheckCircle2, AlertCircle, Info, AlertTriangle } from 'lucide-react';
+
+const ServicesPage = lazy(() => import('./pages/ServicesPage').then((m) => ({ default: m.ServicesPage })));
+const ServiceDetailPage = lazy(() => import('./pages/ServiceDetailPage').then((m) => ({ default: m.ServiceDetailPage })));
+const RequestOrderPage = lazy(() => import('./pages/RequestOrderPage').then((m) => ({ default: m.RequestOrderPage })));
+const PaymentPage = lazy(() => import('./pages/PaymentPage').then((m) => ({ default: m.PaymentPage })));
+const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage })));
+const IPTVPage = lazy(() => import('./pages/IPTVPage').then((m) => ({ default: m.IPTVPage })));
+const AboutContactPage = lazy(() => import('./pages/AboutContactPage').then((m) => ({ default: m.AboutContactPage })));
+const FAQPage = lazy(() => import('./pages/FAQPage').then((m) => ({ default: m.FAQPage })));
+const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
+const FreeToolsPage = lazy(() => import('./pages/FreeToolsPage').then((m) => ({ default: m.FreeToolsPage })));
+const StatusPage = lazy(() => import('./pages/StatusPage').then((m) => ({ default: m.StatusPage })));
+const ContentPolicyPage = lazy(() => import('./pages/ContentPolicyPage').then((m) => ({ default: m.ContentPolicyPage })));
+const DisclosurePage = lazy(() => import('./pages/DisclosurePage').then((m) => ({ default: m.DisclosurePage })));
+const GuidesPage = lazy(() => import('./pages/GuidesPage').then((m) => ({ default: m.GuidesPage })));
+const GuideDetailPage = lazy(() => import('./pages/GuideDetailPage').then((m) => ({ default: m.GuideDetailPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="max-w-4xl mx-auto py-20 px-4 text-center text-xs font-mono text-slate-400">
+    Loading page…
+  </div>
+);
 
 const ToastNotification: React.FC = () => {
   const { toast, theme } = useApp();
@@ -89,67 +101,82 @@ const OutOfOfficeBanner: React.FC = () => {
 
 const AppRoutes: React.FC = () => {
   const { theme } = useApp();
+  const location = useLocation();
   const isDark = theme === 'dark';
+
+  useEffect(() => {
+    trackPageView(location.pathname + location.search);
+  }, [location.pathname, location.search]);
 
   return (
     <div className={`min-h-screen flex flex-col transition-colors ${isDark ? 'bg-[#0B1220] text-[#E6EDF7]' : 'bg-[#F6F8FC] text-[#0B1220]'}`}>
+      <RouteSeoManager />
       <OutOfOfficeBanner />
       <Navbar />
       <main className="flex-1 pb-16 md:pb-0">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
 
-          {/* Services & Permanent Links */}
-          <Route path="/services" element={<ServicesPage />} />
-          <Route path="/services/category/:categorySlug" element={<ServicesPage />} />
-          <Route path="/services/:id" element={<ServiceDetailPage />} />
-          <Route path="/s/:serviceId" element={<ShortLinkRedirect />} />
-          <Route path="/order/:serviceId" element={<DirectOrderRedirect />} />
+            {/* Services & Permanent Links */}
+            <Route path="/services" element={<ServicesPage />} />
+            <Route path="/services/category/:categorySlug" element={<ServicesPage />} />
+            <Route path="/services/:id" element={<ServiceDetailPage />} />
+            <Route path="/s/:serviceId" element={<ShortLinkRedirect />} />
+            <Route path="/order/:serviceId" element={<DirectOrderRedirect />} />
 
-          {/* Order Request Flow */}
-          <Route path="/request" element={<RequestOrderPage />} />
-          <Route path="/request/:id" element={<RequestOrderPage />} />
+            {/* Guides & Resources */}
+            <Route path="/guides" element={<GuidesPage />} />
+            <Route path="/guides/:slug" element={<GuideDetailPage />} />
+            <Route path="/resources" element={<GuidesPage />} />
 
-          {/* Payments & Invoices */}
-          <Route path="/payment" element={<PaymentPage />} />
-          <Route path="/payment/:orderId" element={<PaymentPage />} />
-          <Route path="/pay" element={<PaymentPage />} />
-          <Route path="/pay/:invoiceId" element={<PaymentPage />} />
+            {/* Order Request Flow */}
+            <Route path="/request" element={<RequestOrderPage />} />
+            <Route path="/request/:id" element={<RequestOrderPage />} />
 
-          {/* Client Isolation Console */}
-          <Route path="/portal" element={<ClientPortalPage />} />
+            {/* Payments & Invoices */}
+            <Route path="/payment" element={<PaymentPage />} />
+            <Route path="/payment/:orderId" element={<PaymentPage />} />
+            <Route path="/pay" element={<PaymentPage />} />
+            <Route path="/pay/:invoiceId" element={<PaymentPage />} />
 
-          {/* IPTV */}
-          <Route path="/iptv" element={<IPTVPage />} />
-          <Route path="/iptv/guides" element={<IPTVPage />} />
+            {/* Client Isolation Console */}
+            <Route path="/portal" element={<ClientPortalPage />} />
 
-          {/* Free Tools Hub */}
-          <Route path="/tools" element={<FreeToolsPage />} />
-          <Route path="/free-tools" element={<FreeToolsPage />} />
+            {/* IPTV */}
+            <Route path="/iptv" element={<IPTVPage />} />
+            <Route path="/iptv/guides" element={<IPTVPage />} />
 
-          {/* Public information */}
-          <Route path="/about" element={<AboutContactPage />} />
-          <Route path="/contact" element={<AboutContactPage />} />
-          <Route path="/faq" element={<FAQPage />} />
-          <Route path="/status" element={<StatusPage />} />
+            {/* Free Tools Hub */}
+            <Route path="/tools" element={<FreeToolsPage />} />
+            <Route path="/free-tools" element={<FreeToolsPage />} />
 
-          {/* Legal Pages & Policies */}
-          <Route path="/legal" element={<LegalPage />} />
-          <Route path="/terms" element={<LegalPage />} />
-          <Route path="/privacy" element={<LegalPage />} />
-          <Route path="/refund" element={<LegalPage />} />
-          <Route path="/acceptable-use" element={<LegalPage />} />
-          <Route path="/content-policy" element={<ContentPolicyPage />} />
-          <Route path="/iptv-terms" element={<LegalPage />} />
+            {/* Public information */}
+            <Route path="/about" element={<AboutContactPage />} />
+            <Route path="/contact" element={<AboutContactPage />} />
+            <Route path="/disclosure" element={<DisclosurePage />} />
+            <Route path="/advertising-disclosure" element={<DisclosurePage />} />
+            <Route path="/faq" element={<FAQPage />} />
+            <Route path="/status" element={<StatusPage />} />
 
-          {/* Admin Dashboard */}
-          <Route path="/admin" element={<AdminDashboardPage />} />
-          <Route path="/admin/payments" element={<AdminDashboardPage />} />
-          <Route path="/admin/auto-verify" element={<AdminDashboardPage />} />
+            {/* Legal Pages & Policies */}
+            <Route path="/legal" element={<LegalPage />} />
+            <Route path="/terms" element={<LegalPage />} />
+            <Route path="/privacy" element={<LegalPage />} />
+            <Route path="/refund" element={<LegalPage />} />
+            <Route path="/acceptable-use" element={<LegalPage />} />
+            <Route path="/content-policy" element={<ContentPolicyPage />} />
+            <Route path="/iptv-terms" element={<LegalPage />} />
 
-          {/* 404 Page */}
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+            {/* Admin Dashboard */}
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin/payments" element={<AdminDashboardPage />} />
+            <Route path="/admin/auto-verify" element={<AdminDashboardPage />} />
+
+            {/* 404 Page */}
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
       </main>
       <Footer />
       <MobileBottomNav />

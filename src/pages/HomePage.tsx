@@ -18,14 +18,24 @@ import {
   Cpu,
   FileCheck,
   ExternalLink,
+  BookOpen,
 } from 'lucide-react';
 import { CamelliaAvatar } from '../services/camelliaService';
+import {
+  getCatalogStats,
+  CATALOG_LAST_UPDATED_ISO,
+  CATALOG_LAST_UPDATED_DISPLAY,
+} from '../data/siteMetadata';
+import { GUIDE_TEMPLATES } from '../data/guidesData';
 
 export const HomePage: React.FC = () => {
-  const { theme, services, formatPrice, openConcierge, settings, t } = useApp();
+  const { theme, services, openConcierge, settings, t } = useApp();
   const navigate = useNavigate();
   const isDark = theme === 'dark';
 
+  const stats = getCatalogStats(services);
+  const mrsCount = stats.categoryCounts.find((c) => c.slug === 'mrs-services')?.count ?? 0;
+  const grvCount = stats.categoryCounts.find((c) => c.slug === 'gravatar-services')?.count ?? 0;
   const featuredServices = services.slice(0, 6);
 
   return (
@@ -114,7 +124,7 @@ export const HomePage: React.FC = () => {
           <div className="flex flex-col items-center text-center p-2">
             <Tv className="w-4 h-4 text-emerald-400 mb-1" />
             <span className="font-semibold">{t.trustStrip.uptime}</span>
-            <span className="text-[11px] text-slate-500">Live HD channels</span>
+            <span className="text-[11px] text-slate-500">Clear scope &amp; deliverables</span>
           </div>
         </div>
 
@@ -150,7 +160,7 @@ export const HomePage: React.FC = () => {
               <div className="flex items-center justify-between mb-1">
                 <h3 className="font-heading font-bold text-lg">M R S Services</h3>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 font-bold border border-cyan-500/30">
-                  12 Services
+                  {mrsCount} Services
                 </span>
               </div>
               <p className="text-xs text-slate-400 mb-4">
@@ -159,24 +169,24 @@ export const HomePage: React.FC = () => {
               <ul className="space-y-1.5 text-xs text-slate-400 mb-6">
                 <li className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>AI & Digital Productivity ($50–$100/hr)</span>
+                  <span>AI &amp; Digital Productivity ($50–$100/hr)</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>Advanced ATS CV & Resume ($15 / 1,500 TK)</span>
+                  <span>Advanced ATS CV &amp; Resume ($15 / 1,500 TK)</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>App Store Publishing ($25 USD / Crypto)</span>
+                  <span>App Store Publishing ($25 USD / 2,500 TK)</span>
                 </li>
               </ul>
             </div>
 
             <Link
-              to="/services?cat=M+R+S+Services"
+              to="/services/category/mrs-services"
               className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/15 text-cyan-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
-              <span>Explore Category A</span>
+              <span>Explore M R S Services</span>
               <ChevronRight className="w-4 h-4" />
             </Link>
           </div>
@@ -196,7 +206,7 @@ export const HomePage: React.FC = () => {
               <div className="flex items-center justify-between mb-1">
                 <h3 className="font-heading font-bold text-lg">Gravatar Services</h3>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-teal-500/10 text-teal-400 font-bold border border-teal-500/30">
-                  3 Services
+                  {grvCount} Services
                 </span>
               </div>
               <p className="text-xs text-slate-400 mb-4">
@@ -219,10 +229,10 @@ export const HomePage: React.FC = () => {
             </div>
 
             <Link
-              to="/services?cat=Gravatar+Services"
+              to="/services/category/gravatar-services"
               className="w-full py-2.5 px-4 rounded-xl border border-teal-500/30 bg-teal-500/5 hover:bg-teal-500/15 text-teal-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
-              <span>Explore Category B</span>
+              <span>Explore Gravatar Services</span>
               <ChevronRight className="w-4 h-4" />
             </Link>
           </div>
@@ -242,11 +252,11 @@ export const HomePage: React.FC = () => {
               <div className="flex items-center justify-between mb-1">
                 <h3 className="font-heading font-bold text-lg">M R S IPTV</h3>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/30">
-                  VIP Entertainment
+                  VIP Plans
                 </span>
               </div>
               <p className="text-xs text-slate-400 mb-4">
-                VIP Pass with 15,000+ HD/4K live sports, cinema, news, and on-demand entertainment. Ultra-reliable server infrastructure with 99.9% uptime.
+                1, 2, 6, and 12 month streaming pass coordination with device setup guidance across Smart TVs, FireStick, Android, iOS, and desktop players.
               </p>
               <ul className="space-y-1.5 text-xs text-slate-400 mb-6">
                 <li className="flex items-center gap-1.5">
@@ -417,7 +427,7 @@ export const HomePage: React.FC = () => {
               {/* Actions */}
               <div className={`flex items-center gap-2 pt-2 border-t ${isDark ? 'border-slate-800/40' : 'border-slate-200'}`}>
                 <Link
-                  to={`/services/${svc.id}`}
+                  to={`/services/${svc.slug || svc.id}`}
                   className={`flex-1 py-2 px-3 rounded-lg border text-xs font-medium text-center transition-colors ${
                     isDark
                       ? 'border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
@@ -428,7 +438,7 @@ export const HomePage: React.FC = () => {
                 </Link>
 
                 <Link
-                  to={`/request/${svc.id}`}
+                  to={`/order/${svc.serviceId || svc.id}`}
                   className="flex-1 py-2 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs text-center transition-colors shadow-sm"
                 >
                   {svc.priceType === 'fixed' || svc.priceType === 'plan' ? 'Buy Now' : 'Request Quote'}
@@ -441,8 +451,55 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ===================================================================== */}
-      {/* 5. CAMELLIA INTAKE & TRIAGE STRIP */}
+      {/* 5. GUIDES & TEMPLATES + CAMELLIA INTAKE */}
       {/* ===================================================================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-heading font-bold text-2xl tracking-tight">
+              Technical Guides &amp; Scoping Checklists
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Practical scoping documentation, DNS prep steps, and ATS CV checklists.
+            </p>
+          </div>
+          <Link
+            to="/guides"
+            className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+          >
+            <span>Browse All {GUIDE_TEMPLATES.length} Guides</span>
+            <ChevronRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {GUIDE_TEMPLATES.map((guide) => (
+            <Link
+              key={guide.slug}
+              to={`/guides/${guide.slug}`}
+              className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
+                isDark
+                  ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/40'
+                  : 'bg-white border-slate-200 hover:border-cyan-500/40 hover:shadow-md'
+              }`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-mono text-cyan-500">
+                  <span>{guide.category}</span>
+                  <BookOpen className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="font-heading font-bold text-sm">{guide.title}</h3>
+                <p className="text-xs text-slate-400 line-clamp-2">{guide.directAnswer}</p>
+              </div>
+              <span className="text-xs font-semibold text-cyan-400 inline-flex items-center gap-1">
+                <span>Read guide</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div
           className={`p-6 sm:p-8 rounded-2xl border flex flex-col md:flex-row items-center justify-between gap-6 ${
@@ -514,6 +571,14 @@ export const HomePage: React.FC = () => {
               <span>Direct Email ({settings.ownerEmail})</span>
             </a>
           </div>
+
+          <p className="text-[11px] font-mono text-slate-500 pt-2">
+            Catalog verified &amp; last updated:{' '}
+            <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time> ·{' '}
+            <Link to="/disclosure" className="text-cyan-400 hover:underline">
+              Advertising Disclosure
+            </Link>
+          </p>
         </div>
       </section>
 

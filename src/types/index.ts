@@ -192,6 +192,9 @@ export interface OrderRecord {
   hoursEstimated?: number;
   quoteExpiresAt?: string;
   deliverableNotes?: string;
+  noAi?: boolean;
+  deliverablesLocked?: boolean;
+  blockerReason?: string;
   files?: { name: string; url: string; size?: string }[];
 }
 
@@ -336,6 +339,7 @@ export interface DeliverableRecord {
   finalDownloadUrl?: string;
   unlockedAt?: string;
   downloadUrl?: string;
+  fileName?: string;
   format: 'txt' | 'md' | 'json' | 'pdf' | 'link';
   deliveredAt: string;
 }

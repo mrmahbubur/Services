@@ -3,11 +3,6 @@ import { useApp } from '../context/AppContext';
 import { ServiceItem, OrderRecord, OrderStatus, Currency } from '../types';
 import { detectUserRegion, UserRegionInfo } from '../utils/geolocation';
 import {
-  generateServiceDeliverableFiles,
-  triggerDownload,
-  MultiTypeFileSpec,
-} from '../utils/fileGenerators';
-import {
   Sparkles,
   Cpu,
   Tv,
@@ -236,14 +231,43 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     }
   };
 
-  // Generate reference briefs for the active order
-  const multiTypeFiles: MultiTypeFileSpec[] = generateServiceDeliverableFiles(
-    activeService.name,
-    activeService.id,
-    activeOrder?.orderId || 'NO-ACTIVE-ORDER',
-    currentClient?.clientId || 'GUEST',
-    currentClient?.name || 'Authorized Client'
-  );
+  // Real server deliverables for the selected service/order
+  const orderDeliverables = activeOrder
+    ? clientDeliverables.filter((d) => d.orderId === activeOrder.orderId)
+    : [];
+
+  const handleDownloadRealDeliverable = async (
+    deliverableId: string,
+    fileName: string,
+    format?: 'md' | 'html' | 'json' | 'txt'
+  ) => {
+    try {
+      const qs = format ? `?format=${format}` : '';
+      const res = await fetch(`/api/deliverables/${deliverableId}/download${qs}`);
+      if (res.status === 402) {
+        showToast('Payment Required', 'Deliverables unlock automatically once payment is verified.', 'warning');
+        return;
+      }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        showToast('Download Unavailable', d.error || 'Could not retrieve deliverable file from server.', 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const baseName = fileName.replace(/\.[^.]+$/, '') || deliverableId;
+      link.download = format ? `${baseName}.${format}` : fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('Deliverable Downloaded', link.download, 'success');
+    } catch (e: any) {
+      showToast('Download Error', e?.message || 'Network error retrieving deliverable.', 'error');
+    }
+  };
 
   // Filtered services in left sidebar
   const filteredServices = services.filter((s) => {
@@ -888,61 +912,100 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
           </form>
 
           {/* ============================================================ */}
-          {/* DELIVERABLES: Complete file in multiple type for the client */}
+          {/* REAL SERVER DELIVERABLES (Payment-Gated & Multi-Format) */}
           {/* ============================================================ */}
-          <div className={`space-y-2 pt-2 border-t ${isDark ? 'border-slate-800/40' : 'border-slate-200'}`}>
+          <div className={`space-y-2.5 pt-2 border-t ${isDark ? 'border-slate-800/40' : 'border-slate-200'}`}>
             <div className="flex items-center justify-between">
               <h4 className="font-heading font-bold text-xs text-inherit flex items-center gap-1.5">
                 <Download className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Multi-Type Deliverable Files</span>
+                <span>Verified Server Deliverables</span>
               </h4>
-              <span className="text-[10px] font-mono text-emerald-400">Ready</span>
+              {orderDeliverables.length === 0 ? (
+                <span className="text-[10px] font-mono text-amber-400">Pending Release</span>
+              ) : orderDeliverables.some((d) => d.locked || activeOrder?.deliverablesLocked) ? (
+                <span className="text-[10px] font-mono text-amber-400">Locked Preview</span>
+              ) : (
+                <span className="text-[10px] font-mono text-emerald-400">Unlocked</span>
+              )}
             </div>
 
-            <p className="text-[10px] text-slate-400">
-              Download your verified production files in any format:
-            </p>
-
-            <div className="space-y-2">
-              {multiTypeFiles.map((file) => (
-                <div
-                  key={file.format}
-                  className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
-                    isDark ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/30' : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
-                      {file.format === 'html' && <FileText className="w-3.5 h-3.5" />}
-                      {file.format === 'md' && <FileCode className="w-3.5 h-3.5" />}
-                      {file.format === 'json' && <Code className="w-3.5 h-3.5" />}
-                      {file.format === 'txt' && <FileText className="w-3.5 h-3.5" />}
-                    </div>
-
-                    <div className="truncate">
-                      <div className="font-semibold text-inherit text-[11px] truncate">
-                        {file.label}
+            {!activeOrder ? (
+              <p className="text-[11px] text-slate-400">
+                Submit an order request first to track execution and receive real downloadable deliverables here.
+              </p>
+            ) : orderDeliverables.length === 0 ? (
+              <div className={`p-3 rounded-xl border text-[11px] leading-relaxed ${
+                isDark ? 'bg-[#111B2E] border-[#22314D] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}>
+                Order <strong className="font-mono text-cyan-400">{activeOrder.orderId}</strong> is currently{' '}
+                <strong>{activeOrder.status}</strong>. Verified output files appear here as soon as the work engine completes QA &amp; release.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {orderDeliverables.map((deliv) => {
+                  const locked = Boolean(deliv.locked || activeOrder.deliverablesLocked);
+                  const fileLabel = deliv.fileName || `${deliv.orderId}_${deliv.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.${deliv.format || 'md'}`;
+                  return (
+                    <div
+                      key={deliv.id}
+                      className={`p-3 rounded-xl border space-y-2 text-xs ${
+                        isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-inherit text-[11px] truncate">{deliv.title}</div>
+                          <div className="text-[10px] text-slate-400 font-mono truncate">{fileLabel}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-mono shrink-0 ${
+                          locked ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                        }`}>
+                          {locked ? 'LOCKED' : 'READY'}
+                        </span>
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate">
-                        {file.filename}
-                      </div>
-                    </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerDownload(file.getContent(), file.filename, file.mimeType);
-                      showToast('File Downloaded', file.filename, 'success');
-                    }}
-                    className="p-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/20 transition-all shrink-0"
-                    title={`Download ${file.label}`}
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
+                      {locked ? (
+                        <div className="text-[10px] text-amber-400">
+                          Payment verification unlocks instant download of clean .md, .html, .json, and .txt exports.
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel)}
+                            className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] flex items-center gap-1"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>.{deliv.format || 'md'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'html')}
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
+                          >
+                            .html
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'json')}
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
+                          >
+                            .json
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'txt')}
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
+                          >
+                            .txt
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Official PDF Invoice Generator button */}
             {clientInvoices.length > 0 && (

@@ -29,6 +29,11 @@ import {
   getQrCodeUrl,
   getShareUrls,
 } from '../utils/serviceLinks';
+import {
+  CATALOG_LAST_UPDATED_ISO,
+  CATALOG_LAST_UPDATED_DISPLAY,
+  getCategorySlug,
+} from '../data/siteMetadata';
 
 export const ServiceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -54,7 +59,7 @@ export const ServiceDetailPage: React.FC = () => {
         <h2 className="font-heading font-bold text-2xl">Service Not Found</h2>
         <p className="text-slate-400 text-sm">The requested service ID or slug "{id}" was not found in our catalog.</p>
         <Link to="/services" className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs inline-block">
-          Return to All 16 Services
+          Return to All {services.length} Services
         </Link>
       </div>
     );
@@ -104,6 +109,19 @@ export const ServiceDetailPage: React.FC = () => {
   return (
     <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-8 ${isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'}`}>
       
+      {/* Breadcrumb Navigation */}
+      <nav aria-label="Breadcrumb" className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+        <Link to="/" className="hover:text-cyan-400">Home</Link>
+        <span>/</span>
+        <Link to="/services" className="hover:text-cyan-400">Services</Link>
+        <span>/</span>
+        <Link to={`/services/category/${getCategorySlug(service.category)}`} className="hover:text-cyan-400">
+          {service.category}
+        </Link>
+        <span>/</span>
+        <span className="text-cyan-500 font-semibold">{service.name}</span>
+      </nav>
+
       {/* Top Navigation & Permanent ID Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <Link
@@ -111,7 +129,7 @@ export const ServiceDetailPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 font-semibold text-slate-400 hover:text-cyan-400 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to All 16 Services</span>
+          <span>Back to All {services.length} Services</span>
         </Link>
 
         {/* Permanent Service ID & Links Bar (Part 1.2) */}
@@ -307,6 +325,44 @@ export const ServiceDetailPage: React.FC = () => {
           </span>
         </div>
 
+        {/* Service Specification Summary Table */}
+        <div className="mb-6 overflow-x-auto">
+          <h2 className="font-heading font-bold text-sm mb-2">Service Scope &amp; Terms Summary</h2>
+          <table className="w-full text-left text-xs border-collapse">
+            <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
+              <tr>
+                <th className="py-2 pr-4 font-semibold text-slate-400 w-44">Service ID</th>
+                <td className="py-2 font-mono">{service.serviceId}</td>
+              </tr>
+              <tr>
+                <th className="py-2 pr-4 font-semibold text-slate-400">Rate (USD / BDT)</th>
+                <td className="py-2 font-mono">{service.rateUSD} · {service.rateBDT}</td>
+              </tr>
+              <tr>
+                <th className="py-2 pr-4 font-semibold text-slate-400">Turnaround SLA</th>
+                <td className="py-2 font-mono">{service.typicalTurnaround}</td>
+              </tr>
+              <tr>
+                <th className="py-2 pr-4 font-semibold text-slate-400">Payment Policy</th>
+                <td className="py-2">{timingInfo.desc}</td>
+              </tr>
+              <tr>
+                <th className="py-2 pr-4 font-semibold text-slate-400">Last Verified</th>
+                <td className="py-2 font-mono">
+                  <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mb-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 text-xs text-amber-300">
+          <strong className="font-mono uppercase block mb-1">Owner Delivery Note Placeholder</strong>
+          <span>
+            [ADD YOUR OWN EXPERIENCE HERE — Document a real client outcome, common bottleneck, or turnaround lesson for {service.name}.]
+          </span>
+        </div>
+
         {/* Inclusions vs What's Not Included (Transparent Pricing Block) */}
         <div className={`grid grid-cols-1 md:grid-cols-2 gap-8 py-6 border-b ${
           isDark ? 'border-slate-800/60' : 'border-slate-200'
@@ -477,7 +533,7 @@ export const ServiceDetailPage: React.FC = () => {
           }`}>
             <div className={`flex items-center justify-between pb-2 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
               <span className="font-heading font-bold text-sm text-cyan-500">Share {service.serviceId}</span>
-              <button onClick={() => setShowShareModal(false)} className={`p-1 ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}>✕</button>
+              <button type="button" aria-label="Close Share Modal" onClick={() => setShowShareModal(false)} className={`p-1 ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}>✕</button>
             </div>
             <p className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{service.name}</p>
 
@@ -524,9 +580,9 @@ export const ServiceDetailPage: React.FC = () => {
           }`}>
             <div className={`flex items-center justify-between pb-2 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
               <span className="font-heading font-bold text-sm text-cyan-500">{service.serviceId} QR Code</span>
-              <button onClick={() => setShowQrModal(false)} className={`p-1 ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}>✕</button>
+              <button type="button" aria-label="Close QR Modal" onClick={() => setShowQrModal(false)} className={`p-1 ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}>✕</button>
             </div>
-            <img src={qrCodeUrl} alt="Service QR" className="w-52 h-52 mx-auto rounded-xl bg-white p-3 border border-slate-200" />
+            <img src={qrCodeUrl} alt={`QR code for ${service.name}`} width={208} height={208} loading="lazy" className="w-52 h-52 mx-auto rounded-xl bg-white p-3 border border-slate-200" />
             <p className="text-[11px] font-mono text-slate-500 select-all break-all">{pageUrl}</p>
           </div>
         </div>

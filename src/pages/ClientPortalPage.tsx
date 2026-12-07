@@ -225,13 +225,19 @@ export const ClientPortalPage: React.FC = () => {
     setRevealedCreds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const downloadDeliverable = async (_content: string, filename: string, deliverableId?: string) => {
+  const downloadDeliverable = async (
+    _content: string,
+    filename: string,
+    deliverableId?: string,
+    formatOverride?: 'md' | 'html' | 'json' | 'txt'
+  ) => {
     if (!deliverableId) {
       showToast('Download Unavailable', 'No authoritative server deliverable ID found.', 'error');
       return;
     }
     try {
-      const res = await fetch(`/api/deliverables/${deliverableId}/download`);
+      const qs = formatOverride ? `?format=${formatOverride}` : '';
+      const res = await fetch(`/api/deliverables/${deliverableId}/download${qs}`);
       if (res.status === 402) {
         showToast('Payment Required', 'Deliverables unlock automatically once payment is verified.', 'warning');
         return;
@@ -245,7 +251,8 @@ export const ClientPortalPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename;
+      const baseName = filename.replace(/\.[^.]+$/, '') || deliverableId;
+      link.download = formatOverride ? `${baseName}.${formatOverride}` : filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -982,15 +989,40 @@ export const ClientPortalPage: React.FC = () => {
                       </div>
 
                       {/* Download or Action */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {!isLocked ? (
-                          <button
-                            onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.${deliv.format}`, deliv.id)}
-                            className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>Download Final (.{deliv.format})</span>
-                          </button>
+                          <>
+                            <button
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.${deliv.format}`, deliv.id)}
+                              className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download Final (.{deliv.format})</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.html`, deliv.id, 'html')}
+                              className="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-cyan-300 font-mono text-[11px]"
+                            >
+                              .html
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.json`, deliv.id, 'json')}
+                              className="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-cyan-300 font-mono text-[11px]"
+                            >
+                              .json
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRevisionModalDeliv(deliv)}
+                              className={`px-3 py-2 rounded-xl border font-semibold text-xs transition-colors ${
+                                isDark ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'border-slate-300 hover:bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              Request Revision
+                            </button>
+                          </>
                         ) : (
                           <Link
                             to={`/pay/${deliv.orderId}`}
@@ -1417,7 +1449,16 @@ export const ClientPortalPage: React.FC = () => {
             <div className={`flex items-center justify-between border-b pb-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
               <div>
                 <h3 className="font-heading font-bold text-base text-inherit">Request Free Scope Revision</h3>
-                <p className="text-[11px] text-slate-500">Order: {revisionModalDeliv.orderId} · Round 1 of 2 included</p>
+                {(() => {
+                  const revOrder = clientOrders.find((o) => o.orderId === revisionModalDeliv.orderId);
+                  const used = revOrder?.revisionsUsed || 0;
+                  const total = revOrder?.revisionsTotal || 2;
+                  return (
+                    <p className="text-[11px] text-slate-500">
+                      Order: {revisionModalDeliv.orderId} · Round {Math.min(used + 1, total)} of {total} included ({used} used)
+                    </p>
+                  );
+                })()}
               </div>
               <button
                 onClick={() => setRevisionModalDeliv(null)}

@@ -26,6 +26,7 @@ import {
 import { hashFile } from '../utils/crypto';
 import { getQrCodeUrl } from '../utils/serviceLinks';
 import { PaymentVerificationStatus } from '../components/PaymentVerificationStatus';
+import { trackConversionEvent } from '../utils/analytics';
 
 export const PaymentPage: React.FC = () => {
   const { invoiceId, orderId } = useParams<{ invoiceId?: string; orderId?: string }>();
@@ -270,6 +271,14 @@ export const PaymentPage: React.FC = () => {
       if (resData.checkResults) {
         setLiveCheckResults(resData.checkResults);
       }
+
+      trackConversionEvent('add_payment_info', {
+        payment_type: methodKey,
+        value: Number(amountPaid),
+        currency: paymentCurrency,
+        transaction_id: trxId.trim(),
+        invoice_id: invoice?.invoiceId || order.orderId,
+      });
 
       setSubmittedPayment(backendSub);
       setEditMode(false);

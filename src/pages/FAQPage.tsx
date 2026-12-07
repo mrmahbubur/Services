@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { ChevronDown, ChevronUp, HelpCircle, Bot, ArrowRight } from 'lucide-react';
 import { CamelliaAvatar } from '../services/camelliaService';
+import { CATALOG_LAST_UPDATED_ISO, CATALOG_LAST_UPDATED_DISPLAY } from '../data/siteMetadata';
 
 interface FAQItem {
   question: string;
@@ -77,6 +78,9 @@ export const FAQPage: React.FC = () => {
         <p className="text-xs sm:text-sm text-slate-400">
           Clear answers regarding client onboarding, payment verification, and service delivery.
         </p>
+        <p className="text-[11px] font-mono text-slate-500">
+          Last updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+        </p>
       </div>
 
       {/* Accordion List */}
@@ -92,6 +96,7 @@ export const FAQPage: React.FC = () => {
             >
               <button
                 type="button"
+                aria-expanded={Boolean(isOpen)}
                 onClick={() => toggleAccordion(idx)}
                 className="w-full p-5 text-left flex items-center justify-between gap-4 font-heading font-bold text-sm"
               >

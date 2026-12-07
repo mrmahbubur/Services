@@ -19,6 +19,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { ProjectFileUploadZone, SecureDocumentRecord } from '../components/ProjectFileUploadZone';
+import { trackConversionEvent } from '../utils/analytics';
 
 export const RequestOrderPage: React.FC = () => {
   const { id: paramServiceId } = useParams<{ id: string }>();
@@ -144,6 +145,14 @@ export const RequestOrderPage: React.FC = () => {
         serviceId: selectedService.id,
         plainPin: res.plainPin,
         isNewClient: res.isNewClient,
+      });
+
+      trackConversionEvent('generate_lead', {
+        service_id: selectedService.id,
+        service_name: selectedService.name,
+        value: finalPriceUSD,
+        currency: 'USD',
+        order_id: res.order.orderId,
       });
 
       setStep(5);

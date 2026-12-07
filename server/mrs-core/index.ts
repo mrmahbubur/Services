@@ -27,7 +27,12 @@ import { inspectAndSanitizeEvidence, detectMagicMime } from './payments/imageIns
 import { stripBase64DataUriPrefix, parseBase64DataUrl } from './utils/dataUri.js';
 import { sendActivationOrVerificationEmail } from './payments/mailer.js';
 import { parseOperatorSms, parsePaymentEmail } from './payments/readers.js';
-import { processOrderJob } from './fulfilment/engine.js';
+import {
+  processOrderJob,
+  stripAiDraftBanners,
+  isClientOwnedService,
+  evaluateDraftQuality,
+} from './fulfilment/engine.js';
 import {
   hashPin,
   timingSafeEqualStrings,
@@ -47,7 +52,6 @@ import {
   validateCorsOriginRequest,
   isSameOriginRequest,
 } from './security/origin.js';
-import { runPlaywrightMcpSuite } from './tests/playwrightMcp.js';
 import {
   OrderRecord,
   ClientRecord,
@@ -63,6 +67,8 @@ import {
   AlertEntry,
   ReferenceSampleRecord,
   ConfirmationState,
+  SponsorAdCampaign,
+  ActionEngineRunReport,
 } from './types.js';
 
 export { FirestoreStore, FileStore, MemoryStore };
@@ -133,13 +139,13 @@ const DEFAULT_GO_LIVE_CHECKS = [
   { id: 'GL-04', category: 'infrastructure', title: 'Durable Firestore Persistence & Restore Verified', description: 'FIREBASE_SERVICE_ACCOUNT connected and state exported/tested.', verified: false },
   { id: 'GL-05', category: 'security', title: 'Owner Admin Passcode Configured', description: 'MRS_ADMIN_PASSWORD set in Secrets or initial owner passcode claimed via scrypt setup.', verified: false },
   { id: 'GL-06', category: 'infrastructure', title: 'SMS Forwarder & Email Collectors Reporting', description: 'Live /api/ingest/sms and /api/ingest/email heartbeats confirmed.', verified: false },
-  { id: 'GL-07', category: 'infrastructure', title: 'Gemini API Key Active & Tested', description: 'GEMINI_API_KEY configured and /api/admin/selftest?live=1 passes.', verified: false },
+  { id: 'GL-07', category: 'infrastructure', title: 'Gemini API Key Active in Run Mode', description: 'GEMINI_API_KEY configured and /api/admin/health-probe?live=1 passes.', verified: false },
   { id: 'GL-08', category: 'infrastructure', title: 'HTTPS Domain & SSL Certificate Validated', description: 'TLS encryption verified on production domain.', verified: false },
   { id: 'GL-09', category: 'compliance', title: 'Mobile (360px) & WCAG AA Accessibility Passed', description: 'Audited across payment, order request, and portal views.', verified: false },
-  { id: 'GL-10', category: 'testing', title: 'E2E Verification Suite Passed', description: 'All Playwright MCP live verification checks green.', verified: false },
-  { id: 'GL-11', category: 'testing', title: 'Human QA Spot-Check of Sample Outputs Completed', description: 'Owner reviewed live drafts before enabling auto-release.', verified: false },
+  { id: 'GL-10', category: 'infrastructure', title: 'Live Action & Ads Engine Verified', description: 'Action Engine cycle and live GA4/Sponsor Ads tracking verified in run mode.', verified: false },
+  { id: 'GL-11', category: 'compliance', title: 'Human QA Spot-Check of Sample Outputs Completed', description: 'Owner reviewed live drafts before enabling auto-release.', verified: false },
   { id: 'GL-12', category: 'compliance', title: 'Camellia AI Disclosure & Content Policy Active', description: 'Camellia identifies strictly as AI assistant and respects payment/price boundaries.', verified: false },
-  { id: 'GL-13', category: 'business', title: 'Sandbox / Simulations Removed Across Production Build', description: 'All test modes, fake generators, and mock data removed.', verified: false },
+  { id: 'GL-13', category: 'business', title: 'Test & Simulation Modes Removed Across Live Build', description: 'Zero test modes, synthetic runners, or mock data remaining; ads & actions in run mode.', verified: false },
 ];
 
 const DEFAULT_CAMELLIA_POLICY = {
@@ -693,14 +699,33 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
   app.get('/robots.txt', (req: Request, res: Response) => {
     const liveCfg = getServerConfig();
     const trustedHost = resolveTrustedRequestHost(req.headers) || `127.0.0.1:${liveCfg.port}`;
-    const origin = liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${trustedHost}`;
+    const origin = (liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${trustedHost}`).replace(/\/+$/, '');
     res.type('text/plain').send(
       [
+        'User-agent: Googlebot',
+        'Allow: /',
+        '',
+        'User-agent: Bingbot',
+        'Allow: /',
+        '',
+        'User-agent: OAI-SearchBot',
+        'Allow: /',
+        '',
+        'User-agent: ChatGPT-User',
+        'Allow: /',
+        '',
+        'User-agent: PerplexityBot',
+        'Allow: /',
+        '',
+        'User-agent: ClaudeBot',
+        'Allow: /',
+        '',
         'User-agent: *',
         'Allow: /',
         'Disallow: /admin',
         'Disallow: /api/',
-        `Sitemap: ${origin.replace(/\/+$/, '')}/sitemap.xml`,
+        '',
+        `Sitemap: ${origin}/sitemap.xml`,
       ].join('\n')
     );
   });
@@ -709,11 +734,20 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     const liveCfg = getServerConfig();
     const trustedHost = resolveTrustedRequestHost(req.headers) || `127.0.0.1:${liveCfg.port}`;
     const origin = (liveCfg.appUrl || liveCfg.renderExternalUrl || `${req.protocol}://${trustedHost}`).replace(/\/+$/, '');
+    const lastMod = '2026-12-06';
     const staticPaths = [
       '/',
       '/services',
+      '/services/category/mrs-services',
+      '/services/category/gravatar-services',
+      '/services/category/mrs-iptv',
+      '/guides',
+      '/guides/ai-workflow-scoping-guide',
+      '/guides/ats-cv-structure-checklist',
+      '/guides/domain-dns-gravatar-mapping-guide',
       '/iptv',
       '/tools',
+      '/disclosure',
       '/about',
       '/faq',
       '/status',
@@ -734,14 +768,11 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     const urls = [...staticPaths, ...servicePaths]
       .map(
         (p) =>
-          `  <url>\n    <loc>${origin}${p}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${p === '/' ? '1.0' : '0.8'}</priority>\n  </url>`
+          `  <url>\n    <loc>${origin}${p}</loc>\n    <lastmod>${lastMod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>${p === '/' ? '1.0' : '0.8'}</priority>\n  </url>`
       )
       .join('\n');
     res.type('application/xml').send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.w3.org/2000/svg" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n${urls}\n</urlset>`.replace(
-        'http://www.w3.org/2000/svg',
-        'http://www.sitemaps.org/schemas/sitemap/0.9'
-      )
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`
     );
   });
 
@@ -1965,13 +1996,85 @@ Reply concisely and helpfully.`;
       });
     }
 
-    if (deliverable.base64Data) {
-      const buffer = Buffer.from(deliverable.base64Data, 'base64');
-      res.setHeader('Content-Disposition', `attachment; filename="${deliverable.fileName}"`);
-      res.setHeader('Content-Type', 'application/octet-stream');
-      return res.send(buffer);
+    if (!deliverable.base64Data) {
+      return res.status(404).json({ success: false, error: 'No deliverable binary attached yet.' });
     }
-    return res.status(404).json({ success: false, error: 'No deliverable binary attached yet.' });
+
+    const buffer = Buffer.from(deliverable.base64Data, 'base64');
+    const requestedFormat = typeof req.query?.format === 'string' ? req.query.format.toLowerCase().trim() : '';
+    const isTextBased = ['md', 'txt', 'json', 'html', 'csv', 'docx'].includes((deliverable.format || 'md').toLowerCase());
+    const baseName = deliverable.fileName.replace(/\.[^.]+$/, '') || `${order.orderId}_deliverable`;
+
+    if (requestedFormat && isTextBased && ['md', 'html', 'json', 'txt'].includes(requestedFormat)) {
+      const rawText = stripAiDraftBanners(buffer.toString('utf8'));
+      const escapeHtml = (s: string) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      if (requestedFormat === 'html') {
+        const htmlBody = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(deliverable.title)} — ${escapeHtml(order.orderId)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 40px auto; padding: 0 24px; color: #0f172a; line-height: 1.65; }
+    h1 { font-size: 22px; border-bottom: 2px solid #0284c7; padding-bottom: 8px; }
+    .meta { background: #f1f5f9; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 24px; }
+    pre { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f8fafc; padding: 18px; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(deliverable.title)}</h1>
+  <div class="meta">
+    <div><strong>Order ID:</strong> ${escapeHtml(order.orderId)}</div>
+    <div><strong>Service:</strong> ${escapeHtml(order.serviceName)}</div>
+    <div><strong>Released:</strong> ${escapeHtml(deliverable.createdAt)}</div>
+  </div>
+  <pre>${escapeHtml(rawText)}</pre>
+</body>
+</html>`;
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.html"`);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(htmlBody);
+      }
+
+      if (requestedFormat === 'json') {
+        const jsonPayload = JSON.stringify(
+          {
+            deliverableId: deliverable.id,
+            orderId: order.orderId,
+            serviceId: deliverable.serviceId || order.serviceId,
+            serviceName: order.serviceName,
+            title: deliverable.title,
+            summary: deliverable.summary || '',
+            releasedAt: deliverable.createdAt,
+            deliveryNote: deliverable.deliveryNote || null,
+            content: rawText,
+          },
+          null,
+          2
+        );
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.json"`);
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(jsonPayload);
+      }
+
+      if (requestedFormat === 'md') {
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.md"`);
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        return res.send(rawText);
+      }
+
+      if (requestedFormat === 'txt') {
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.txt"`);
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        return res.send(rawText);
+      }
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="${deliverable.fileName}"`);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    return res.send(buffer);
   });
 
   // ===========================================================================
@@ -2715,43 +2818,388 @@ Reply concisely and helpfully.`;
     return res.status(201).json({ success: true, message: msg });
   });
 
+  app.post('/api/admin/orders/:id/status', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const status = String(req.body?.status || '').trim();
+    if (!status) return res.status(400).json({ error: 'status is required' });
+
+    const statusLower = status.toLowerCase();
+    let nextState = order.state;
+    let nextJobState: FulfilmentJob['state'] | null = null;
+    if (statusLower.includes('verified') || statusLower.includes('paid')) {
+      nextState = 'in_progress';
+      nextJobState = 'queued';
+    } else if (statusLower.includes('hold')) {
+      nextState = 'on_hold';
+      nextJobState = 'owner_task';
+    } else if (statusLower.includes('pending')) {
+      nextState = 'intake_pending';
+      nextJobState = 'waiting_inputs';
+    } else if (statusLower.includes('deliver')) {
+      nextState = 'delivered';
+      nextJobState = 'released';
+    } else if (statusLower.includes('complete') || statusLower.includes('close')) {
+      nextState = 'closed';
+      nextJobState = 'released';
+    } else if (statusLower.includes('cancel')) {
+      nextState = 'cancelled';
+    } else if (statusLower.includes('progress')) {
+      nextState = 'in_progress';
+      nextJobState = 'owner_review';
+    }
+
+    const nowIso = new Date().toISOString();
+    const updates: Partial<OrderRecord> = {
+      status,
+      state: nextState,
+      updatedAt: nowIso,
+      ...(nextState === 'in_progress' || nextState === 'delivered' || nextState === 'closed'
+        ? { deliverablesLocked: false }
+        : {}),
+      ...(nextState === 'closed' ? { closedAt: nowIso } : {}),
+    };
+    const updatedOrder: OrderRecord = { ...order, ...updates };
+    await store.update('orders', order.id, updates);
+
+    if (updates.deliverablesLocked === false) {
+      const deliverables = await store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id);
+      for (const d of deliverables) {
+        if (d.locked) {
+          await store.update('deliverables', d.id, { locked: false });
+        }
+      }
+    }
+
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (job && nextJobState) {
+      await store.update('jobs', job.id, {
+        state: nextJobState,
+        summary: `Order transitioned to ${status}`,
+        updatedAt: nowIso,
+      });
+    }
+
+    await recordAudit('OWNER_UPDATE_ORDER_STATUS', OWNER_EMAIL, `Order ${order.id} status=${status} (${nextState})`, order.id);
+    return res.json({ success: true, orderId: order.id, status, state: nextState, order: updatedOrder });
+  });
+
+  app.post('/api/admin/orders/:id/hold', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    const reason = String(req.body?.reason || '').trim();
+    if (!reason) return res.status(400).json({ error: 'Blocker reason is required' });
+
+    const nowIso = new Date().toISOString();
+    const holdUpdates: Partial<OrderRecord> = {
+      state: 'on_hold',
+      status: 'On hold',
+      blockerReason: reason.slice(0, 1000),
+      updatedAt: nowIso,
+    };
+    const updatedOrder: OrderRecord = { ...order, ...holdUpdates };
+    await store.update('orders', order.id, holdUpdates);
+
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (job) {
+      await store.update('jobs', job.id, {
+        state: 'owner_task',
+        summary: `ON_HOLD blocker: ${reason.slice(0, 300)}`,
+        updatedAt: nowIso,
+      });
+    }
+
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId: order.clientId,
+      author: 'owner',
+      text: `[Status Update — On Hold]: ${reason.slice(0, 500)}`,
+      timestamp: nowIso,
+    });
+    await recordAudit('OWNER_HOLD_ORDER', OWNER_EMAIL, `Placed ${order.id} on hold: ${reason.slice(0, 120)}`, order.id);
+    return res.json({ success: true, orderId: order.id, state: 'on_hold', blockerReason: reason, order: updatedOrder });
+  });
+
+  app.post('/api/admin/orders/:id/needs-info', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    const missingFields = Array.isArray(req.body?.missingFields)
+      ? req.body.missingFields.map((x: any) => String(x).trim()).filter(Boolean)
+      : [];
+    const customNote = String(req.body?.note || '').trim();
+    const msgText =
+      customNote ||
+      (missingFields.length > 0
+        ? `Additional project inputs required before continuing: ${missingFields.join(', ')}. Turnaround timer paused until supplied.`
+        : 'Additional clarification requested from client. Turnaround timer paused.');
+
+    const nowIso = new Date().toISOString();
+    await store.update('orders', order.id, {
+      state: 'intake_pending',
+      status: 'Pending',
+      updatedAt: nowIso,
+    });
+
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (job) {
+      await store.update('jobs', job.id, {
+        state: 'waiting_inputs',
+        questionsForClient: missingFields.length > 0 ? missingFields : [msgText],
+        summary: 'Waiting for client inputs (NEEDS_INFO).',
+        updatedAt: nowIso,
+      });
+    }
+
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId: order.clientId,
+      author: 'owner',
+      text: `[Action Required — Missing Inputs]: ${msgText}`,
+      timestamp: nowIso,
+    });
+    await recordAudit('OWNER_NEEDS_INFO', OWNER_EMAIL, `Requested missing info on ${order.id}`, order.id);
+    return res.json({ success: true, orderId: order.id, state: 'intake_pending' });
+  });
+
+  app.post('/api/admin/orders/:id/close', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    const nowIso = new Date().toISOString();
+    const closeUpdates: Partial<OrderRecord> = {
+      state: 'closed',
+      status: 'Completed',
+      closedAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const updatedOrder: OrderRecord = { ...order, ...closeUpdates };
+    await store.update('orders', order.id, closeUpdates);
+
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (job) {
+      await store.update('jobs', job.id, {
+        state: 'released',
+        summary: 'Order finalized and closed cleanly.',
+        updatedAt: nowIso,
+      });
+    }
+
+    await recordAudit('OWNER_CLOSE_ORDER', OWNER_EMAIL, `Closed order ${order.id}`, order.id);
+    return res.json({ success: true, orderId: order.id, state: 'closed', closedAt: nowIso, order: updatedOrder });
+  });
+
+  app.get('/api/admin/orders/:id/work-state', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    const [job, deliverables] = await Promise.all([
+      store.get<FulfilmentJob>('jobs', `JOB-${order.id}`),
+      store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id),
+    ]);
+    return res.json({
+      orderId: order.id,
+      workingDraft: job?.workingDraft || '',
+      changeLogs: job?.changeLogs || [],
+      revisionCount: job?.revisionCount ?? order.revisionsUsed ?? 0,
+      checkpointApproved: job?.checkpointApproved ?? false,
+      activeStage: job?.activeStage ?? (order.state === 'closed' ? 8 : order.state === 'delivered' ? 7 : 1),
+      executionTasks: job?.executionTasks || [],
+      universalChecks: job?.universalChecks || null,
+      serviceChecks: job?.serviceChecks || null,
+      aiTriageResult: job?.aiTriageResult || null,
+      qa: job?.qa || [],
+      jobState: job?.state || 'queued',
+      summary: job?.summary || '',
+      error: job?.error || '',
+      deliverables: deliverables.map(({ base64Data: _b, ...rest }) => rest),
+    });
+  });
+
+  app.post('/api/admin/orders/:id/action-log', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const nowIso = new Date().toISOString();
+    const jobId = `JOB-${order.id}`;
+    let job = await store.get<FulfilmentJob>('jobs', jobId);
+    if (!job) {
+      job = {
+        id: jobId,
+        orderId: order.id,
+        serviceId: order.serviceId,
+        state: 'owner_review',
+        activeStage: 1,
+        qa: [],
+        retryCount: 0,
+        changeLogs: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+    }
+
+    const {
+      workingDraft,
+      logEntry,
+      revisionCount,
+      checkpointApproved,
+      activeStage,
+      executionTasks,
+      universalChecks,
+      serviceChecks,
+      aiTriageResult,
+      state,
+    } = req.body || {};
+    const nextLogs = [...(job.changeLogs || [])];
+    if (logEntry && String(logEntry.action || '').trim()) {
+      nextLogs.push({
+        id: logEntry.id || `log-${Date.now()}`,
+        timestamp: logEntry.timestamp || new Date().toLocaleTimeString(),
+        action: String(logEntry.action).trim().slice(0, 500),
+        reason: String(logEntry.reason || 'Live work execution').slice(0, 200),
+        operator: String(logEntry.operator || OWNER_EMAIL).slice(0, 80),
+      });
+    }
+
+    const nextRevisionCount =
+      typeof revisionCount === 'number' ? Math.max(0, Math.min(10, revisionCount)) : job.revisionCount ?? order.revisionsUsed ?? 0;
+
+    const validStates = ['waiting_inputs', 'queued', 'running', 'owner_review', 'owner_task', 'released', 'failed'];
+    const nextWorkingDraft = typeof workingDraft === 'string' ? workingDraft.slice(0, 60000) : job.workingDraft;
+    const qaEval = typeof workingDraft === 'string' && workingDraft.trim().length > 0 ? evaluateDraftQuality(nextWorkingDraft || '', order) : null;
+
+    const updatedJob: FulfilmentJob = {
+      ...job,
+      state: typeof state === 'string' && validStates.includes(state) ? (state as any) : job.state,
+      activeStage: typeof activeStage === 'number' && activeStage >= 1 && activeStage <= 8 ? activeStage : job.activeStage ?? 1,
+      workingDraft: nextWorkingDraft,
+      executionTasks: Array.isArray(executionTasks) ? executionTasks.slice(0, 20) : job.executionTasks,
+      universalChecks: universalChecks && typeof universalChecks === 'object' ? universalChecks : job.universalChecks,
+      serviceChecks: serviceChecks && typeof serviceChecks === 'object' ? serviceChecks : job.serviceChecks,
+      aiTriageResult: aiTriageResult && typeof aiTriageResult === 'object' ? aiTriageResult : job.aiTriageResult,
+      qa: qaEval ? qaEval.qa : job.qa,
+      changeLogs: nextLogs.slice(-100),
+      revisionCount: nextRevisionCount,
+      checkpointApproved: typeof checkpointApproved === 'boolean' ? checkpointApproved : job.checkpointApproved,
+      updatedAt: nowIso,
+    };
+
+    await store.set('jobs', jobId, updatedJob);
+    if (typeof revisionCount === 'number') {
+      await store.update('orders', order.id, { revisionsUsed: nextRevisionCount, updatedAt: nowIso });
+    }
+    return res.json({ success: true, workState: updatedJob });
+  });
+
+  app.post('/api/admin/orders/:id/execute-engine', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const nowIso = new Date().toISOString();
+    const jobId = `JOB-${order.id}`;
+    let job = await store.get<FulfilmentJob>('jobs', jobId);
+    if (!job) {
+      job = {
+        id: jobId,
+        orderId: order.id,
+        serviceId: order.serviceId,
+        state: 'queued',
+        activeStage: 1,
+        qa: [],
+        retryCount: 0,
+        changeLogs: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+    }
+
+    job.state = 'running';
+    const result = await processOrderJob(order, job, store, ai);
+    for (const del of result.deliverables) {
+      await store.set('deliverables', del.id, del);
+    }
+    job.qa = result.qa;
+    job.updatedAt = new Date().toISOString();
+    await store.set('jobs', job.id, job);
+
+    if (order.state === 'quote_pending' || order.state === 'intake_pending' || order.state === 'revision') {
+      await store.update('orders', order.id, {
+        state: 'owner_review',
+        status: 'In progress',
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    await recordAudit('EXECUTE_ORDER_ENGINE', OWNER_EMAIL, `Executed work engine for ${order.id} -> ${job.state}`, order.id);
+    return res.json({ success: true, job, deliverables: result.deliverables });
+  });
+
   app.post('/api/admin/orders/:id/deliverables', adminAuth, async (req: Request, res: Response) => {
     const order = await store.get<OrderRecord>('orders', req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    const { title, summary, content, fileName, format = 'md', base64Data } = req.body || {};
+    const { title, summary, content, fileName, format = 'md', base64Data, downloadUrl, externalUrl, deliveryNote } = req.body || {};
     if (!title && !fileName) return res.status(400).json({ error: 'Deliverable title or fileName required' });
 
+    let rawText = typeof content === 'string' ? stripAiDraftBanners(content) : '';
+    if (rawText && isClientOwnedService(order.serviceId)) {
+      rawText = rawText
+        .replace(/^#\s*M R S[^\n]*\n+/i, '')
+        .replace(/\n*---\s*\n+\*M R S[^\n]*\*\s*$/i, '')
+        .trim();
+    }
     const b64 = base64Data
       ? stripBase64DataUriPrefix(String(base64Data))
-      : Buffer.from(String(content || summary || title || ''), 'utf8').toString('base64');
+      : Buffer.from(String(rawText || summary || title || ''), 'utf8').toString('base64');
 
     const invoices = await store.list<InvoiceRecord>('invoices', (i) => i.orderId === order.id);
     const isPaid = invoices.some((i) => i.status === 'paid_verified');
     const locked = Boolean(order.deliverablesLocked && !isPaid);
+    const nowIso = new Date().toISOString();
 
     const del: DeliverableRecord = {
-      id: `DEL-${Date.now().toString().slice(-6)}`,
+      id: `DEL-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
       orderId: order.id,
       clientId: order.clientId,
       serviceId: order.serviceId,
       fileName: fileName || `${order.orderId}_${String(title).replace(/[^a-zA-Z0-9_-]/g, '_')}.${format}`,
-      title: title || fileName,
+      title: String(title || fileName).replace(/\s*\(AI Prepared — Owner Review Required\)/i, ''),
       summary: summary || 'Completed deliverable uploaded by owner.',
       format,
       fileSize: `${Math.max(1, Math.round(Buffer.from(b64, 'base64').length / 1024))} KB`,
       base64Data: b64,
+      externalUrl: externalUrl || downloadUrl || undefined,
+      deliveryNote: deliveryNote || undefined,
       locked,
       downloadable: true,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
     };
     await store.set('deliverables', del.id, del);
     await store.update('orders', order.id, {
       state: 'delivered',
       status: 'Delivered',
       deliverablesLocked: locked,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso,
     });
+    const linkedJob = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (linkedJob) {
+      const nextLogs = [...(linkedJob.changeLogs || [])];
+      nextLogs.push({
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString(),
+        action: `Published clean deliverable ${del.id} (${del.fileName}) to Client Portal`,
+        reason: locked ? 'Stage 7 Delivery (Locked Preview until paid)' : 'Stage 7 Verified Delivery',
+        operator: OWNER_EMAIL,
+      });
+      await store.update('jobs', linkedJob.id, {
+        state: 'released',
+        activeStage: 8,
+        workingDraft: rawText || linkedJob.workingDraft,
+        changeLogs: nextLogs.slice(-100),
+        summary: `Deliverable ${del.id} published to Client Portal (${locked ? 'Locked Preview' : 'Unlocked'}).`,
+        updatedAt: nowIso,
+      });
+    }
     await recordAudit('DELIVERABLE_PUBLISHED', OWNER_EMAIL, `Deliverable ${del.id} published for ${order.id}`, order.id);
     return res.status(201).json({ success: true, deliverable: del });
   });
@@ -2911,10 +3359,50 @@ Reply concisely and helpfully.`;
         blockingFailures,
       });
     }
-    await store.update('jobs', job.id, { state: 'released', updatedAt: new Date().toISOString() });
-    await store.update('orders', job.orderId, { state: 'delivered', status: 'Delivered', updatedAt: new Date().toISOString() });
+
+    const nowIso = new Date().toISOString();
+    const order = await store.get<OrderRecord>('orders', job.orderId);
+    const invoices = await store.list<InvoiceRecord>('invoices', (i) => i.orderId === job.orderId);
+    const isPaid = invoices.some((i) => i.status === 'paid_verified');
+    const locked = Boolean(order?.deliverablesLocked && !isPaid);
+
+    // Strip any internal "AI DRAFT — REQUIRES OWNER REVIEW" banner upon owner release
+    const deliverables = await store.list<DeliverableRecord>('deliverables', (d) => d.orderId === job.orderId);
+    for (const del of deliverables) {
+      const updates: Partial<DeliverableRecord> = {
+        locked,
+        title: del.title.replace(/\s*\(AI Prepared — Owner Review Required\)/i, '').replace(/\s*\(Owner Review Required\)/i, ''),
+      };
+      if (del.base64Data && ['md', 'txt', 'html'].includes((del.format || 'md').toLowerCase())) {
+        const cleanedText = stripAiDraftBanners(Buffer.from(del.base64Data, 'base64').toString('utf8'));
+        updates.base64Data = Buffer.from(cleanedText, 'utf8').toString('base64');
+      }
+      await store.update('deliverables', del.id, updates);
+    }
+
+    const nextLogs = [...(job.changeLogs || [])];
+    nextLogs.push({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString(),
+      action: `Owner approved & released job ${job.id} (${deliverables.length} deliverable(s))`,
+      reason: 'Stage 7 Job Release',
+      operator: OWNER_EMAIL,
+    });
+
+    await store.update('jobs', job.id, {
+      state: 'released',
+      activeStage: 8,
+      changeLogs: nextLogs.slice(-100),
+      updatedAt: nowIso,
+    });
+    await store.update('orders', job.orderId, {
+      state: 'delivered',
+      status: 'Delivered',
+      deliverablesLocked: locked,
+      updatedAt: nowIso,
+    });
     await recordAudit('RELEASE_JOB', OWNER_EMAIL, `Released job ${job.id} for ${job.orderId}`, job.id);
-    return res.json({ success: true });
+    return res.json({ success: true, locked, deliverableCount: deliverables.length });
   });
 
   // ===========================================================================
@@ -3333,11 +3821,13 @@ Reply concisely and helpfully.`;
       createdAt: new Date().toISOString(),
     };
     await store.set('ledger', ledgerRecord.id, ledgerRecord);
-    await recordAudit('MANUAL_LEDGER_ENTRY', OWNER_EMAIL, `Created ${ledgerRecord.id} for ${method} (${amount})`, ledgerRecord.id);
-    return res.json({ success: true, ledgerRecord });
+    await promoteMatchingUnconfirmedSubmission(ledgerRecord);
+    const matched = await runBulkReconcileSweep();
+    await recordAudit('MANUAL_LEDGER_ENTRY', OWNER_EMAIL, `Created ${ledgerRecord.id} for ${method} (${amount}); auto-matched=${matched.matchedCount}`, ledgerRecord.id);
+    return res.json({ success: true, ledgerRecord, entry: ledgerRecord, matchedCount: matched.matchedCount });
   });
 
-  app.post('/api/admin/ledger/parse-test', adminAuth, (req: Request, res: Response) => {
+  app.post('/api/admin/ledger/parse', adminAuth, (req: Request, res: Response) => {
     const { kind, sender, text, from, subject, body, authResults } = req.body || {};
     if (kind === 'sms') {
       const parsed = parseOperatorSms(sender || '', text || '');
@@ -3403,13 +3893,19 @@ Reply concisely and helpfully.`;
     return res.json({ success: true, imported });
   });
 
-  app.post('/api/admin/reconcile-bulk', adminAuth, async (_req: Request, res: Response) => {
+  async function runBulkReconcileSweep(): Promise<{ checked: number; matchedCount: number }> {
     const [pending, ledgers, allSubmissions, settings] = await Promise.all([
       store.list<PaymentSubmission>('payments', (p) => p.status === 'awaiting_ledger' || p.status === 'needs_review'),
       store.list<LedgerRecord>('ledger'),
       store.list<PaymentSubmission>('payments'),
       getSettings(),
     ]);
+
+    for (const ldg of ledgers) {
+      if (!ldg.used) {
+        await promoteMatchingUnconfirmedSubmission(ldg);
+      }
+    }
 
     let matchedCount = 0;
     for (const sub of pending) {
@@ -3420,9 +3916,12 @@ Reply concisely and helpfully.`;
         await store.update('ledger', decision.matchedLedger.id, { used: true, claimedByPaymentId: sub.id });
         await store.update('payments', sub.id, {
           status: 'verified',
+          confirmationState: 'confirmed',
+          confirmedAt: new Date().toISOString(),
+          ownerConfirmationStatus: 'RECEIVED',
           matchedLedgerId: decision.matchedLedger.id,
           checkResults: decision.checkResults,
-          decisionReason: 'Matched during bulk reconciliation.',
+          decisionReason: 'Matched during live Action Engine reconciliation.',
           updatedAt: new Date().toISOString(),
         });
         await store.update('invoices', inv.invoiceId, { status: 'paid_verified', amountDue: 0, totalPaid: inv.amount });
@@ -3432,8 +3931,13 @@ Reply concisely and helpfully.`;
         matchedCount++;
       }
     }
+    return { checked: pending.length, matchedCount };
+  }
+
+  app.post('/api/admin/reconcile-bulk', adminAuth, async (_req: Request, res: Response) => {
+    const { checked, matchedCount } = await runBulkReconcileSweep();
     await recordAudit('BULK_RECONCILE', OWNER_EMAIL, `Bulk reconciliation verified ${matchedCount} payment(s)`);
-    return res.json({ success: true, checked: pending.length, matched: matchedCount });
+    return res.json({ success: true, checked, matched: matchedCount, verifiedCount: matchedCount });
   });
 
   app.get('/api/admin/balance', adminAuth, async (_req: Request, res: Response) => {
@@ -3930,10 +4434,11 @@ Return valid JSON:
     return res.json(await runVibeSecAudit(store));
   });
 
-  app.post('/api/admin/playwright-mcp/run', adminAuth, async (_req: Request, res: Response) => {
-    const liveCfg = getServerConfig();
-    const report = await runPlaywrightMcpSuite(`http://127.0.0.1:${liveCfg.port}`, store);
-    return res.json(report);
+  app.post('/api/admin/playwright-mcp/run', adminAuth, (_req: Request, res: Response) => {
+    return res.status(410).json({
+      success: false,
+      error: 'Synthetic test runner has been permanently removed from the live production server. Use /api/admin/action-engine/run and /api/admin/health-probe instead.',
+    });
   });
 
   app.get('/api/admin/supabase/status', adminAuth, (_req: Request, res: Response) => {
@@ -3951,7 +4456,7 @@ Return valid JSON:
     });
   });
 
-  app.get('/api/admin/selftest', adminAuth, async (req: Request, res: Response) => {
+  const handleLiveHealthProbe = async (req: Request, res: Response) => {
     const isLive = req.query.live === '1';
     let aiAnswered = false;
     let aiError = '';
@@ -3976,7 +4481,246 @@ Return valid JSON:
       { id: 'gmail_collector', ok: Boolean(bridges.email.lastSeen), detail: bridges.email.lastSeen ? `Last seen: ${bridges.email.lastSeen}` : 'Never reported' },
       { id: 'binance_poller', ok: Boolean(bridges.provider.lastSeen), detail: bridges.provider.lastSeen ? `Last seen: ${bridges.provider.lastSeen}` : 'Never reported' },
     ];
-    return res.json({ ok: checks.every((c) => c.ok), checks });
+    return res.json({ ok: checks.every((c) => c.ok), executionMode: 'live', adsRunMode: 'live', checks });
+  };
+
+  app.get('/api/admin/health-probe', adminAuth, handleLiveHealthProbe);
+  app.get('/api/admin/selftest', adminAuth, handleLiveHealthProbe);
+
+  // ===========================================================================
+  // LIVE ADS IN RUN MODE + UNIFIED ACTION ENGINE APIs
+  // ===========================================================================
+
+  const DEFAULT_ADS_CAMPAIGNS: SponsorAdCampaign[] = [
+    { id: 'SP-01', title: 'Developer Cloud & Hosting Offers', category: 'Infrastructure Sponsor', description: 'Featured partner offers that fund free community DNS & TLS diagnostics.', ctaLabel: 'Visit Sponsor', url: 'https://uplcm.com/4/11226634', placement: 'free_tools', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-02', title: 'Career & Resume Partner Portal', category: 'Career Support', description: 'Partner career resources supporting our free ATS CV keyword scanner.', ctaLabel: 'Explore Offer', url: 'https://uplcm.com/4/11683565', placement: 'free_tools', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-03', title: 'AI Workflow & SaaS Directory', category: 'Productivity Partner', description: 'Recommended productivity utilities helping sustain free AI proofreading runs.', ctaLabel: 'Open Partner', url: 'https://uplcm.com/4/11242745', placement: 'free_tools', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-04', title: 'Community Free Support Spotlight', category: 'Community Support', description: 'Official M R S Free Support link verified on our Gravatar hub.', ctaLabel: 'Support Free Tools', url: 'https://uplcm.com/4/11242069', placement: 'about', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-05', title: 'Technical Writing & Learning Support', category: 'Community Support', description: 'Verified community support link sustaining free M R S guides & checkers.', ctaLabel: 'Support Free Guides', url: 'https://uplcm.com/4/11242067', placement: 'about', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-06', title: 'Remote IT & Admin Toolkit', category: 'IT Utilities', description: 'Sponsored software & remote troubleshooting partner resources.', ctaLabel: 'View Partner', url: 'https://uplcm.com/4/11242742', placement: 'free_tools', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-07', title: 'Digital Creator & Media Partner', category: 'Media Support', description: 'Recommended creator & streaming setup utilities.', ctaLabel: 'Check Partner', url: 'https://uplcm.com/4/11230440', placement: 'about', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-08', title: 'Domain & Web Operations Partner', category: 'Web Hosting', description: 'Partner domain & WordPress maintenance offers.', ctaLabel: 'Visit Offer', url: 'https://uplcm.com/4/11683560', placement: 'footer', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-09', title: 'Global Remote Productivity Sponsor', category: 'Partner Network', description: 'Featured sponsor supporting free developer and admin tools.', ctaLabel: 'Explore Sponsor', url: 'https://uplcm.com/4/9912130', placement: 'footer', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+    { id: 'SP-10', title: 'M R S Open Utilities Supporter', category: 'Sponsor Link', description: 'Keep M R S public diagnostics 100% free with partner visits.', ctaLabel: 'Support M R S', url: 'https://uplcm.com/4/11242744', placement: 'footer', status: 'active', runMode: 'live', impressions: 0, clicks: 0, updatedAt: new Date().toISOString() },
+  ];
+
+  async function ensureSeededAds(): Promise<SponsorAdCampaign[]> {
+    const existing = await store.list<SponsorAdCampaign>('ads_campaigns');
+    if (existing.length > 0) {
+      return existing.sort((a, b) => a.id.localeCompare(b.id));
+    }
+    for (const ad of DEFAULT_ADS_CAMPAIGNS) {
+      await store.set('ads_campaigns', ad.id, { ...ad, runMode: 'live' });
+    }
+    return [...DEFAULT_ADS_CAMPAIGNS];
+  }
+
+  app.get('/api/ads/active', async (req: Request, res: Response) => {
+    const placement = String(req.query.placement || 'all');
+    const allAds = await ensureSeededAds();
+    const active = allAds.filter((a) => {
+      if (a.status !== 'active') return false;
+      if (placement === 'all') return true;
+      if (placement === 'free_tools') return a.placement === 'free_tools' || a.placement === 'about';
+      return a.placement === placement;
+    });
+    return res.json({ runMode: 'live', testMode: false, ads: active });
+  });
+
+  app.post('/api/ads/track', rateLimitByIp(publicEndpointLimiter, 'ads_track'), async (req: Request, res: Response) => {
+    const { adId, eventType } = req.body || {};
+    if (!adId || (eventType !== 'impression' && eventType !== 'click')) {
+      return res.status(400).json({ success: false, error: 'adId and valid eventType (impression | click) are required' });
+    }
+    await ensureSeededAds();
+    const existing = await store.get<SponsorAdCampaign>('ads_campaigns', String(adId));
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Ad campaign not found' });
+    }
+    if (existing.status !== 'active') {
+      return res.json({ success: true, ignored: 'paused', adId: existing.id });
+    }
+    const nowIso = new Date().toISOString();
+    const nextImpressions = eventType === 'impression' ? (existing.impressions || 0) + 1 : existing.impressions || 0;
+    const nextClicks = eventType === 'click' ? (existing.clicks || 0) + 1 : existing.clicks || 0;
+    await store.update('ads_campaigns', existing.id, {
+      impressions: nextImpressions,
+      clicks: nextClicks,
+      runMode: 'live',
+      lastEventAt: nowIso,
+      updatedAt: nowIso,
+    });
+    return res.json({
+      success: true,
+      runMode: 'live',
+      adId: existing.id,
+      eventType,
+      impressions: nextImpressions,
+      clicks: nextClicks,
+    });
+  });
+
+  app.get('/api/admin/ads', adminAuth, async (_req: Request, res: Response) => {
+    const ads = await ensureSeededAds();
+    return res.json({ runMode: 'live', testModesRemaining: 0, ads });
+  });
+
+  app.post('/api/admin/ads', adminAuth, async (req: Request, res: Response) => {
+    const { title, category = 'Partner Network', description = '', ctaLabel = 'Open Partner', url, placement = 'free_tools', status = 'active' } = req.body || {};
+    if (!title || !url || !/^https?:\/\//i.test(String(url))) {
+      return res.status(400).json({ error: 'Valid title and https:// URL are required' });
+    }
+    const existing = await ensureSeededAds();
+    const nextIdx = existing.length + 1;
+    const id = `SP-${String(nextIdx).padStart(2, '0')}`;
+    const safePlacement = ['free_tools', 'about', 'footer'].includes(placement) ? placement : 'free_tools';
+    const campaign: SponsorAdCampaign = {
+      id: (await store.get('ads_campaigns', id)) ? `SP-${Date.now().toString(36).toUpperCase().slice(-4)}` : id,
+      title: String(title).trim().slice(0, 100),
+      category: String(category).trim().slice(0, 60),
+      description: String(description).trim().slice(0, 260),
+      ctaLabel: String(ctaLabel).trim().slice(0, 40),
+      url: String(url).trim().slice(0, 500),
+      placement: safePlacement as SponsorAdCampaign['placement'],
+      status: status === 'paused' ? 'paused' : 'active',
+      runMode: 'live',
+      impressions: 0,
+      clicks: 0,
+      updatedAt: new Date().toISOString(),
+    };
+    await store.set('ads_campaigns', campaign.id, campaign);
+    await recordAudit('CREATE_AD_CAMPAIGN', OWNER_EMAIL, `Created live ad ${campaign.id}: ${campaign.title}`, campaign.id);
+    return res.status(201).json({ success: true, ad: campaign });
+  });
+
+  app.put('/api/admin/ads/:id', adminAuth, async (req: Request, res: Response) => {
+    await ensureSeededAds();
+    const existing = await store.get<SponsorAdCampaign>('ads_campaigns', req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Ad campaign not found' });
+    const body = req.body || {};
+    if (body.runMode && body.runMode !== 'live') {
+      return res.status(400).json({ error: 'Test mode is permanently disabled; all ads run strictly in live mode.' });
+    }
+    const next: SponsorAdCampaign = {
+      ...existing,
+      title: body.title ? String(body.title).trim().slice(0, 100) : existing.title,
+      category: body.category ? String(body.category).trim().slice(0, 60) : existing.category,
+      description: typeof body.description === 'string' ? body.description.trim().slice(0, 260) : existing.description,
+      ctaLabel: body.ctaLabel ? String(body.ctaLabel).trim().slice(0, 40) : existing.ctaLabel,
+      url: body.url && /^https?:\/\//i.test(String(body.url)) ? String(body.url).trim().slice(0, 500) : existing.url,
+      placement: ['free_tools', 'about', 'footer'].includes(body.placement) ? body.placement : existing.placement,
+      status: body.status === 'paused' ? 'paused' : body.status === 'active' ? 'active' : existing.status,
+      impressions: body.resetCounters ? 0 : existing.impressions,
+      clicks: body.resetCounters ? 0 : existing.clicks,
+      runMode: 'live',
+      updatedAt: new Date().toISOString(),
+    };
+    await store.set('ads_campaigns', existing.id, next);
+    await recordAudit('UPDATE_AD_CAMPAIGN', OWNER_EMAIL, `Updated live ad ${existing.id} (status=${next.status})`, existing.id);
+    return res.json({ success: true, ad: next });
+  });
+
+  app.delete('/api/admin/ads/:id', adminAuth, async (req: Request, res: Response) => {
+    await store.delete('ads_campaigns', req.params.id);
+    await recordAudit('DELETE_AD_CAMPAIGN', OWNER_EMAIL, `Deleted ad ${req.params.id}`, req.params.id);
+    return res.json({ success: true });
+  });
+
+  app.get('/api/admin/action-engine/state', adminAuth, async (_req: Request, res: Response) => {
+    const [settings, orders, payments, jobs, ads, lastRunReport] = await Promise.all([
+      getSettings(),
+      store.list<OrderRecord>('orders'),
+      store.list<PaymentSubmission>('payments'),
+      store.list<FulfilmentJob>('jobs'),
+      ensureSeededAds(),
+      store.get<ActionEngineRunReport>('config', 'last_action_engine_run'),
+    ]);
+    const activeAds = ads.filter((a) => a.status === 'active');
+    return res.json({
+      executionMode: 'live',
+      adsRunMode: 'live',
+      testModesRemaining: 0,
+      killSwitch: Boolean(settings.killSwitch || settings.fulfilmentPaused),
+      aiReady: Boolean(ai),
+      geminiModel: GEMINI_MODEL,
+      gaMeasurementId: 'G-1JQB5TPQJD',
+      gtmContainerId: 'GTM-5QRH2ZQK',
+      queues: {
+        quotePendingOrders: orders.filter((o) => o.state === 'quote_pending').length,
+        onHoldOrders: orders.filter((o) => o.state === 'on_hold').length,
+        pendingPayments: payments.filter((p) => p.status === 'awaiting_ledger' || p.status === 'needs_review').length,
+        queuedJobs: jobs.filter((j) => j.state === 'queued' || j.state === 'waiting_inputs').length,
+        ownerReviewJobs: jobs.filter((j) => j.state === 'owner_review').length,
+      },
+      adsSummary: {
+        totalAds: ads.length,
+        activeAds: activeAds.length,
+        totalImpressions: ads.reduce((sum, a) => sum + (a.impressions || 0), 0),
+        totalClicks: ads.reduce((sum, a) => sum + (a.clicks || 0), 0),
+      },
+      lastRunReport: lastRunReport || null,
+    });
+  });
+
+  app.post('/api/admin/action-engine/run', adminAuth, async (req: Request, res: Response) => {
+    const settings = await getSettings();
+    if (settings.killSwitch || settings.fulfilmentPaused) {
+      return res.status(409).json({
+        success: false,
+        killed: true,
+        error: 'Global Automation Kill Switch is active. Clear the kill switch to execute the Action Engine.',
+      });
+    }
+
+    const { ruleId, orderId } = req.body || {};
+    const overdueMarked = await enforceConfirmWindows(store, settings);
+    const reconcileRes = await runBulkReconcileSweep();
+
+    const candidateJobs = await store.list<FulfilmentJob>('jobs', (j) =>
+      orderId
+        ? j.orderId === orderId
+        : j.state === 'queued' || j.state === 'waiting_inputs'
+    );
+
+    let jobsProcessedCount = 0;
+    let deliverablesPreparedCount = 0;
+    for (const job of candidateJobs.slice(0, 5)) {
+      const order = await store.get<OrderRecord>('orders', job.orderId);
+      if (!order || order.state === 'cancelled' || order.state === 'closed') continue;
+      if (order.deliverablesLocked && order.state === 'awaiting_payment' && !orderId) continue;
+      job.state = 'running';
+      const result = await processOrderJob(order, job, store, ai);
+      for (const del of result.deliverables) {
+        await store.set('deliverables', del.id, del);
+        deliverablesPreparedCount++;
+      }
+      job.qa = result.qa;
+      job.updatedAt = new Date().toISOString();
+      await store.set('jobs', job.id, job);
+      jobsProcessedCount++;
+    }
+
+    const ads = await ensureSeededAds();
+    const activeAds = ads.filter((a) => a.status === 'active');
+    const report: ActionEngineRunReport = {
+      runId: `ACT-${Date.now().toString(36).toUpperCase()}`,
+      executedAt: new Date().toISOString(),
+      executionMode: 'live',
+      ruleId: ruleId ? String(ruleId) : undefined,
+      orderId: orderId ? String(orderId) : undefined,
+      overdueMarkedCount: overdueMarked.length,
+      paymentsMatchedCount: reconcileRes.matchedCount,
+      jobsProcessedCount,
+      deliverablesPreparedCount,
+      activeAdsCount: activeAds.length,
+      totalAdImpressions: ads.reduce((sum, a) => sum + (a.impressions || 0), 0),
+      totalAdClicks: ads.reduce((sum, a) => sum + (a.clicks || 0), 0),
+      summary: `Live Action Engine cycle (${ruleId || 'ALL RULES'}): ${reconcileRes.matchedCount} payment(s) matched, ${jobsProcessedCount} job(s) executed (${deliverablesPreparedCount} draft(s)), ${overdueMarked.length} overdue confirmation(s) updated, ${activeAds.length} live ad(s) active.`,
+    };
+
+    await store.set('config', 'last_action_engine_run', report);
+    await recordAudit('ACTION_ENGINE_RUN', OWNER_EMAIL, report.summary, report.runId);
+    return res.json({ success: true, report });
   });
 
   // Ops health & persistent kill switches + revisions

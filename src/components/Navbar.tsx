@@ -11,6 +11,7 @@ import {
   Tv,
   SlidersHorizontal,
   Wrench,
+  BookOpen,
 } from 'lucide-react';
 import { CamelliaAvatar } from '../services/camelliaService';
 import { BrandLogo } from './BrandLogo';
@@ -99,6 +100,15 @@ export const Navbar: React.FC = () => {
           >
             <Tv className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
             <span>{t.nav.iptv}</span>
+          </Link>
+          <Link
+            to="/guides"
+            className={`whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors hover:text-[var(--color-accent)] ${
+              location.pathname.startsWith('/guides') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+            <span>{t.nav.guides}</span>
           </Link>
           <Link
             to="/about"
@@ -305,6 +315,18 @@ export const Navbar: React.FC = () => {
             >
               <Wrench className="w-3.5 h-3.5 text-pink-400 shrink-0" />
               <span>{t.nav.tools}</span>
+            </Link>
+            <Link
+              to="/guides"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center gap-1.5 ${
+                location.pathname.startsWith('/guides')
+                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
+                  : 'border-[var(--color-border)] text-[var(--color-text)]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
+              <span>{t.nav.guides}</span>
             </Link>
             <Link
               to="/about"

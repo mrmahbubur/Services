@@ -63,7 +63,6 @@ export interface AutomationRun {
   durationMs: number;
   triggeredBy: string; // "event:order.created" | "cron" | "manual"
   error?: string;
-  isDryRun?: boolean;
   createdAt: string;
 }
 
@@ -155,7 +154,8 @@ export interface OrderTriageResult {
 
 export interface AutomationSettings {
   killSwitch: boolean;
-  dryRunMode: boolean;
+  executionMode: 'live';
+  adsRunMode: 'live';
   maxAutoVerifyAmountUSD: number;
   maxAutoQuoteAmountUSD: number;
   aiConfidenceThreshold: number;
@@ -199,4 +199,36 @@ export interface AutomationKPIs {
   failureRatePct: number;
   estimatedHoursSavedMonth: number;
   totalAutomatedEvents: number;
+}
+
+export interface SponsorAdCampaign {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  ctaLabel: string;
+  url: string;
+  placement: 'free_tools' | 'about' | 'footer';
+  status: 'active' | 'paused';
+  runMode: 'live';
+  impressions: number;
+  clicks: number;
+  lastEventAt?: string;
+  updatedAt: string;
+}
+
+export interface ActionEngineRunReport {
+  runId: string;
+  executedAt: string;
+  executionMode: 'live';
+  ruleId?: string;
+  orderId?: string;
+  overdueMarkedCount: number;
+  paymentsMatchedCount: number;
+  jobsProcessedCount: number;
+  deliverablesPreparedCount: number;
+  activeAdsCount: number;
+  totalAdImpressions: number;
+  totalAdClicks: number;
+  summary: string;
 }

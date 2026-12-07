@@ -2,7 +2,8 @@ import { AutomationRule, AutomationSettings, AutomationKPIs } from '../types/aut
 
 export const INITIAL_AUTOMATION_SETTINGS: AutomationSettings = {
   killSwitch: false,
-  dryRunMode: false,
+  executionMode: 'live',
+  adsRunMode: 'live',
   maxAutoVerifyAmountUSD: 50,
   maxAutoQuoteAmountUSD: 100,
   aiConfidenceThreshold: 0.8,

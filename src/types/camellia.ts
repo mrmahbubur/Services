@@ -133,7 +133,7 @@ export interface PromptVersionRecord {
   systemPrompt: string;
   changelog: string;
   isActive: boolean;
-  testedOnSimulator: boolean;
+  verifiedInLiveMode: boolean;
   createdAt: string;
   createdBy: string;
 }

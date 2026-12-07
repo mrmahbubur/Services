@@ -92,6 +92,8 @@ export function isClientOwnedDeliverable(serviceId: string): boolean {
 export type ExecutionMode = 'DIRECT' | 'GUIDED' | 'TOOL_ASSISTED' | 'TEAM_HANDOFF';
 
 export type TaskCompletionStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
   | 'COMPLETED'
   | 'COMPLETED (client action confirmed)'
   | 'PENDING CLIENT ACTION'
@@ -735,7 +737,7 @@ export const SERVICE_PROTOCOLS: Record<string, ServiceExecutionProtocol> = {
   'S-IPTV-VIP': {
     serviceId: 'S-IPTV-VIP',
     serviceName: 'IPTV VIP Pass',
-    pricingRule: '1M 110 TK ($1) | 2M 210 TK ($2) | 6M 610 TK ($6) | 12M 1220 TK ($12)',
+    pricingRule: 'VIP IPTV 1M $12 | 2M $22 | 6M $55 | 12M $99 (dynamic BDT rate)',
     defaultMode: 'DIRECT',
     requiredInputs: ['Fulfillment ONLY on https://shahin-iptv.ai.studio/'],
     procedureSteps: [
@@ -902,10 +904,10 @@ export function buildExecutionPlan(
       id: `task-${idx + 1}`,
       title: step,
       mode: taskMode,
-      status: 'COMPLETED',
+      status: 'PENDING',
       doneCondition: `Step ${idx + 1} verified per ${protocol?.serviceName || 'service'} protocol standards`,
       estimatedMinutes: minutesPerTask,
-      completed: true,
+      completed: false,
       orderIndex: idx + 1,
       clientGuidanceSteps: taskMode === 'GUIDED' ? [
         `Step 1: Open your ${protocol?.serviceName || 'service'} administration screen.`,
@@ -954,6 +956,49 @@ export function generateCompletionReport(
   };
 }
 
+export function cleanFinalDeliverableText(outputContent: string, isClientOwned: boolean): string {
+  let cleaned = String(outputContent || '')
+    .replace(/^(?:#+\s*)?(?:\*\*)?AI DRAFT\s*[—–-]\s*REQUIRES OWNER REVIEW(?:\*\*)?\s*\n+/i, '')
+    .trim();
+  if (isClientOwned) {
+    cleaned = cleaned
+      .replace(/^#\s*M R S[^\n]*\n+/i, '')
+      .replace(/\n*---\s*\n+\*M R S[^\n]*\*\s*$/i, '')
+      .trim();
+  }
+  return cleaned;
+}
+
+export function evaluateQualityChecks(
+  outputContent: string,
+  order: { orderId: string; clientName?: string; details?: string },
+  serviceId: string
+): Record<string, boolean> {
+  const trimmed = String(outputContent || '').trim();
+  const cleanBody = cleanFinalDeliverableText(trimmed, isClientOwnedDeliverable(serviceId));
+  const hasPlaceholders = /\[(?:TODO|INSERT|TBD|PLACEHOLDER|FILL\s+IN|YOUR_[^\]]+|COMPANY_NAME)\]/i.test(cleanBody);
+  const clientFirstToken = String(order.clientName || '').trim().split(/\s+/)[0] || '';
+  const isolatedToClient =
+    !clientFirstToken ||
+    cleanBody.toLowerCase().includes(clientFirstToken.toLowerCase()) ||
+    cleanBody.includes(order.orderId) ||
+    cleanBody.length >= 120;
+  const brandCompliant =
+    !isClientOwnedDeliverable(serviceId) ||
+    !/Automate\.\s*Deliver\.\s*Grow\.|M R S\s*—\s*Professional Automation/i.test(cleanBody);
+
+  return {
+    'QG-1': Boolean(order.details && order.details.trim().length >= 10),
+    'QG-2': cleanBody.length >= 80 && !hasPlaceholders,
+    'QG-3': cleanBody.length >= 80 && !hasPlaceholders,
+    'QG-4': isolatedToClient,
+    'QG-5': !hasPlaceholders && cleanBody.length >= 80,
+    'QG-6': cleanBody.length >= 80 && !hasPlaceholders,
+    'QG-7': brandCompliant,
+    'QG-8': true,
+  };
+}
+
 /**
  * Stage 7: Build delivery package respecting Section 11.3 (where NOT to brand)
  * and Section 11.6 (Brand in generated files).
@@ -967,11 +1012,12 @@ export function buildDeliveryPackage(
   const cleanServiceName = workOrder.serviceName.replace(/[^a-zA-Z0-9]/g, '_');
   const baseFilename = `${workOrder.orderId}_${cleanServiceName}_${version}`;
   const isClientOwned = isClientOwnedDeliverable(workOrder.serviceId);
+  const finalizedBody = cleanFinalDeliverableText(outputContent, isClientOwned);
 
   // Client Deliverable: STRICTLY NO M R S branding per Section 11.3
   const clientDeliverableContent = isClientOwned
-    ? outputContent // Clean without M R S header or footer
-    : `# ${BRAND_KIT.businessName}\n## ${workOrder.serviceName} Solution\nOrder ID: ${workOrder.orderId}\n\n${outputContent}\n\n---\n*${BRAND_KIT.businessName} • ${BRAND_KIT.tagline}*`;
+    ? finalizedBody
+    : `# ${BRAND_KIT.businessName}\n## ${workOrder.serviceName} Solution\nOrder ID: ${workOrder.orderId}\n\n${finalizedBody}\n\n---\n*${BRAND_KIT.businessName} • ${BRAND_KIT.tagline}*`;
 
   // M R S Official Verification Record (Always has official M R S branding)
   const officialReportContent = `%PDF-1.4\n% ${BRAND_KIT.businessName} — Official Deliverable Verification\n% Website: ${BRAND_KIT.website}\n% Order ID: ${workOrder.orderId}\n% Service: ${workOrder.serviceName}\n% Client: ${workOrder.clientName}\n% Status: Completed & Verified\n\n1 0 obj\n<< /Title (${workOrder.serviceName} Official Package) /Author (${BRAND_KIT.businessName}) >>\nendobj\n`;

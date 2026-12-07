@@ -44,9 +44,9 @@ import { AutonomousOperationsConsole } from '../components/AutonomousOperationsC
 import { SupabaseConsole } from '../components/SupabaseConsole';
 import { Context7Console } from '../components/Context7Console';
 import { VibeSecConsole } from '../components/VibeSecConsole';
-import { PlaywrightMcpConsole } from '../components/PlaywrightMcpConsole';
+import { ActionAdsConsole } from '../components/ActionAdsConsole';
 import { AdminAutoVerifyConsole } from '../components/AdminAutoVerifyConsole';
-import { Mail, Server, Database, Terminal } from 'lucide-react';
+import { Mail, Server, Database, Megaphone } from 'lucide-react';
 
 export const AdminDashboardPage: React.FC = () => {
   const {
@@ -63,6 +63,7 @@ export const AdminDashboardPage: React.FC = () => {
     rejectPayment,
     updateOrderStatus,
     deliverOrder,
+    executeOrderWorkEngine,
     createClientAccount,
     resetClientPin,
     toggleClientBlock,
@@ -114,7 +115,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Active admin tab
   const [adminTab, setAdminTab] = useState<
-    'overview' | 'auto-verify' | 'camellia' | 'automation' | 'autonomous' | 'supabase' | 'context7' | 'vibesec' | 'playwright' | 'email' | 'golive' | 'payments' | 'orders' | 'clients' | 'iptv' | 'catalog' | 'sharekit' | 'messages' | 'tickets' | 'expenses' | 'settings' | 'audit'
+    'overview' | 'auto-verify' | 'camellia' | 'automation' | 'autonomous' | 'supabase' | 'context7' | 'vibesec' | 'ads' | 'email' | 'golive' | 'payments' | 'orders' | 'clients' | 'iptv' | 'catalog' | 'sharekit' | 'messages' | 'tickets' | 'expenses' | 'settings' | 'audit'
   >(() => {
     if (typeof window !== 'undefined') {
       if (window.location.pathname.includes('/auto-verify')) return 'auto-verify';
@@ -617,17 +618,17 @@ export const AdminDashboardPage: React.FC = () => {
         </button>
 
         <button
-          onClick={() => setAdminTab('playwright')}
-          className={`px-3.5 py-2 rounded-xl border flex items-center gap-1.5 transition-colors ${
-            adminTab === 'playwright'
-              ? 'bg-violet-500 text-slate-950 font-bold border-violet-400 shadow-md ring-1 ring-violet-500/30'
+          onClick={() => setAdminTab('ads')}
+          className={`px-3.5 py-2 rounded-xl border flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            adminTab === 'ads'
+              ? 'bg-emerald-500 text-slate-950 font-bold border-emerald-400 shadow-md ring-1 ring-emerald-500/30'
               : isDark
-              ? 'bg-[#111B2E] border-[#22314D] text-violet-300 hover:text-white'
-              : 'bg-white border-slate-300 text-violet-600 hover:text-slate-950'
+              ? 'bg-[#111B2E] border-[#22314D] text-emerald-300 hover:text-white'
+              : 'bg-white border-slate-300 text-emerald-700 hover:text-slate-950'
           }`}
         >
-          <Terminal className="w-3.5 h-3.5" />
-          <span>Playwright MCP</span>
+          <Megaphone className="w-3.5 h-3.5" />
+          <span>Action & Ads Engine</span>
         </button>
 
         <button
@@ -927,9 +928,9 @@ export const AdminDashboardPage: React.FC = () => {
       {adminTab === 'vibesec' && <VibeSecConsole />}
 
       {/* ===================================================================== */}
-      {/* PLAYWRIGHT MCP: SYNTHETIC E2E TEST RUNNER CONSOLE */}
+      {/* LIVE ACTION ENGINE & SPONSORED ADS CONSOLE (RUN MODE) */}
       {/* ===================================================================== */}
-      {adminTab === 'playwright' && <PlaywrightMcpConsole />}
+      {adminTab === 'ads' && <ActionAdsConsole />}
 
       {/* ===================================================================== */}
       {/* SECTION 15: GMAIL INTEGRATION & UNIFIED EMAIL INBOX */}
@@ -999,7 +1000,21 @@ export const AdminDashboardPage: React.FC = () => {
                       </select>
                     </td>
                     <td className="p-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        {(o.revisionsUsed ?? 0) > 0 && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 border border-amber-500/30 text-amber-400">
+                            Rev {o.revisionsUsed}/{o.revisionsTotal || 2}
+                          </span>
+                        )}
+                        <button
+                          onClick={() => executeOrderWorkEngine(o.orderId)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                          title="Run Server Real Work Engine & QC"
+                        >
+                          <RefreshCw className="w-3 h-3 text-emerald-400" />
+                          <span>Run Engine</span>
+                        </button>
+
                         <button
                           onClick={() => setWorkEngineOrder(o)}
                           className="px-2.5 py-1 rounded-lg bg-pink-500/15 border border-pink-500/30 text-pink-300 hover:bg-pink-500/25 font-bold text-[11px] flex items-center gap-1 transition-colors"

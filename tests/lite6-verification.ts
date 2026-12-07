@@ -1031,7 +1031,180 @@ async function run() {
     }
     console.log('  [PASS] 12. Scrypt bootstrap, HTTPS/Partitioned cookies, CSRF origin guard, & 429 brute-force limiter');
 
-    console.log('\nALL 12 VERIFICATION TESTS PASSED (12/12).');
+    // -----------------------------------------------------------------------
+    // TEST 13: Live Action Engine, Ads in Run Mode, Order Work Engine, & Test-Mode Removal
+    // -----------------------------------------------------------------------
+    const pwRes = await api('POST', '/api/admin/playwright-mcp/run', {}, adminToken);
+    assert.equal(pwRes.status, 410, 'Synthetic Playwright runner must remain decommissioned (410)');
+
+    const probeRes = await api('GET', '/api/admin/health-probe', undefined, adminToken);
+    assert.equal(probeRes.status, 200);
+    assert.equal(probeRes.data.executionMode, 'live', 'Health probe must report live executionMode');
+    assert.ok(Array.isArray(probeRes.data.checks) && probeRes.data.checks.length >= 4);
+
+    const activeAdsRes = await api('GET', '/api/ads/active');
+    assert.equal(activeAdsRes.status, 200);
+    assert.equal(activeAdsRes.data.runMode, 'live', 'Public ads endpoint must operate in live run mode');
+    assert.equal(activeAdsRes.data.ads.length, 10, 'Expected 10 active sponsored ads');
+
+    const trackImp = await api('POST', '/api/ads/track', { adId: 'SP-01', eventType: 'impression' });
+    assert.equal(trackImp.status, 200);
+    const trackClk = await api('POST', '/api/ads/track', { adId: 'SP-01', eventType: 'click' });
+    assert.equal(trackClk.status, 200);
+
+    const adminAdsRes = await api('GET', '/api/admin/ads', undefined, adminToken);
+    assert.equal(adminAdsRes.status, 200);
+    const sp01 = adminAdsRes.data.ads.find((a: any) => a.id === 'SP-01');
+    assert.ok(sp01 && sp01.impressions >= 1 && sp01.clicks >= 1, 'SP-01 impression and click counters must persist');
+
+    const rejectTestModeAd = await api('PUT', '/api/admin/ads/SP-01', { runMode: 'test' }, adminToken);
+    assert.equal(rejectTestModeAd.status, 400, 'Ads API must reject any non-live runMode');
+
+    const holdOrderRes = await api(
+      'POST',
+      `/api/admin/orders/${o1.order.orderId}/hold`,
+      { reason: 'Awaiting live client DNS verification' },
+      adminToken
+    );
+    assert.equal(holdOrderRes.status, 200);
+    assert.equal(holdOrderRes.data.order.state, 'on_hold');
+
+    const resumeOrderRes = await api(
+      'POST',
+      `/api/admin/orders/${o1.order.orderId}/status`,
+      { status: 'Verified' },
+      adminToken
+    );
+    assert.equal(resumeOrderRes.status, 200);
+    assert.equal(resumeOrderRes.data.order.state, 'in_progress');
+    assert.equal(resumeOrderRes.data.order.deliverablesLocked, false);
+
+    const actionEngineStateRes = await api('GET', '/api/admin/action-engine/state', undefined, adminToken);
+    assert.equal(actionEngineStateRes.status, 200);
+    assert.equal(actionEngineStateRes.data.executionMode, 'live');
+    assert.equal(actionEngineStateRes.data.adsRunMode, 'live');
+
+    const actionEngineRes = await api('POST', '/api/admin/action-engine/run', { trigger: 'verification-test' }, adminToken);
+    assert.equal(actionEngineRes.status, 200);
+    assert.equal(actionEngineRes.data.success, true);
+    assert.equal(actionEngineRes.data.report?.executionMode, 'live');
+    assert.equal(actionEngineRes.data.report?.activeAdsCount, 10);
+
+    const closeOrderRes = await api('POST', `/api/admin/orders/${o1.order.orderId}/close`, {}, adminToken);
+    assert.equal(closeOrderRes.status, 200);
+    assert.equal(closeOrderRes.data.order.state, 'closed');
+
+    console.log('  [PASS] 13. Live Action Engine, Ads in Run Mode, Order Work Engine transitions, & test-mode decommissioning');
+
+    // -----------------------------------------------------------------------
+    // TEST 14: Real Work Engine 8-Stage Execution, Multi-Format Locked/Unlocked Deliverables & SEO Endpoints
+    // -----------------------------------------------------------------------
+    const oWork = await createOrder({ email: 'workengine@example.com', name: 'Work Client', serviceId: 'S-MRS-11' });
+    const execEngineRes = await api(
+      'POST',
+      `/api/admin/orders/${oWork.order.orderId}/execute-engine`,
+      {},
+      adminToken
+    );
+    assert.equal(execEngineRes.status, 200);
+    assert.equal(execEngineRes.data.success, true);
+
+    const saveWorkRes = await api(
+      'POST',
+      `/api/admin/orders/${oWork.order.orderId}/action-log`,
+      {
+        activeStage: 6,
+        workingDraft: 'AI DRAFT — REQUIRES OWNER REVIEW\n\n# SEO Audit Package\nPrepared cleanly for Work Client.',
+        executionTasks: [
+          {
+            id: 'task-1',
+            title: 'Keyword & Intent Audit',
+            mode: 'DIRECT',
+            status: 'COMPLETED',
+            doneCondition: 'Keywords mapped',
+            estimatedMinutes: 30,
+            completed: true,
+            orderIndex: 1,
+          },
+        ],
+        universalChecks: { 'QG-1': true, 'QG-2': true, 'QG-3': true, 'QG-4': true, 'QG-5': true, 'QG-6': true, 'QG-7': true, 'QG-8': true },
+        serviceChecks: { 'SQ-0': true },
+        checkpointApproved: true,
+      },
+      adminToken
+    );
+    assert.equal(saveWorkRes.status, 200);
+
+    const workStateRes = await api('GET', `/api/admin/orders/${oWork.order.orderId}/work-state`, undefined, adminToken);
+    assert.equal(workStateRes.status, 200);
+    assert.equal(workStateRes.data.activeStage, 6, 'Work Engine must persist activeStage across requests');
+    assert.equal(workStateRes.data.executionTasks.length, 1, 'Work Engine must persist executionTasks');
+    assert.equal(workStateRes.data.universalChecks?.['QG-7'], true, 'Work Engine must persist universalChecks');
+
+    // Publish deliverable (should strip AI DRAFT header & start locked before payment verification)
+    const pubDelivRes = await api(
+      'POST',
+      `/api/admin/orders/${oWork.order.orderId}/deliverables`,
+      {
+        title: 'SEO Audit Deliverable (AI Prepared — Owner Review Required)',
+        summary: 'Complete audit report',
+        content: 'AI DRAFT — REQUIRES OWNER REVIEW\n\n# Final SEO Deliverable\nStructured recommendations verified for Work Client.',
+        format: 'md',
+      },
+      adminToken
+    );
+    assert.equal(pubDelivRes.status, 201);
+    const delivId = pubDelivRes.data.deliverable.id as string;
+
+    // Locked check -> 402
+    const lockedDlRes = await fetch(`${baseUrl}/api/deliverables/${delivId}/download`, {
+      headers: { Authorization: `Bearer ${oWork.token}` },
+    });
+    assert.equal(lockedDlRes.status, 402, 'Unpaid deliverable download must return 402');
+
+    // Unlock via Verified status -> download in .md, .html, .json, .txt
+    const unlockWorkRes = await api('POST', `/api/admin/orders/${oWork.order.orderId}/status`, { status: 'Verified' }, adminToken);
+    assert.equal(unlockWorkRes.status, 200);
+
+    const mdDl = await fetch(`${baseUrl}/api/deliverables/${delivId}/download?format=md`, {
+      headers: { Authorization: `Bearer ${oWork.token}` },
+    });
+    assert.equal(mdDl.status, 200);
+    const mdText = await mdDl.text();
+    assert.ok(!mdText.includes('AI DRAFT'), 'Released client deliverable must strip internal AI DRAFT banner');
+    assert.ok(mdText.includes('# Final SEO Deliverable'));
+
+    const htmlDl = await fetch(`${baseUrl}/api/deliverables/${delivId}/download?format=html`, {
+      headers: { Authorization: `Bearer ${oWork.token}` },
+    });
+    assert.equal(htmlDl.status, 200);
+    const htmlText = await htmlDl.text();
+    assert.ok(htmlText.includes('<!DOCTYPE html>') && htmlText.includes('Final SEO Deliverable'));
+
+    const jsonDl = await fetch(`${baseUrl}/api/deliverables/${delivId}/download?format=json`, {
+      headers: { Authorization: `Bearer ${oWork.token}` },
+    });
+    assert.equal(jsonDl.status, 200);
+    const jsonBody = await jsonDl.json();
+    assert.equal(jsonBody.deliverableId, delivId);
+    assert.ok(String(jsonBody.content).includes('Final SEO Deliverable'));
+
+    // SEO /robots.txt & /sitemap.xml validation
+    const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    const robotsTxt = await robotsRes.text();
+    for (const bot of ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'Googlebot']) {
+      assert.ok(robotsTxt.includes(bot), `robots.txt must explicitly allow ${bot}`);
+    }
+
+    const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200);
+    const sitemapXml = await sitemapRes.text();
+    assert.ok(sitemapXml.includes('<lastmod>') && sitemapXml.includes('/guides') && sitemapXml.includes('/disclosure'));
+
+    console.log('  [PASS] 14. Real Work Engine persistence, clean multi-format deliverables, & SEO crawlers/sitemap');
+
+    console.log('\nALL 14 VERIFICATION TESTS PASSED (14/14).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

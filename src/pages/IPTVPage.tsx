@@ -15,69 +15,76 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { IptvSupportAssistant } from '../components/IptvSupportAssistant';
+import { CATALOG_LAST_UPDATED_ISO, CATALOG_LAST_UPDATED_DISPLAY } from '../data/siteMetadata';
 
 export const IPTVPage: React.FC = () => {
-  const { theme, settings, formatPrice } = useApp();
-  const navigate = useNavigate();
+  const { theme, settings } = useApp();
   const isDark = theme === 'dark';
+
+  const rate = settings.exchangeRate || 120;
+  const prices = settings.iptvPlanPrices || { '1-month': 12, '2-month': 22, '6-month': 55, '12-month': 99 };
 
   const plans = [
     {
       id: '1-month',
       duration: '1 Month VIP Pass',
-      usd: 1,
-      bdt: 110,
+      usd: prices['1-month'],
+      bdt: Math.round(prices['1-month'] * rate),
       popular: false,
-      description: 'Ideal for testing stream stability & sports weekends.',
+      description: 'Short-term pass suited for checking ISP routing & player setup on your primary screen.',
     },
     {
       id: '2-month',
       duration: '2 Months VIP Pass',
-      usd: 2,
-      bdt: 210,
+      usd: prices['2-month'],
+      bdt: Math.round(prices['2-month'] * rate),
       popular: false,
-      description: 'Bi-monthly pass with priority server buffer.',
+      description: 'Two-month access period with setup support across compatible players.',
     },
     {
       id: '6-month',
       duration: '6 Months VIP Pass',
-      usd: 6,
-      bdt: 610,
+      usd: prices['6-month'],
+      bdt: Math.round(prices['6-month'] * rate),
       popular: true,
-      description: 'Best value for continuous global sports & entertainment.',
+      description: 'Half-year continuity option with device migration guidance included.',
     },
     {
       id: '12-month',
-      duration: '12 Months (1 Year Full VIP)',
-      usd: 12,
-      bdt: 1220,
+      duration: '12 Months (1 Year VIP)',
+      usd: prices['12-month'],
+      bdt: Math.round(prices['12-month'] * rate),
       popular: false,
-      description: 'Maximum savings with dedicated high-bandwidth VIP cluster.',
+      description: 'Full annual access period with single-invoice billing.',
     },
   ];
 
   return (
-    <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-16 ${isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'}`}>
+    <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-14 ${isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'}`}>
       
       {/* Hero */}
       <div className="text-center space-y-4 max-w-3xl mx-auto">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-semibold">
           <Tv className="w-3.5 h-3.5" />
-          <span>M R S IPTV VIP Entertainment Pass</span>
+          <span>M R S IPTV VIP Pass &amp; Setup Support</span>
         </div>
 
         <h1 className="font-heading font-extrabold text-3xl sm:text-5xl tracking-tight leading-tight">
-          15,000+ HD Live Channels & Global Sports{' '}
+          Flexible Multi-Device IPTV Plans &amp;{' '}
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">
-            With 99.9% Uptime
+            Player Setup Support
           </span>
         </h1>
 
         <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-          Premium anti-freeze streaming architecture compatible with Smart TVs, Firesticks, Android, iOS, Windows, and MAG devices. Instant private credentials delivery upon payment verification.
+          Structured 1, 2, 6, and 12 month IPTV VIP Pass options compatible with TiviMate, IPTV Smarters Pro, XCIPTV, GSE Smart IPTV, and VLC across Smart TVs, FireStick, Android, iOS, and desktop computers.
         </p>
 
-        {/* Fulfillment Notice (Section 6) */}
+        <p className="text-[11px] font-mono text-slate-500">
+          Plans &amp; pricing verified: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+        </p>
+
+        {/* Fulfillment Notice */}
         <div className={`p-3.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 max-w-2xl mx-auto ${
           isDark
             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
@@ -85,7 +92,7 @@ export const IPTVPage: React.FC = () => {
         }`}>
           <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-500" />
           <span className="break-words">
-            IPTV orders are completed exclusively on <strong className={isDark ? 'text-white' : 'text-emerald-950'}>https://shahin-iptv.ai.studio/</strong>. Payment and instant activation take place directly on the IPTV portal.
+            IPTV orders are completed exclusively on <strong className={isDark ? 'text-white' : 'text-emerald-950'}>https://shahin-iptv.ai.studio/</strong>. Payment and activation take place directly on the IPTV portal.
           </span>
         </div>
       </div>
@@ -106,7 +113,7 @@ export const IPTVPage: React.FC = () => {
             {p.popular && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-cyan-500 text-slate-950 font-heading font-extrabold text-[10px] uppercase tracking-wider shadow-sm flex items-center gap-1">
                 <Flame className="w-3 h-3" />
-                <span>Most Popular</span>
+                <span>Popular Duration</span>
               </div>
             )}
 
@@ -120,7 +127,7 @@ export const IPTVPage: React.FC = () => {
                 </span>
                 <span className="text-xs text-slate-400">USD</span>
                 <span className="text-xs text-slate-400 ml-2 font-mono">
-                  ({p.bdt} TK)
+                  (~{p.bdt.toLocaleString()} TK)
                 </span>
               </div>
               <p className={`text-xs mb-6 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{p.description}</p>
@@ -129,11 +136,7 @@ export const IPTVPage: React.FC = () => {
               <ul className={`space-y-2 text-xs mb-6 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>15,000+ Live Channels (HD/4K)</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Full Live Sports & PPV Events</span>
+                  <span>Xtream Codes &amp; M3U Playlist Credentials</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -141,11 +144,11 @@ export const IPTVPage: React.FC = () => {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Private Xtream / M3U Playlist</span>
+                  <span>Smart TV, FireStick, iOS &amp; Android Compatible</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Anti-Freeze Server Technology</span>
+                  <span>Client Portal Credential Delivery</span>
                 </li>
               </ul>
             </div>
@@ -160,12 +163,45 @@ export const IPTVPage: React.FC = () => {
                   : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
               }`}
             >
-              <span>PAY & ACTIVATE ON IPTV SITE</span>
+              <span>PAY &amp; ACTIVATE ON IPTV SITE</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
         ))}
       </div>
+
+      {/* Plan Comparison Table */}
+      <section
+        className={`p-6 rounded-2xl border space-y-3 ${
+          isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+        }`}
+      >
+        <h2 className="font-heading font-bold text-lg">Plan Comparison Overview</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className={`border-b ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
+                <th className="py-2 pr-4">Duration</th>
+                <th className="py-2 pr-4">USD Price</th>
+                <th className="py-2 pr-4">Est. BDT</th>
+                <th className="py-2 pr-4">Best For</th>
+                <th className="py-2">Payment Policy</th>
+              </tr>
+            </thead>
+            <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
+              {plans.map((p) => (
+                <tr key={`row-${p.id}`}>
+                  <td className="py-2.5 pr-4 font-semibold">{p.duration}</td>
+                  <td className="py-2.5 pr-4 font-mono text-emerald-500 font-bold">${p.usd}</td>
+                  <td className="py-2.5 pr-4 font-mono">~{p.bdt.toLocaleString()} TK</td>
+                  <td className="py-2.5 pr-4 text-slate-400">{p.description}</td>
+                  <td className="py-2.5 font-mono uppercase">Prepaid (Mode C)</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Setup Steps Accordion */}
       <div
@@ -178,7 +214,7 @@ export const IPTVPage: React.FC = () => {
             How to Set Up on Your Device
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Setup takes less than 3 minutes across any compatible IPTV player.
+            Follow these steps across any compatible IPTV player application.
           </p>
         </div>
 

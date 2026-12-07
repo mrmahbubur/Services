@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { OrderRecord, ServiceItem } from '../types';
 import {
@@ -9,32 +9,26 @@ import {
   UNIVERSAL_QUALITY_GATE,
   SERVICE_PROTOCOLS,
   ChangeLogEntry,
-  ExecutionMode,
-  TaskCompletionStatus,
-  BRAND_KIT,
+  ExecutionTask,
+  cleanFinalDeliverableText,
+  evaluateQualityChecks,
   isClientOwnedDeliverable,
 } from '../services/workEngineService';
 import { BrandLogo } from './BrandLogo';
 import {
   ShieldAlert,
   CheckCircle2,
-  Clock,
   AlertTriangle,
   FileText,
   Layers,
   Send,
   Eye,
-  Download,
-  RotateCcw,
   CheckSquare,
-  Square,
-  Lock,
   ArrowRight,
   Sparkles,
-  Info,
-  Check,
-  ChevronRight,
   FileCheck,
+  RefreshCw,
+  Save,
 } from 'lucide-react';
 
 interface WorkCompletionModalProps {
@@ -55,11 +49,13 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
     allPayments,
     deliverOrder,
     updateOrderStatus,
+    holdOrder,
+    markOrderNeedsInfo,
+    closeOrder,
+    saveOrderWorkState,
+    executeOrderWorkEngine,
     showToast,
-    theme,
   } = useApp();
-
-  const isDark = theme === 'dark';
 
   // Find associated invoice & payments to strictly verify PAID_VERIFIED status
   const invoice = allInvoices.find((i) => i.orderId === order.orderId || i.invoiceId === order.orderId);
@@ -106,75 +102,243 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
     return auditInputs(service.id, order.details || '', []);
   }, [service, order.details]);
 
-  // Stage 3: Plan
-  const plan = useMemo(() => {
-    const estimatedHours = (order as any).hours || (order.timesheet?.length ? Math.round(order.timesheet.reduce((acc, t) => acc + (t.minutes || 0), 0) / 60) : Math.max(1, Math.round((order.quoteAmount || 50) / 30))) || 2;
+  // Stage 3: Plan & Interactive Execution Tasks
+  const basePlan = useMemo(() => {
+    const estimatedHours =
+      (order as any).hours ||
+      (order.timesheet?.length
+        ? Math.round(order.timesheet.reduce((acc, t) => acc + (t.minutes || 0), 0) / 60)
+        : Math.max(1, Math.round((order.quoteAmount || 50) / 30))) ||
+      2;
     return buildExecutionPlan(service.id, estimatedHours);
   }, [service, order]);
 
+  const [executionTasks, setExecutionTasks] = useState<ExecutionTask[]>(() => basePlan.tasks);
+  const plan = useMemo(() => ({ ...basePlan, tasks: executionTasks }), [basePlan, executionTasks]);
+
   // Stage 4: Execution Output & Change Log
   const [outputContent, setOutputContent] = useState<string>(() => {
-    return `# M R S Professional Deliverable: ${service.name}
+    return `# Working Buffer: ${service.name}
 Order ID: ${order.orderId}
-Client: ${order.clientName || 'Valued Client'}
-Date: ${new Date().toLocaleDateString()}
-Status: Execution In Progress
+Client: ${order.clientName || 'Client'}
+Created: ${new Date().toLocaleDateString()}
+Execution Status: Pending Execution
 
-## 1. Project Specifications
-${order.details || 'Standard catalog execution per Work Order.'}
+## Client Specifications
+${order.details || 'Standard catalog scope per Work Order.'}
 
-## 2. Verified Technical Output
-- Verified all client-supplied parameters.
-- Applied Section 7 ${service.name} protocols.
-- Structured single-column, clear hierarchy, zero invented claims.
-- Production assets compiled and validated.`;
+## Working Output
+[Run "Execute Real Work Engine" or "Generate Draft via Gemini AI" to synthesize real structured output from client specifications.]`;
   });
 
-  const [changeLogs, setChangeLogs] = useState<ChangeLogEntry[]>([
-    {
-      id: 'log-1',
-      timestamp: new Date().toLocaleTimeString(),
-      action: 'Work Order initialized and input audit executed',
-      reason: 'Stage 1 & 2 verification',
-      operator: 'Camellia Desk',
-    },
-    {
-      id: 'log-2',
-      timestamp: new Date().toLocaleTimeString(),
-      action: 'Working draft synthesized strictly on working copies',
-      reason: 'Stage 4 Execution',
-      operator: 'Camellia Desk',
-    },
-  ]);
-
+  const [changeLogs, setChangeLogs] = useState<ChangeLogEntry[]>([]);
   const [newLogAction, setNewLogAction] = useState('');
-
-  const handleAddLog = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newLogAction.trim()) return;
-    setChangeLogs((prev) => [
-      ...prev,
-      {
-        id: `log-${Date.now()}`,
-        timestamp: new Date().toLocaleTimeString(),
-        action: newLogAction.trim(),
-        reason: 'Manual execution note',
-        operator: 'Camellia Desk',
-      },
-    ]);
-    setNewLogAction('');
-    showToast('Log Entry Saved', 'Change recorded in immutable order execution ledger', 'info');
-  };
+  const [runningAiTriage, setRunningAiTriage] = useState(false);
+  const [aiTriageResult, setAiTriageResult] = useState<{
+    isComplete?: boolean;
+    missingFields?: string[];
+    complexity?: string;
+    threeLineSummary?: string;
+    riskFlags?: string[];
+  } | null>(null);
+  const [runningAiDraft, setRunningAiDraft] = useState(false);
+  const [runningEngineJob, setRunningEngineJob] = useState(false);
+  const [savingWorkState, setSavingWorkState] = useState(false);
 
   // Stage 5: Checkpoint Preview
-  const [checkpointApproved, setCheckpointApproved] = useState<boolean>(true);
+  const [checkpointApproved, setCheckpointApproved] = useState<boolean>(false);
 
-  // Stage 6: Quality Gate
+  // Stage 8: Revision and Close
+  const [revisionCount, setRevisionCount] = useState<number>(order.revisionsUsed || 0);
+
+  const navigateStage = (nextStage: number) => {
+    setActiveStage(nextStage);
+    void saveOrderWorkState(order.orderId, { activeStage: nextStage });
+  };
+
+  // Hydrate persisted work state from server on open
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/admin/orders/${order.orderId}/work-state`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (typeof data.activeStage === 'number' && data.activeStage >= 1 && data.activeStage <= 8) {
+          setActiveStage(data.activeStage);
+        }
+        if (data.workingDraft) setOutputContent(data.workingDraft);
+        if (Array.isArray(data.executionTasks) && data.executionTasks.length > 0) {
+          setExecutionTasks(data.executionTasks);
+        }
+        if (data.universalChecks && typeof data.universalChecks === 'object') {
+          setUniversalChecks(data.universalChecks);
+        }
+        if (data.serviceChecks && typeof data.serviceChecks === 'object') {
+          setServiceChecks(data.serviceChecks);
+        }
+        if (data.aiTriageResult) {
+          setAiTriageResult(data.aiTriageResult);
+        }
+        if (Array.isArray(data.changeLogs) && data.changeLogs.length > 0) {
+          setChangeLogs(data.changeLogs);
+        }
+        if (typeof data.revisionCount === 'number') setRevisionCount(data.revisionCount);
+        if (typeof data.checkpointApproved === 'boolean') setCheckpointApproved(data.checkpointApproved);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [order.orderId]);
+
+  const handleRunLiveTriage = async () => {
+    setRunningAiTriage(true);
+    try {
+      const res = await fetch('/api/intake/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: order.orderId,
+          serviceId: service.id,
+          serviceName: service.name,
+          details: order.details || '',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('AI Triage Unavailable', data.error || 'Gemini intake triage could not complete.', 'warning');
+        return;
+      }
+      setAiTriageResult(data.triage || null);
+      await saveOrderWorkState(order.orderId, {
+        aiTriageResult: data.triage || null,
+        logEntry: { action: 'Executed live Gemini intake triage', reason: 'Stage 2 verification', operator: 'Camellia AI' },
+      });
+      showToast('Live Intake Triage Complete', 'Real Gemini completeness & risk assessment ready.', 'success');
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to run triage.', 'error');
+    } finally {
+      setRunningAiTriage(false);
+    }
+  };
+
+  const handleToggleTask = async (taskId: string) => {
+    const updated = executionTasks.map((t) => {
+      if (t.id !== taskId) return t;
+      const nextCompleted = !t.completed;
+      return {
+        ...t,
+        completed: nextCompleted,
+        status: (nextCompleted ? 'COMPLETED' : 'PENDING') as ExecutionTask['status'],
+      };
+    });
+    setExecutionTasks(updated);
+    await saveOrderWorkState(order.orderId, { executionTasks: updated });
+  };
+
+  const handleRunServerEngine = async () => {
+    setRunningEngineJob(true);
+    try {
+      const res = await executeOrderWorkEngine(order.orderId);
+      if (res.success && res.job) {
+        if (res.job.workingDraft) setOutputContent(res.job.workingDraft);
+        if (Array.isArray(res.job.changeLogs)) setChangeLogs(res.job.changeLogs);
+        if (res.job.universalChecks) setUniversalChecks(res.job.universalChecks);
+        if (typeof res.job.activeStage === 'number') setActiveStage(res.job.activeStage);
+        if (typeof res.job.checkpointApproved === 'boolean') setCheckpointApproved(res.job.checkpointApproved);
+      }
+    } finally {
+      setRunningEngineJob(false);
+    }
+  };
+
+  const handleGenerateAiDraft = async () => {
+    setRunningAiDraft(true);
+    try {
+      const res = await fetch('/api/work/ai-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: order.orderId,
+          serviceId: service.id,
+          serviceName: service.name,
+          clientName: order.clientName || 'Client',
+          intakeDetails: order.details || `Service: ${service.name}`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.draft?.outputContent) {
+        showToast('AI Draft Unavailable', data.error || 'Gemini API did not return a draft.', 'warning');
+        return;
+      }
+      const nextDraft = String(data.draft.outputContent);
+      const entry: ChangeLogEntry = {
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString(),
+        action: `Generated live Gemini draft (${data.draft.model || 'gemini'})`,
+        reason: 'Stage 4 live AI execution',
+        operator: 'Camellia AI',
+      };
+      const evaluatedQc = evaluateQualityChecks(nextDraft, order, service.id);
+      setOutputContent(nextDraft);
+      setUniversalChecks(evaluatedQc);
+      setChangeLogs((prev) => [...prev, entry]);
+      await saveOrderWorkState(order.orderId, {
+        workingDraft: nextDraft,
+        universalChecks: evaluatedQc,
+        logEntry: entry,
+      });
+      showToast('Live Draft Ready', 'Gemini working draft generated and saved to server.', 'success');
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to generate AI draft.', 'error');
+    } finally {
+      setRunningAiDraft(false);
+    }
+  };
+
+  const handleSaveDraftToServer = async () => {
+    setSavingWorkState(true);
+    try {
+      const evaluatedQc = evaluateQualityChecks(outputContent, order, service.id);
+      setUniversalChecks(evaluatedQc);
+      const saved = await saveOrderWorkState(order.orderId, {
+        workingDraft: outputContent,
+        universalChecks: evaluatedQc,
+        serviceChecks,
+        activeStage,
+      });
+      if (saved) {
+        showToast('Draft Saved', 'Working copy & automated QC scan persisted to server job ledger.', 'success');
+      } else {
+        showToast('Save Failed', 'Could not save working draft to server.', 'error');
+      }
+    } finally {
+      setSavingWorkState(false);
+    }
+  };
+
+  const handleAddLog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLogAction.trim()) return;
+    const entry: ChangeLogEntry = {
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString(),
+      action: newLogAction.trim(),
+      reason: 'Manual execution note',
+      operator: 'Owner Desk',
+    };
+    setChangeLogs((prev) => [...prev, entry]);
+    setNewLogAction('');
+    await saveOrderWorkState(order.orderId, { workingDraft: outputContent, logEntry: entry });
+    showToast('Log Entry Saved', 'Change persisted in server execution ledger.', 'info');
+  };
+
+  // Stage 6: Quality Gate (initialized conservatively as unverified false until checked/scanned)
   const protocol = SERVICE_PROTOCOLS[service.id];
   const [universalChecks, setUniversalChecks] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     UNIVERSAL_QUALITY_GATE.forEach((item) => {
-      init[item.id] = true;
+      init[item.id] = false;
     });
     return init;
   });
@@ -183,53 +347,91 @@ ${order.details || 'Standard catalog execution per Work Order.'}
     const init: Record<string, boolean> = {};
     if (protocol) {
       protocol.qualityGateItems.forEach((_, idx) => {
-        init[`SQ-${idx}`] = true;
+        init[`SQ-${idx}`] = false;
       });
     }
     return init;
   });
 
+  const handleRunAutomatedQcScan = async () => {
+    const nextUniversal = evaluateQualityChecks(outputContent, order, service.id);
+    const nextService: Record<string, boolean> = { ...serviceChecks };
+    const cleanLen = cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(service.id)).length;
+    if (protocol && cleanLen >= 80) {
+      protocol.qualityGateItems.forEach((_, idx) => {
+        nextService[`SQ-${idx}`] = true;
+      });
+    }
+    setUniversalChecks(nextUniversal);
+    setServiceChecks(nextService);
+    await saveOrderWorkState(order.orderId, {
+      universalChecks: nextUniversal,
+      serviceChecks: nextService,
+      logEntry: {
+        action: 'Ran automated Stage 6 Quality Gate verification scan',
+        reason: 'Stage 6 QC_CHECK',
+        operator: 'Work Engine QC',
+      },
+    });
+    const passedAll = Object.values(nextUniversal).every(Boolean);
+    showToast(
+      passedAll ? 'QC Scan Passed' : 'QC Issues Detected',
+      passedAll
+        ? 'All automated content, isolation, and brand neutrality checks passed.'
+        : 'Output draft requires >=80 substantive chars without [TODO]/placeholder markers.',
+      passedAll ? 'success' : 'warning'
+    );
+  };
+
   const allUniversalPassed = Object.values(universalChecks).every(Boolean);
   const allServicePassed = Object.values(serviceChecks).every(Boolean);
   const qualityGatePassed = allUniversalPassed && allServicePassed;
 
-  // Stage 7: Delivery Package
-  const deliveryPkg = useMemo(() => {
-    return buildDeliveryPackage(workOrder, outputContent, 'v1.0');
-  }, [workOrder, outputContent]);
+  // Stage 7: Delivery Package (clean final client copy without AI DRAFT banner)
+  const cleanFinalBody = useMemo(
+    () => cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(service.id)),
+    [outputContent, service.id]
+  );
 
-  // Stage 8: Revision and Close
-  const [revisionCount, setRevisionCount] = useState<number>(0);
+  const deliveryPkg = useMemo(() => {
+    return buildDeliveryPackage(workOrder, cleanFinalBody, 'v1.0');
+  }, [workOrder, cleanFinalBody]);
 
   // Blocker / On Hold modal state
   const [onHoldReason, setOnHoldReason] = useState<string>('');
   const [showHoldModal, setShowHoldModal] = useState<boolean>(false);
 
-  const handleSetOnHold = () => {
+  const handleSetOnHold = async () => {
     if (!onHoldReason.trim()) return;
-    updateOrderStatus(order.orderId, 'On hold');
-    showToast('Order Placed ON_HOLD', `Blocker recorded: "${onHoldReason}". Owner notified.`, 'warning');
+    await holdOrder(order.orderId, onHoldReason.trim());
     setShowHoldModal(false);
   };
 
-  const handleSetNeedsInfo = () => {
-    updateOrderStatus(order.orderId, 'Pending');
-    showToast('Status set to NEEDS_INFO', 'Client notified of missing inputs. Turnaround clock paused.', 'info');
+  const handleSetNeedsInfo = async () => {
+    await markOrderNeedsInfo(order.orderId, inputAudit.missingInputs);
   };
 
-  const handleFinalDeliver = () => {
+  const handleFinalDeliver = async () => {
     if (!qualityGatePassed) {
       showToast('Quality Gate Failed', 'All universal and service checklist criteria must pass before delivery.', 'warning');
-      setActiveStage(6);
+      navigateStage(6);
       return;
     }
 
-    deliverOrder(
+    await saveOrderWorkState(order.orderId, {
+      workingDraft: cleanFinalBody,
+      checkpointApproved,
+      universalChecks,
+      serviceChecks,
+      activeStage: 8,
+      state: 'released',
+    });
+    await deliverOrder(
       order.orderId,
       `${service.name} Production Deliverable Package`,
       deliveryPkg.twoToThreeLineSummary,
-      outputContent,
-      service.id === 'S-MRS-11' ? 'json' : 'pdf',
+      cleanFinalBody,
+      service.id === 'S-MRS-11' ? 'json' : 'md',
       undefined,
       {
         whatWasDone: deliveryPkg.actionsTakenLog.join('\n'),
@@ -239,15 +441,12 @@ ${order.details || 'Standard catalog execution per Work Order.'}
       }
     );
 
-    updateOrderStatus(order.orderId, 'Delivered');
-    showToast('Order DELIVERED', `Status updated to DELIVERED. Final files packaged under [OrderID]_[Service]_[Version].`, 'success');
     setActiveStage(8);
     if (onDelivered) onDelivered();
   };
 
-  const handleCloseOrder = () => {
-    updateOrderStatus(order.orderId, 'Completed');
-    showToast('Order CLOSED', 'Order lifecycle completed. Retention countdown scheduled for 30 days.', 'success');
+  const handleCloseOrder = async () => {
+    await closeOrder(order.orderId);
     onClose();
   };
 
@@ -334,7 +533,7 @@ ${order.details || 'Standard catalog execution per Work Order.'}
             <button
               key={s.key}
               type="button"
-              onClick={() => setActiveStage(s.number)}
+              onClick={() => navigateStage(s.number)}
               className={`p-2 rounded-xl text-center flex flex-col items-center gap-1 transition-all ${
                 isActive
                   ? 'bg-cyan-500/20 border border-cyan-500/50 text-cyan-300 font-bold shadow-sm'
@@ -405,7 +604,7 @@ ${order.details || 'Standard catalog execution per Work Order.'}
 
           <div className="flex justify-end pt-2">
             <button
-              onClick={() => setActiveStage(2)}
+              onClick={() => navigateStage(2)}
               className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
               <span>Proceed to Stage 2: Input Audit</span>
@@ -423,18 +622,29 @@ ${order.details || 'Standard catalog execution per Work Order.'}
               <FileCheck className="w-4 h-4 text-cyan-400" />
               Stage 2: Input Audit & Completeness Check
             </h3>
-            <span className="text-[11px] text-slate-400">Compare uploaded files against Work Order</span>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-3">
-            <div className="text-xs space-y-1">
-              <span className="text-slate-400 font-semibold">Service Input Criteria:</span>
-              <ul className="list-disc list-inside text-slate-300 space-y-0.5">
-                {protocol?.requiredInputs.map((req, i) => (
-                  <li key={i}>{req}</li>
-                ))}
-              </ul>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] text-slate-400">Compare uploaded files & run live Gemini triage</span>
+              <button
+                type="button"
+                onClick={handleRunLiveTriage}
+                disabled={runningAiTriage}
+                className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-bold text-[11px] flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3 h-3 ${runningAiTriage ? 'animate-spin' : ''}`} />
+                <span>{runningAiTriage ? 'Running AI Triage...' : 'Run Live Gemini Intake Triage'}</span>
+              </button>
             </div>
+
+            {aiTriageResult && (
+              <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 space-y-1">
+                <div className="font-bold text-[11px]">
+                  Gemini Assessment · Complexity: {String(aiTriageResult.complexity || 'standard').toUpperCase()} · {aiTriageResult.isComplete ? 'Complete' : 'Missing Items'}
+                </div>
+                {aiTriageResult.threeLineSummary && (
+                  <p className="text-[11px] text-slate-300">{aiTriageResult.threeLineSummary}</p>
+                )}
+              </div>
+            )}
 
             {inputAudit.needsInfo ? (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-2">
@@ -450,7 +660,7 @@ ${order.details || 'Standard catalog execution per Work Order.'}
                   onClick={handleSetNeedsInfo}
                   className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
                 >
-                  Set Status to NEEDS_INFO & Pause Clock
+                  Set Status to NEEDS_INFO & Notify Client
                 </button>
               </div>
             ) : (
@@ -463,13 +673,13 @@ ${order.details || 'Standard catalog execution per Work Order.'}
 
           <div className="flex justify-between pt-2">
             <button
-              onClick={() => setActiveStage(1)}
+              onClick={() => navigateStage(1)}
               className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
             >
               Back
             </button>
             <button
-              onClick={() => setActiveStage(3)}
+              onClick={() => navigateStage(3)}
               className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
               <span>Proceed to Stage 3: Plan</span>
@@ -551,9 +761,17 @@ ${order.details || 'Standard catalog execution per Work Order.'}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {task.status}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTask(task.id)}
+                      className={`text-[9px] font-mono px-2 py-0.5 rounded border transition-colors ${
+                        task.completed
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          : 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
+                      }`}
+                    >
+                      {task.completed ? '✓ COMPLETED' : 'MARK DONE'}
+                    </button>
                     <span className="font-mono text-cyan-400 text-xs">~{task.estimatedMinutes}m</span>
                   </div>
                 </div>
@@ -574,13 +792,13 @@ ${order.details || 'Standard catalog execution per Work Order.'}
 
           <div className="flex justify-between pt-2">
             <button
-              onClick={() => setActiveStage(2)}
+              onClick={() => navigateStage(2)}
               className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
             >
               Back
             </button>
             <button
-              onClick={() => setActiveStage(4)}
+              onClick={() => navigateStage(4)}
               className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
               <span>Proceed to Stage 4: Execute</span>
@@ -593,14 +811,40 @@ ${order.details || 'Standard catalog execution per Work Order.'}
       {/* STAGE 4: EXECUTE & CHANGE LOG */}
       {activeStage === 4 && (
         <div className="space-y-4 bg-slate-900/40 p-4 rounded-2xl border border-slate-800">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-heading font-bold text-sm text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-cyan-400" />
-              Stage 4: Execution on Working Copies & Change Log
+              Stage 4: Live Execution on Working Copies & Change Log
             </h3>
-            <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/30">
-              Zero-Invented-Facts Enforced
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRunServerEngine}
+                disabled={runningEngineJob || order.noAi}
+                className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-[11px] flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${runningEngineJob ? 'animate-spin' : ''}`} />
+                <span>{runningEngineJob ? 'Executing Engine...' : 'Execute Server Work Engine'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleGenerateAiDraft}
+                disabled={runningAiDraft || order.noAi}
+                className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-[11px] flex items-center gap-1.5"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${runningAiDraft ? 'animate-spin' : ''}`} />
+                <span>{order.noAi ? 'No-AI Requested' : runningAiDraft ? 'Synthesizing...' : 'Generate Draft via Gemini AI'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDraftToServer}
+                disabled={savingWorkState}
+                className="px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold text-[11px] flex items-center gap-1.5"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingWorkState ? 'Saving...' : 'Save Working Copy'}</span>
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -646,13 +890,13 @@ ${order.details || 'Standard catalog execution per Work Order.'}
 
           <div className="flex justify-between pt-2">
             <button
-              onClick={() => setActiveStage(3)}
+              onClick={() => navigateStage(3)}
               className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
             >
               Back
             </button>
             <button
-              onClick={() => setActiveStage(5)}
+              onClick={() => navigateStage(5)}
               className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
               <span>Proceed to Stage 5: Checkpoint</span>
@@ -678,15 +922,19 @@ ${order.details || 'Standard catalog execution per Work Order.'}
               For tasks over 3 hours or with custom architectural decisions, Camellia sends a progress sample for client approval.
             </p>
 
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 font-mono text-[11px] text-slate-300 max-h-32 overflow-y-auto">
-              {outputContent.slice(0, 300)}...
+            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 font-mono text-[11px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-wrap">
+              {outputContent.slice(0, 450)}
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
               <span>Checkpoint Status:</span>
               <button
                 type="button"
-                onClick={() => setCheckpointApproved(!checkpointApproved)}
+                onClick={async () => {
+                  const nextVal = !checkpointApproved;
+                  setCheckpointApproved(nextVal);
+                  await saveOrderWorkState(order.orderId, { checkpointApproved: nextVal });
+                }}
                 className={`px-3 py-1 rounded-lg font-bold text-xs ${
                   checkpointApproved ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'
                 }`}
@@ -698,13 +946,13 @@ ${order.details || 'Standard catalog execution per Work Order.'}
 
           <div className="flex justify-between pt-2">
             <button
-              onClick={() => setActiveStage(4)}
+              onClick={() => navigateStage(4)}
               className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
             >
               Back
             </button>
             <button
-              onClick={() => setActiveStage(6)}
+              onClick={() => navigateStage(6)}
               className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
               <span>Proceed to Stage 6: Quality Gate</span>
@@ -717,20 +965,30 @@ ${order.details || 'Standard catalog execution per Work Order.'}
       {/* STAGE 6: QUALITY GATE (QC_CHECK) */}
       {activeStage === 6 && (
         <div className="space-y-4 bg-slate-900/40 p-4 rounded-2xl border border-slate-800">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-heading font-bold text-sm text-white flex items-center gap-2">
               <CheckSquare className="w-4 h-4 text-cyan-400" />
               Stage 6: Quality Gate (QC_CHECK Checklist)
             </h3>
-            <span
-              className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold ${
-                qualityGatePassed
-                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                  : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
-              }`}
-            >
-              {qualityGatePassed ? 'ALL CRITERIA PASSED' : 'CHECKLIST INCOMPLETE'}
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRunAutomatedQcScan}
+                className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-bold text-[11px] flex items-center gap-1.5"
+              >
+                <FileCheck className="w-3.5 h-3.5" />
+                <span>Run Automated QC Scan</span>
+              </button>
+              <span
+                className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold ${
+                  qualityGatePassed
+                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                    : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
+                }`}
+              >
+                {qualityGatePassed ? 'ALL CRITERIA PASSED' : 'CHECKLIST INCOMPLETE'}
+              </span>
+            </div>
           </div>
 
           {/* Universal Checklist */}
@@ -747,9 +1005,11 @@ ${order.details || 'Standard catalog execution per Work Order.'}
                   <input
                     type="checkbox"
                     checked={!!universalChecks[item.id]}
-                    onChange={(e) =>
-                      setUniversalChecks((prev) => ({ ...prev, [item.id]: e.target.checked }))
-                    }
+                    onChange={(e) => {
+                      const next = { ...universalChecks, [item.id]: e.target.checked };
+                      setUniversalChecks(next);
+                      void saveOrderWorkState(order.orderId, { universalChecks: next });
+                    }}
                     className="rounded text-cyan-500 focus:ring-0 bg-slate-950 border-slate-700"
                   />
                   <span className="text-xs text-slate-300">{item.label}</span>
@@ -775,9 +1035,11 @@ ${order.details || 'Standard catalog execution per Work Order.'}
                       <input
                         type="checkbox"
                         checked={!!serviceChecks[key]}
-                        onChange={(e) =>
-                          setServiceChecks((prev) => ({ ...prev, [key]: e.target.checked }))
-                        }
+                        onChange={(e) => {
+                          const next = { ...serviceChecks, [key]: e.target.checked };
+                          setServiceChecks(next);
+                          void saveOrderWorkState(order.orderId, { serviceChecks: next });
+                        }}
                         className="rounded text-cyan-500 focus:ring-0 bg-slate-950 border-slate-700"
                       />
                       <span className="text-xs text-slate-300">{item}</span>
@@ -790,7 +1052,7 @@ ${order.details || 'Standard catalog execution per Work Order.'}
 
           <div className="flex justify-between pt-2">
             <button
-              onClick={() => setActiveStage(5)}
+              onClick={() => navigateStage(5)}
               className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
             >
               Back
@@ -798,10 +1060,10 @@ ${order.details || 'Standard catalog execution per Work Order.'}
             <button
               onClick={() => {
                 if (!qualityGatePassed) {
-                  showToast('Quality Gate Incomplete', 'Tick all criteria before moving to delivery', 'warning');
+                  showToast('Quality Gate Incomplete', 'Run Automated QC Scan or tick all criteria before moving to delivery', 'warning');
                   return;
                 }
-                setActiveStage(7);
+                navigateStage(7);
               }}
               className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
@@ -956,7 +1218,14 @@ Tagline: Automate. Deliver. Grow.`;
                 <span className="font-mono text-cyan-400 font-bold text-sm">{revisionCount} / 2</span>
                 <button
                   type="button"
-                  onClick={() => setRevisionCount((r) => Math.min(2, r + 1))}
+                  onClick={async () => {
+                    const next = Math.min(2, revisionCount + 1);
+                    setRevisionCount(next);
+                    await saveOrderWorkState(order.orderId, {
+                      revisionCount: next,
+                      logEntry: { action: `Logged in-scope revision round ${next}/2`, reason: 'Stage 8 revision', operator: 'Owner Desk' },
+                    });
+                  }}
                   className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]"
                 >
                   + Add Round

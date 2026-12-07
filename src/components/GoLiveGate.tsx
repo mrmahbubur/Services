@@ -23,9 +23,9 @@ export const GoLiveGate: React.FC = () => {
   const loadChecks = useCallback(async () => {
     setLoading(true);
     try {
-      const [stateRes, testRes] = await Promise.all([
+      const [stateRes, probeRes] = await Promise.all([
         fetch('/api/admin/camellia/state'),
-        fetch('/api/admin/selftest'),
+        fetch('/api/admin/health-probe'),
       ]);
       if (stateRes.ok) {
         const data = await stateRes.json();
@@ -33,9 +33,9 @@ export const GoLiveGate: React.FC = () => {
           setChecks(data.goLiveChecks);
         }
       }
-      if (testRes.ok) {
-        const testData = await testRes.json();
-        setSelfTestStatus(testData);
+      if (probeRes.ok) {
+        const probeData = await probeRes.json();
+        setSelfTestStatus(probeData);
       }
     } catch {
       // Leave initial checks visible until server responds
@@ -74,16 +74,16 @@ export const GoLiveGate: React.FC = () => {
   const handleRunLiveDiagnostic = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/selftest?live=1');
+      const res = await fetch('/api/admin/health-probe?live=1');
       const data = await res.json().catch(() => ({}));
       setSelfTestStatus(data);
       showToast(
-        data.ok ? 'All Live Checks Passed' : 'Diagnostic Complete',
+        data.ok ? 'All Live Checks Passed' : 'Probe Complete',
         data.ok ? 'Firestore, Gemini API, and ingestion bridges are operational.' : 'Review incomplete server probes below.',
         data.ok ? 'success' : 'warning'
       );
     } catch (err: any) {
-      showToast('Diagnostic Error', err?.message || 'Could not run server self-test.', 'error');
+      showToast('Probe Error', err?.message || 'Could not run live system probe.', 'error');
     } finally {
       setLoading(false);
     }
@@ -103,7 +103,7 @@ export const GoLiveGate: React.FC = () => {
                 Production Go-Live Readiness Gate
               </h2>
               <p className="text-xs text-slate-400">
-                100% live production environment · Zero sandbox or simulated execution modes
+                100% live production environment · Zero test modes or simulated execution paths
               </p>
             </div>
           </div>
@@ -124,7 +124,7 @@ export const GoLiveGate: React.FC = () => {
             className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 flex items-center gap-2 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Run Live Self-Test</span>
+            <span>Run Live System Probe</span>
           </button>
         </div>
       </div>
@@ -142,7 +142,7 @@ export const GoLiveGate: React.FC = () => {
         </span>
       </div>
 
-      {/* Live Infrastructure Self-Test Matrix */}
+      {/* Live Infrastructure Probe Matrix */}
       {selfTestStatus?.checks && (
         <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-bold text-slate-200">

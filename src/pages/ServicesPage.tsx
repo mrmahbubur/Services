@@ -17,25 +17,23 @@ import {
   X,
   ExternalLink,
 } from 'lucide-react';
-import { getServiceShortUrl, getServiceOrderUrl, getServiceQrUrl } from '../utils/serviceLinks';
+import { getServiceShortUrl, getServiceQrUrl } from '../utils/serviceLinks';
 import { CamelliaAvatar } from '../services/camelliaService';
+import {
+  CATEGORY_DEFINITIONS,
+  CATALOG_LAST_UPDATED_ISO,
+  CATALOG_LAST_UPDATED_DISPLAY,
+  getCategoryBySlug,
+} from '../data/siteMetadata';
 
 export const ServicesPage: React.FC = () => {
   const { services, theme, openConcierge, showToast } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const { categorySlug } = useParams<{ categorySlug?: string }>();
-  const navigate = useNavigate();
   const isDark = theme === 'dark';
 
-  // Map category slug to catalog category name
-  const catFromSlug = useMemo(() => {
-    if (!categorySlug) return null;
-    const s = categorySlug.toLowerCase();
-    if (s.includes('mrs') || s === 'm-r-s') return 'M R S Services';
-    if (s.includes('gravatar')) return 'Gravatar Services';
-    if (s.includes('iptv')) return 'M R S IPTV';
-    return null;
-  }, [categorySlug]);
+  const activeCategoryMeta = useMemo(() => getCategoryBySlug(categorySlug), [categorySlug]);
+  const catFromSlug = activeCategoryMeta?.name || null;
 
   const initialCat = catFromSlug || searchParams.get('cat') || 'all';
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
@@ -51,8 +49,12 @@ export const ServicesPage: React.FC = () => {
   useEffect(() => {
     if (catFromSlug) {
       setSelectedCategory(catFromSlug);
+    } else if (!searchParams.get('cat')) {
+      setSelectedCategory('all');
+    } else {
+      setSelectedCategory(searchParams.get('cat') || 'all');
     }
-  }, [catFromSlug]);
+  }, [catFromSlug, searchParams]);
 
   // Jump to service if exact Service ID is entered in search (e.g., S-MRS-01)
   useEffect(() => {
@@ -132,16 +134,23 @@ export const ServicesPage: React.FC = () => {
       <div className={`flex flex-col md:flex-row md:items-end justify-between gap-4 border-b pb-6 ${
         isDark ? 'border-slate-800/60' : 'border-slate-200'
       }`}>
+        {/* Header & Direct Summary */}
         <div>
           <span className="text-xs font-mono font-bold text-cyan-500 uppercase tracking-wider block mb-1">
-            Permanent Catalog & Service IDs
+            {activeCategoryMeta ? `${activeCategoryMeta.name} Category` : 'Permanent Catalog & Service IDs'}
           </span>
           <h1 className="font-heading font-extrabold text-2xl sm:text-4xl tracking-tight">
-            {services.length} Professional Digital Solutions
+            {activeCategoryMeta
+              ? `${activeCategoryMeta.name} (${filteredServices.length})`
+              : `${services.length} Professional Digital Solutions`}
           </h1>
           <p className={`text-xs sm:text-sm mt-1 max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-            Deterministic technical execution across AI workflows, Gravatar identity, and IPTV live streaming. Search by name or Service ID (e.g.{' '}
-            <span className={`font-mono font-semibold ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`}>S-MRS-01</span>).
+            {activeCategoryMeta
+              ? activeCategoryMeta.directAnswer
+              : 'Structured technical execution across AI workflows, Gravatar identity, and IPTV setup. Search by name or Service ID (e.g. S-MRS-01).'}
+          </p>
+          <p className="text-[11px] font-mono text-slate-500 mt-1.5">
+            Last updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
           </p>
         </div>
 
@@ -158,14 +167,33 @@ export const ServicesPage: React.FC = () => {
         </button>
       </div>
 
+      {/* Category Summary / Audience / Selection Tip */}
+      {activeCategoryMeta && (
+        <section
+          className={`p-5 rounded-2xl border grid grid-cols-1 md:grid-cols-2 gap-4 text-xs ${
+            isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+          }`}
+        >
+          <div>
+            <h2 className="font-heading font-bold text-sm text-cyan-500 mb-1">Who This Category Is For</h2>
+            <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>{activeCategoryMeta.audience}</p>
+          </div>
+          <div>
+            <h2 className="font-heading font-bold text-sm text-emerald-500 mb-1">How to Choose the Right Option</h2>
+            <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>{activeCategoryMeta.selectionTip}</p>
+          </div>
+        </section>
+      )}
+
       {/* Category Tabs & Controls */}
       <div className="space-y-4">
         
-        {/* Category Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-semibold">
-          <button
-            onClick={() => handleCategorySelect('all')}
-            className={`px-3.5 py-2 rounded-xl border transition-colors text-nowrap min-h-[40px] ${
+        {/* Crawl-Friendly Category Links */}
+        <nav aria-label="Service Categories" className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-semibold">
+          <Link
+            to="/services"
+            onClick={() => setSelectedCategory('all')}
+            className={`px-3.5 py-2 rounded-xl border transition-colors text-nowrap min-h-[40px] inline-flex items-center ${
               selectedCategory === 'all'
                 ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
                 : isDark
@@ -174,47 +202,29 @@ export const ServicesPage: React.FC = () => {
             }`}
           >
             All Solutions ({services.length})
-          </button>
+          </Link>
 
-          <button
-            onClick={() => handleCategorySelect('M R S Services')}
-            className={`px-3.5 py-2 rounded-xl border transition-colors text-nowrap min-h-[40px] ${
-              selectedCategory === 'M R S Services'
-                ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
-                : isDark
-                ? 'bg-[#111B2E] border-[#22314D] text-slate-400 hover:text-white'
-                : 'bg-white border-slate-300 text-slate-700 hover:text-slate-950'
-            }`}
-          >
-            M R S Services ({services.filter((s) => s.category === 'M R S Services').length})
-          </button>
-
-          <button
-            onClick={() => handleCategorySelect('Gravatar Services')}
-            className={`px-3.5 py-2 rounded-xl border transition-colors text-nowrap min-h-[40px] ${
-              selectedCategory === 'Gravatar Services'
-                ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
-                : isDark
-                ? 'bg-[#111B2E] border-[#22314D] text-slate-400 hover:text-white'
-                : 'bg-white border-slate-300 text-slate-700 hover:text-slate-950'
-            }`}
-          >
-            Gravatar Identity ({services.filter((s) => s.category === 'Gravatar Services').length})
-          </button>
-
-          <button
-            onClick={() => handleCategorySelect('M R S IPTV')}
-            className={`px-3.5 py-2 rounded-xl border transition-colors text-nowrap min-h-[40px] ${
-              selectedCategory === 'M R S IPTV'
-                ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
-                : isDark
-                ? 'bg-[#111B2E] border-[#22314D] text-slate-400 hover:text-white'
-                : 'bg-white border-slate-300 text-slate-700 hover:text-slate-950'
-            }`}
-          >
-            M R S IPTV VIP Pass ({services.filter((s) => s.category === 'M R S IPTV').length})
-          </button>
-        </div>
+          {CATEGORY_DEFINITIONS.map((cat) => {
+            const count = services.filter((s) => s.category === cat.name).length;
+            const active = selectedCategory === cat.name;
+            return (
+              <Link
+                key={cat.slug}
+                to={`/services/category/${cat.slug}`}
+                onClick={() => setSelectedCategory(cat.name)}
+                className={`px-3.5 py-2 rounded-xl border transition-colors text-nowrap min-h-[40px] inline-flex items-center ${
+                  active
+                    ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
+                    : isDark
+                    ? 'bg-[#111B2E] border-[#22314D] text-slate-400 hover:text-white'
+                    : 'bg-white border-slate-300 text-slate-700 hover:text-slate-950'
+                }`}
+              >
+                {cat.name} ({count})
+              </Link>
+            );
+          })}
+        </nav>
 
         {/* Filter Bar (Search by name or S-MRS-XX, Timing, Price, Sort) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -471,6 +481,101 @@ export const ServicesPage: React.FC = () => {
         </div>
       )}
 
+      {/* Comparison Table */}
+      {filteredServices.length > 0 && (
+        <section
+          aria-label="Service Pricing and Turnaround Comparison"
+          className={`p-6 rounded-2xl border space-y-4 ${
+            isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading font-bold text-lg">
+              Quick Comparison Table ({filteredServices.length} Services)
+            </h2>
+            <span className="text-xs text-slate-500 font-mono">
+              Transparent USD &amp; BDT Rates
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className={`border-b ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
+                  <th className="py-2.5 pr-4">ID</th>
+                  <th className="py-2.5 pr-4">Service</th>
+                  <th className="py-2.5 pr-4">Rate (USD / BDT)</th>
+                  <th className="py-2.5 pr-4">Turnaround SLA</th>
+                  <th className="py-2.5 pr-4">Payment Policy</th>
+                  <th className="py-2.5">Details</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
+                {filteredServices.map((svc) => (
+                  <tr key={`cmp-${svc.id}`}>
+                    <td className="py-2.5 pr-4 font-mono text-cyan-500 font-semibold">{svc.serviceId || svc.id}</td>
+                    <td className="py-2.5 pr-4 font-semibold">{svc.name}</td>
+                    <td className="py-2.5 pr-4 font-mono">
+                      <span className="text-emerald-500 font-semibold">{svc.rateUSD}</span> · {svc.rateBDT}
+                    </td>
+                    <td className="py-2.5 pr-4 font-mono">{svc.typicalTurnaround}</td>
+                    <td className="py-2.5 pr-4 uppercase font-mono text-[11px]">
+                      {svc.paymentTimingNewClient === 'C'
+                        ? 'Prepaid (Mode C)'
+                        : svc.paymentTimingNewClient === 'B'
+                        ? `${svc.depositPercent || 50}% Deposit (Mode B)`
+                        : 'Pay After Preview (Mode A)'}
+                    </td>
+                    <td className="py-2.5">
+                      <Link
+                        to={`/services/${svc.slug || svc.id}`}
+                        className="text-cyan-400 hover:underline font-semibold"
+                      >
+                        View specs →
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Category-specific FAQs & Owner Experience Placeholder */}
+      {activeCategoryMeta && (
+        <section className="space-y-4">
+          <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 text-xs text-amber-300">
+            <strong className="font-mono uppercase block mb-1">Owner Case Note Placeholder</strong>
+            <span>
+              [ADD YOUR OWN EXPERIENCE HERE — Share a short anonymized deliverable benchmark or lesson learned for {activeCategoryMeta.name}.]
+            </span>
+          </div>
+
+          {activeCategoryMeta.faqs.length > 0 && (
+            <div
+              className={`p-6 rounded-2xl border space-y-3 ${
+                isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+              }`}
+            >
+              <h2 className="font-heading font-bold text-base">{activeCategoryMeta.name} — Common Questions</h2>
+              <div className="space-y-2.5 text-xs">
+                {activeCategoryMeta.faqs.map((faq, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3.5 rounded-xl border ${
+                      isDark ? 'bg-slate-900/50 border-slate-800' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <h3 className="font-semibold text-cyan-500 mb-1">{faq.question}</h3>
+                    <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>{faq.answer}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* QR Code Modal */}
       {activeQrService && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -481,6 +586,7 @@ export const ServicesPage: React.FC = () => {
               <span className="font-mono text-xs font-bold text-cyan-500">{activeQrService.id}</span>
               <button
                 onClick={() => setActiveQrService(null)}
+                aria-label="Close QR Modal"
                 className={`p-1 ${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
               >
                 <X className="w-4 h-4" />
@@ -496,6 +602,9 @@ export const ServicesPage: React.FC = () => {
               <img
                 src={getServiceQrUrl(activeQrService.id, 200)}
                 alt={`QR code for ${activeQrService.id}`}
+                width={200}
+                height={200}
+                loading="lazy"
                 className="w-48 h-48 mx-auto"
               />
             </div>

@@ -14,7 +14,9 @@ import {
   Clock,
   Inbox,
   RefreshCw,
+  Play,
 } from 'lucide-react';
+import { ActionEngineRunReport } from '../types/automation';
 
 export const AutomationControlCenter: React.FC = () => {
   const {
@@ -28,6 +30,7 @@ export const AutomationControlCenter: React.FC = () => {
     automationKpis,
     incomingPayments,
     refreshAdminData,
+    runActionEngine,
     theme,
     showToast,
   } = useApp();
@@ -50,11 +53,23 @@ export const AutomationControlCenter: React.FC = () => {
   const [ingesting, setIngesting] = useState(false);
 
   const [logFilter, setLogFilter] = useState<'all' | 'success' | 'failed' | 'pending_approval'>('all');
+  const [executingEngine, setExecutingEngine] = useState(false);
+  const [lastEngineReport, setLastEngineReport] = useState<ActionEngineRunReport | null>(null);
 
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'pending').length;
   const filteredRuns = automationRuns.filter((r) => (logFilter === 'all' ? true : r.result === logFilter));
 
   const siteOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://mrs-services.ai.studio';
+
+  const handleRunActionEngine = async (ruleId?: string) => {
+    setExecutingEngine(true);
+    try {
+      const report = await runActionEngine(ruleId ? { ruleId } : undefined);
+      if (report) setLastEngineReport(report);
+    } finally {
+      setExecutingEngine(false);
+    }
+  };
 
   const handleRecordRealLedgerEntry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,10 +92,15 @@ export const AutomationControlCenter: React.FC = () => {
         showToast('Ledger Error', data.error || 'Could not record transaction.', 'error');
         return;
       }
+      const savedTrx = data.entry?.trxId || data.ledgerRecord?.trxId || manualTrxId;
       setManualTrxId('');
       setManualAmount('');
       await refreshAdminData();
-      showToast('Ledger Recorded', `Transaction ${data.entry?.trxId || manualTrxId} added and checked for exact invoice match.`, 'success');
+      showToast(
+        'Ledger Recorded',
+        `Transaction ${savedTrx} saved (${data.matchedCount || 0} pending submission(s) auto-matched).`,
+        'success'
+      );
     } catch (err: any) {
       showToast('Network Error', err?.message || 'Failed to record ledger entry.', 'error');
     } finally {
@@ -98,7 +118,8 @@ export const AutomationControlCenter: React.FC = () => {
         return;
       }
       await refreshAdminData();
-      showToast('Bulk Reconcile Complete', `Matched and verified ${data.verifiedCount || 0} pending submissions.`, 'success');
+      const verified = data.verifiedCount ?? data.matched ?? 0;
+      showToast('Bulk Reconcile Complete', `Matched and verified ${verified} pending submission(s).`, 'success');
     } catch (err: any) {
       showToast('Network Error', err?.message || 'Could not run bulk reconcile.', 'error');
     } finally {
@@ -160,23 +181,46 @@ export const AutomationControlCenter: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const next = !automationSettings.killSwitch;
-            updateAutomationSettings({ killSwitch: next });
-            showToast(next ? 'Kill Switch ACTIVATED' : 'Kill Switch Cleared', next ? 'All automations paused on server' : 'Live automations active', next ? 'warning' : 'success');
-          }}
-          className={`px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all ${
-            automationSettings.killSwitch
-              ? 'bg-rose-500 text-white border-rose-600 shadow-lg'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
-          }`}
-        >
-          <ShieldAlert className="w-4 h-4" />
-          <span>{automationSettings.killSwitch ? 'Kill Switch ACTIVE' : 'Arm Kill Switch'}</span>
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => handleRunActionEngine()}
+            disabled={executingEngine || automationSettings.killSwitch}
+            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all"
+          >
+            <Play className={`w-3.5 h-3.5 ${executingEngine ? 'animate-pulse' : ''}`} />
+            <span>{executingEngine ? 'Executing Engine...' : 'Execute Action Engine'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !automationSettings.killSwitch;
+              updateAutomationSettings({ killSwitch: next });
+              showToast(next ? 'Kill Switch ACTIVATED' : 'Kill Switch Cleared', next ? 'All automations paused on server' : 'Live automations active', next ? 'warning' : 'success');
+            }}
+            className={`px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all ${
+              automationSettings.killSwitch
+                ? 'bg-rose-500 text-white border-rose-600 shadow-lg'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
+            }`}
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span>{automationSettings.killSwitch ? 'Kill Switch ACTIVE' : 'Arm Kill Switch'}</span>
+          </button>
+        </div>
       </div>
+
+      {lastEngineReport && (
+        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong className="font-mono text-emerald-400">{lastEngineReport.runId}:</strong> {lastEngineReport.summary}
+          </span>
+          <span className="font-mono text-[10px] text-slate-400">
+            {new Date(lastEngineReport.executedAt).toLocaleTimeString()}
+          </span>
+        </div>
+      )}
 
       {/* KPI METRIC CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -451,20 +495,32 @@ export const AutomationControlCenter: React.FC = () => {
                   <p className="text-xs text-slate-400 mt-1">{rule.description}</p>
                 </div>
 
-                <select
-                  value={rule.mode}
-                  onChange={(e) => {
-                    const newMode = e.target.value as AutomationMode;
-                    updateAutomationRuleMode(rule.id, newMode);
-                    showToast('Rule Mode Updated', `${rule.name} set to ${newMode.toUpperCase()}`, 'info');
-                  }}
-                  className="rounded-xl px-3 py-1.5 text-xs font-bold border bg-slate-900 border-slate-700 text-slate-200"
-                >
-                  <option value="auto">Fully Automatic</option>
-                  <option value="approval">Auto with Approval</option>
-                  <option value="suggest">Suggest Only</option>
-                  <option value="off">Off (Manual)</option>
-                </select>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleRunActionEngine(rule.id)}
+                    disabled={executingEngine || automationSettings.killSwitch || rule.mode === 'off'}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 disabled:opacity-40 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>Run Now</span>
+                  </button>
+
+                  <select
+                    value={rule.mode}
+                    onChange={(e) => {
+                      const newMode = e.target.value as AutomationMode;
+                      updateAutomationRuleMode(rule.id, newMode);
+                      showToast('Rule Mode Updated', `${rule.name} set to ${newMode.toUpperCase()}`, 'info');
+                    }}
+                    className="rounded-xl px-3 py-1.5 text-xs font-bold border bg-slate-900 border-slate-700 text-slate-200"
+                  >
+                    <option value="auto">Fully Automatic</option>
+                    <option value="approval">Auto with Approval</option>
+                    <option value="suggest">Suggest Only</option>
+                    <option value="off">Off (Manual)</option>
+                  </select>
+                </div>
               </div>
               <div className="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-400">
                 <div>

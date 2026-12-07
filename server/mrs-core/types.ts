@@ -55,6 +55,7 @@ export type OrderState =
   | 'quote_pending'
   | 'awaiting_payment'
   | 'intake_pending'
+  | 'on_hold'
   | 'in_progress'
   | 'owner_review'
   | 'delivered'
@@ -75,6 +76,8 @@ export interface OrderRecord {
   category?: string;
   state: OrderState;
   status: string;
+  blockerReason?: string;
+  closedAt?: string;
   details: string;
   quoteAmount: number;
   currency?: 'USD' | 'BDT';
@@ -274,6 +277,12 @@ export interface DeliverableRecord {
   fileSize: string;
   base64Data?: string;
   externalUrl?: string;
+  deliveryNote?: {
+    whatWasDone: string;
+    howToUse: string;
+    whatsIncluded: string;
+    nextSteps: string;
+  };
   locked: boolean;
   downloadable: boolean;
   createdAt: string;
@@ -294,14 +303,71 @@ export interface FulfilmentJob {
   orderId: string;
   serviceId: string;
   state: 'waiting_inputs' | 'queued' | 'running' | 'owner_review' | 'owner_task' | 'released' | 'failed';
+  activeStage?: number;
   summary?: string;
   error?: string;
   qa: Array<{ id: string; label: string; passed: boolean; severity: 'block' | 'warn'; detail: string }>;
   ownerTasks?: string[];
   questionsForClient?: string[];
+  workingDraft?: string;
+  executionTasks?: Array<{
+    id: string;
+    title: string;
+    mode: 'DIRECT' | 'GUIDED' | 'TOOL_ASSISTED' | 'TEAM_HANDOFF';
+    status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+    doneCondition: string;
+    estimatedMinutes: number;
+    completed: boolean;
+    orderIndex: number;
+    completedAt?: string;
+  }>;
+  universalChecks?: Record<string, boolean>;
+  serviceChecks?: Record<string, boolean>;
+  aiTriageResult?: {
+    isComplete?: boolean;
+    missingFields?: string[];
+    complexity?: string;
+    threeLineSummary?: string;
+    riskFlags?: string[];
+  };
+  changeLogs?: Array<{ id: string; timestamp: string; action: string; reason: string; operator: string }>;
+  revisionCount?: number;
+  checkpointApproved?: boolean;
   retryCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SponsorAdCampaign {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  ctaLabel: string;
+  url: string;
+  placement: 'free_tools' | 'about' | 'footer';
+  status: 'active' | 'paused';
+  runMode: 'live';
+  impressions: number;
+  clicks: number;
+  lastEventAt?: string;
+  updatedAt: string;
+}
+
+export interface ActionEngineRunReport {
+  runId: string;
+  executedAt: string;
+  executionMode: 'live';
+  ruleId?: string;
+  orderId?: string;
+  overdueMarkedCount: number;
+  paymentsMatchedCount: number;
+  jobsProcessedCount: number;
+  deliverablesPreparedCount: number;
+  activeAdsCount: number;
+  totalAdImpressions: number;
+  totalAdClicks: number;
+  summary: string;
 }
 
 export interface SystemSettings {

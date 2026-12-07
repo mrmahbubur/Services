@@ -27,6 +27,7 @@ import {
   AutomationRun,
   ApprovalItem,
   IncomingPayment,
+  ActionEngineRunReport,
 } from '../types/automation';
 import {
   INITIAL_SERVICES,
@@ -168,7 +169,7 @@ interface AppContextType {
   toast: ToastData | null;
   showToast: (title: string, message: string, type?: ToastData['type']) => void;
 
-  // Automation Engine
+  // Automation & Action Engine
   automationSettings: AutomationSettings;
   updateAutomationSettings: (partial: Partial<AutomationSettings>) => Promise<void>;
   automationRules: AutomationRule[];
@@ -179,6 +180,26 @@ interface AppContextType {
   automationKpis: AutomationKPIs;
   incomingPayments: IncomingPayment[];
   telegramLogs: any[];
+  holdOrder: (orderId: string, reason: string) => Promise<void>;
+  markOrderNeedsInfo: (orderId: string, missingFields: string[], note?: string) => Promise<void>;
+  closeOrder: (orderId: string) => Promise<void>;
+  saveOrderWorkState: (
+    orderId: string,
+    payload: {
+      workingDraft?: string;
+      logEntry?: { id?: string; timestamp?: string; action: string; reason?: string; operator?: string };
+      revisionCount?: number;
+      checkpointApproved?: boolean;
+      activeStage?: number;
+      executionTasks?: any[];
+      universalChecks?: Record<string, boolean>;
+      serviceChecks?: Record<string, boolean>;
+      aiTriageResult?: any;
+      state?: string;
+    }
+  ) => Promise<any>;
+  executeOrderWorkEngine: (orderId: string) => Promise<{ success: boolean; job?: any; deliverables?: any[]; error?: string }>;
+  runActionEngine: (opts?: { ruleId?: string; orderId?: string }) => Promise<ActionEngineRunReport | null>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -190,6 +211,8 @@ function mapServerStateToOrderStatus(state: string, fallbackStatus?: string): Or
       return 'Awaiting payment';
     case 'payment_submitted':
       return 'Payment submitted';
+    case 'on_hold':
+      return 'On hold';
     case 'in_progress':
       return 'In progress';
     case 'delivered':
@@ -233,6 +256,7 @@ function adaptServerOrder(o: any): OrderRecord {
     rushSurchargePercent: o.isRush ? 35 : 0,
     revisionsUsed: o.revisionsUsed || 0,
     revisionsTotal: o.revisionsTotal || 2,
+    deliverablesLocked: Boolean(o.deliverablesLocked),
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     files: o.files || [],
@@ -316,6 +340,7 @@ function adaptServerDeliverable(d: any): DeliverableRecord {
     content: d.summary || 'Download deliverable archive using the button above.',
     locked: Boolean(d.locked),
     previewWatermark: d.locked ? `PREVIEW — UNPAID — ${d.orderId}` : undefined,
+    fileName: d.fileName,
     format: (d.format as DeliverableRecord['format']) || 'md',
     deliveredAt: d.createdAt,
     unlockedAt: d.locked ? undefined : d.createdAt,
@@ -1168,14 +1193,127 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (status === 'CANCELLED') {
       await fetch(`/api/admin/orders/${orderId}/cancel`, { method: 'POST' });
     } else {
-      await fetch(`/api/admin/jobs/JOB-${orderId}/owner-done`, {
+      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ summary: `Owner set status to ${status}` }),
+        body: JSON.stringify({ status }),
       });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        showToast('Status Update Failed', d.error || 'Server error updating order status.', 'error');
+        return;
+      }
     }
     showToast('Order Updated', `Order ${orderId} updated (${status}).`, 'info');
     await refreshAdminData();
+  };
+
+  const holdOrder = async (orderId: string, reason: string) => {
+    const res = await fetch(`/api/admin/orders/${orderId}/hold`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast('Hold Failed', data.error || 'Could not place order on hold.', 'error');
+      return;
+    }
+    showToast('Order Placed ON_HOLD', `Blocker persisted: "${reason}". Client notified.`, 'warning');
+    await refreshAdminData();
+  };
+
+  const markOrderNeedsInfo = async (orderId: string, missingFields: string[], note?: string) => {
+    const res = await fetch(`/api/admin/orders/${orderId}/needs-info`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ missingFields, note }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast('Request Failed', data.error || 'Could not set NEEDS_INFO.', 'error');
+      return;
+    }
+    showToast('NEEDS_INFO Persisted', 'Client notified of missing inputs. Turnaround timer paused.', 'info');
+    await refreshAdminData();
+  };
+
+  const closeOrder = async (orderId: string) => {
+    const res = await fetch(`/api/admin/orders/${orderId}/close`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast('Close Failed', data.error || 'Could not close order.', 'error');
+      return;
+    }
+    showToast('Order CLOSED', 'Order lifecycle completed and persisted on server.', 'success');
+    await refreshAdminData();
+  };
+
+  const saveOrderWorkState = async (
+    orderId: string,
+    payload: {
+      workingDraft?: string;
+      logEntry?: { id?: string; timestamp?: string; action: string; reason?: string; operator?: string };
+      revisionCount?: number;
+      checkpointApproved?: boolean;
+      activeStage?: number;
+      executionTasks?: any[];
+      universalChecks?: Record<string, boolean>;
+      serviceChecks?: Record<string, boolean>;
+      aiTriageResult?: any;
+      state?: string;
+    }
+  ) => {
+    const res = await fetch(`/api/admin/orders/${orderId}/action-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return res.ok ? await res.json().catch(() => null) : null;
+  };
+
+  const executeOrderWorkEngine = async (orderId: string) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/execute-engine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Work Engine Blocked', data.error || 'Could not execute order work engine.', 'warning');
+        return { success: false, error: data.error || 'Execution blocked' };
+      }
+      await refreshAdminData();
+      showToast('Work Engine Executed', data.job?.summary || 'Server fulfilment job completed.', 'success');
+      return { success: true, job: data.job, deliverables: data.deliverables };
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Work engine execution failed.', 'error');
+      return { success: false, error: err?.message || 'Network error' };
+    }
+  };
+
+  const runActionEngine = async (opts?: { ruleId?: string; orderId?: string }): Promise<ActionEngineRunReport | null> => {
+    try {
+      const res = await fetch('/api/admin/action-engine/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts || {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Action Engine Blocked', data.error || 'Could not execute Action Engine cycle.', 'warning');
+        return null;
+      }
+      await refreshAdminData();
+      showToast('Action Engine Executed', data.report?.summary || 'Live Action Engine cycle finished.', 'success');
+      return (data.report as ActionEngineRunReport) || null;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Action Engine request failed.', 'error');
+      return null;
+    }
   };
 
   const deliverOrder = async (
@@ -1183,12 +1321,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     title: string,
     summary: string,
     content: string,
-    format: 'txt' | 'md' | 'json' | 'pdf' | 'link' = 'md'
+    format: 'txt' | 'md' | 'json' | 'pdf' | 'link' = 'md',
+    downloadUrl?: string,
+    deliveryNote?: { whatWasDone: string; howToUse: string; whatsIncluded: string; nextSteps: string }
   ) => {
     const res = await fetch(`/api/admin/orders/${orderId}/deliverables`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, summary, content, format }),
+      body: JSON.stringify({ title, summary, content, format, downloadUrl, deliveryNote }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -1635,6 +1775,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         automationKpis,
         incomingPayments,
         telegramLogs,
+        holdOrder,
+        markOrderNeedsInfo,
+        closeOrder,
+        saveOrderWorkState,
+        executeOrderWorkEngine,
+        runActionEngine,
       }}
     >
       {children}
