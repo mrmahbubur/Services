@@ -758,17 +758,71 @@ export const ClientPortalPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-3 text-xs">
                       <span className="font-mono text-slate-500">ID: {order.orderId}</span>
                       <span className="font-mono font-bold text-emerald-500">${order.quoteAmount} USD</span>
+                      {order.workState && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
+                          {t.orderStates.workStageLabel} {order.workState.activeStage}/8
+                        </span>
+                      )}
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                        order.status === 'Delivered'
+                        order.status === 'Delivered' || order.status === 'Completed'
                           ? 'border-emerald-500/40 text-emerald-500 bg-emerald-500/10'
+                          : order.status === 'On hold'
+                          ? 'border-rose-500/40 text-rose-400 bg-rose-500/10'
+                          : order.status === 'NEEDS_INFO'
+                          ? 'border-amber-500/40 text-amber-400 bg-amber-500/10'
                           : order.status === 'Verified' || order.status === 'In progress'
                           ? 'border-blue-500/40 text-blue-500 bg-blue-500/10'
                           : 'border-amber-500/40 text-amber-500 bg-amber-500/10'
                       }`}>
-                        {order.status}
+                        {order.status === 'On hold'
+                          ? t.orderStates.onHold
+                          : order.status === 'NEEDS_INFO'
+                          ? t.orderStates.needsInfo
+                          : order.status}
                       </span>
                     </div>
                   </div>
+
+                  {/* Hold / Info-Request Operational Alerts */}
+                  {(order.status === 'On hold' || order.blockerReason) && (
+                    <div className="p-3.5 rounded-xl border border-rose-500/35 bg-rose-500/10 text-xs space-y-1">
+                      <div className="font-bold text-rose-300 flex items-center justify-between gap-2">
+                        <span>{t.orderStates.blockerReasonLabel}</span>
+                        {order.isClockPaused && (
+                          <span className="font-mono text-[10px] text-amber-300">{t.orderStates.clockPaused}</span>
+                        )}
+                      </div>
+                      <p className="text-slate-200">{order.blockerReason || order.clockPauseReason}</p>
+                    </div>
+                  )}
+
+                  {(order.status === 'NEEDS_INFO' || (order.missingInputs && order.missingInputs.length > 0)) && (
+                    <div className="p-3.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-xs space-y-2">
+                      <div className="font-bold text-amber-300 flex items-center justify-between gap-2">
+                        <span>{t.orderStates.missingInputsLabel}</span>
+                        {order.isClockPaused && (
+                          <span className="font-mono text-[10px] text-amber-200">{t.orderStates.clockPaused}</span>
+                        )}
+                      </div>
+                      {order.missingInputs && order.missingInputs.length > 0 && (
+                        <ul className="list-disc pl-5 text-slate-200 space-y-0.5">
+                          {order.missingInputs.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {order.infoRequestNote && (
+                        <p className="text-slate-300">{order.infoRequestNote}</p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('messages')}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition-colors"
+                      >
+                        {t.orderStates.replyInMessages}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Requirements details */}
                   <p className={`text-xs p-3 rounded-xl border ${

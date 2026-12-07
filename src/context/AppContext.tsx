@@ -211,9 +211,12 @@ function mapServerStateToOrderStatus(state: string, fallbackStatus?: string): Or
       return 'Awaiting payment';
     case 'payment_submitted':
       return 'Payment submitted';
+    case 'intake_pending':
+      return fallbackStatus === 'NEEDS_INFO' ? 'NEEDS_INFO' : 'Pending';
     case 'on_hold':
       return 'On hold';
     case 'in_progress':
+    case 'owner_review':
       return 'In progress';
     case 'delivered':
     case 'completed':
@@ -245,6 +248,7 @@ function adaptServerOrder(o: any): OrderRecord {
     quoteAmount: Number(o.quoteAmount || 0),
     currency: o.currency || 'USD',
     status: mapServerStateToOrderStatus(o.state, o.status),
+    serverState: o.state,
     paymentTiming: o.paymentTiming || 'C',
     dueDays: o.dueDays || 2,
     dueDate: o.dueDate || new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0],
@@ -257,6 +261,13 @@ function adaptServerOrder(o: any): OrderRecord {
     revisionsUsed: o.revisionsUsed || 0,
     revisionsTotal: o.revisionsTotal || 2,
     deliverablesLocked: Boolean(o.deliverablesLocked),
+    blockerReason: o.blockerReason || undefined,
+    missingInputs: Array.isArray(o.missingInputs) ? o.missingInputs : undefined,
+    infoRequestNote: o.infoRequestNote || undefined,
+    isClockPaused: Boolean(o.isClockPaused),
+    clockPauseReason: o.clockPauseReason || undefined,
+    closedAt: o.closedAt || undefined,
+    workState: o.workState || undefined,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     files: o.files || [],

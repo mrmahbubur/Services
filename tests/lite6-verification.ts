@@ -1189,6 +1189,45 @@ async function run() {
     assert.equal(jsonBody.deliverableId, delivId);
     assert.ok(String(jsonBody.content).includes('Final SEO Deliverable'));
 
+    // Order hold, needs-info, clock-pause & workState summary persistence
+    const needsInfoRes = await api(
+      'POST',
+      `/api/admin/orders/${oWork.order.orderId}/needs-info`,
+      { missingFields: ['Search Console property URL', 'Target keyword list'], note: 'Need GSC access to finalize keyword clustering.' },
+      adminToken
+    );
+    assert.equal(needsInfoRes.status, 200);
+    assert.equal(needsInfoRes.data.order.state, 'intake_pending');
+    assert.equal(needsInfoRes.data.order.status, 'NEEDS_INFO');
+    assert.equal(needsInfoRes.data.order.isClockPaused, true);
+    assert.deepEqual(needsInfoRes.data.order.missingInputs, ['Search Console property URL', 'Target keyword list']);
+
+    const portalMeRes = await api('GET', '/api/portal/me', undefined, oWork.token);
+    assert.equal(portalMeRes.status, 200);
+    const portalOrder = (portalMeRes.data.orders || []).find((x: any) => x.orderId === oWork.order.orderId);
+    assert.ok(portalOrder, 'Client portal summary must include the order');
+    assert.equal(portalOrder.status, 'NEEDS_INFO');
+    assert.equal(portalOrder.isClockPaused, true);
+    assert.equal(portalOrder.workState?.activeStage, 8, 'Client order workState must reflect Stage 8 after delivery');
+    assert.equal(portalOrder.workState?.checkpointApproved, true);
+
+    const holdWorkRes = await api(
+      'POST',
+      `/api/admin/orders/${oWork.order.orderId}/hold`,
+      { reason: 'Domain verification pending DNS propagation' },
+      adminToken
+    );
+    assert.equal(holdWorkRes.status, 200);
+    assert.equal(holdWorkRes.data.order.blockerReason, 'Domain verification pending DNS propagation');
+    assert.equal(holdWorkRes.data.order.isClockPaused, true);
+
+    const adminOrdersRes = await api('GET', '/api/admin/orders', undefined, adminToken);
+    assert.equal(adminOrdersRes.status, 200);
+    const trackedAdminOrder = (adminOrdersRes.data.orders || []).find((x: any) => x.orderId === oWork.order.orderId);
+    assert.equal(trackedAdminOrder?.state, 'on_hold');
+    assert.equal(trackedAdminOrder?.blockerReason, 'Domain verification pending DNS propagation');
+    assert.equal(trackedAdminOrder?.workState?.activeStage, 8);
+
     // SEO /robots.txt & /sitemap.xml validation
     const robotsRes = await fetch(`${baseUrl}/robots.txt`);
     assert.equal(robotsRes.status, 200);
@@ -1202,7 +1241,7 @@ async function run() {
     const sitemapXml = await sitemapRes.text();
     assert.ok(sitemapXml.includes('<lastmod>') && sitemapXml.includes('/guides') && sitemapXml.includes('/disclosure'));
 
-    console.log('  [PASS] 14. Real Work Engine persistence, clean multi-format deliverables, & SEO crawlers/sitemap');
+    console.log('  [PASS] 14. Real Work Engine persistence, order hold/needs-info/workState tracking, deliverables, & SEO');
 
     console.log('\nALL 14 VERIFICATION TESTS PASSED (14/14).');
   } finally {

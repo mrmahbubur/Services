@@ -973,13 +973,33 @@ export const AdminDashboardPage: React.FC = () => {
               <tbody className={`divide-y ${isDark ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
                 {allOrders.map((o) => (
                   <tr key={o.orderId} className={`transition-colors ${isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}`}>
-                    <td className="p-3.5 font-mono font-bold text-cyan-500 whitespace-nowrap">{o.orderId}</td>
+                    <td className="p-3.5 font-mono font-bold text-cyan-500 whitespace-nowrap">
+                      <div>{o.orderId}</div>
+                      {o.workState && (
+                        <div className="text-[10px] font-normal text-slate-400 mt-0.5">
+                          Stage {o.workState.activeStage}/8 · {o.workState.jobState}
+                        </div>
+                      )}
+                    </td>
                     <td className="p-3.5">
                       <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{o.clientName}</div>
                       <div className="font-mono text-[10px] text-slate-500">{o.clientId}</div>
                     </td>
                     <td className="p-3.5 font-medium">{o.serviceName}</td>
-                    <td className={`p-3.5 max-w-xs truncate ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{o.details}</td>
+                    <td className={`p-3.5 max-w-xs ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                      <div className="truncate">{o.details}</div>
+                      {o.blockerReason && (
+                        <div className="text-[10px] text-rose-400 truncate mt-0.5">Hold: {o.blockerReason}</div>
+                      )}
+                      {o.missingInputs && o.missingInputs.length > 0 && (
+                        <div className="text-[10px] text-amber-400 truncate mt-0.5">
+                          Needs info ({o.missingInputs.length}): {o.missingInputs.join(', ')}
+                        </div>
+                      )}
+                      {o.isClockPaused && !o.blockerReason && !(o.missingInputs && o.missingInputs.length > 0) && (
+                        <div className="text-[10px] text-amber-400 truncate mt-0.5">Timer paused</div>
+                      )}
+                    </td>
                     <td className="p-3.5 font-mono font-bold text-emerald-500">${o.quoteAmount}</td>
                     <td className="p-3.5">
                       <select
@@ -994,7 +1014,10 @@ export const AdminDashboardPage: React.FC = () => {
                         <option value="Payment submitted">Payment submitted</option>
                         <option value="Verified">Verified</option>
                         <option value="In progress">In progress</option>
+                        <option value="On hold">On hold</option>
+                        <option value="NEEDS_INFO">Needs info</option>
                         <option value="Delivered">Delivered</option>
+                        <option value="Completed">Completed</option>
                         <option value="Rejected">Rejected</option>
                         <option value="Expired">Expired</option>
                       </select>

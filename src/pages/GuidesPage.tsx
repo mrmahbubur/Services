@@ -6,7 +6,7 @@ import { GUIDE_TEMPLATES } from '../data/guidesData';
 import { CATALOG_LAST_UPDATED_DISPLAY, CATALOG_LAST_UPDATED_ISO } from '../data/siteMetadata';
 
 export const GuidesPage: React.FC = () => {
-  const { theme } = useApp();
+  const { theme, t } = useApp();
   const isDark = theme === 'dark';
 
   return (
@@ -17,16 +17,16 @@ export const GuidesPage: React.FC = () => {
     >
       <header className={`border-b pb-6 space-y-2 ${isDark ? 'border-slate-800/60' : 'border-slate-200'}`}>
         <span className="text-xs font-mono font-bold text-cyan-500 uppercase tracking-wider block">
-          Practical Documentation &amp; Templates
+          {t.guides.eyebrow}
         </span>
         <h1 className="font-heading font-extrabold text-2xl sm:text-4xl tracking-tight">
-          M R S Guides &amp; Technical Resources ({GUIDE_TEMPLATES.length})
+          {t.guides.titlePrefix} ({GUIDE_TEMPLATES.length})
         </h1>
         <p className={`text-xs sm:text-sm max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-          Reusable checklists and comparison templates across AI workflows, ATS resumes, and DNS setup. Designed for clear verification before launching a project.
+          {t.guides.subtitle}
         </p>
         <div className="text-[11px] font-mono text-slate-500 pt-1">
-          Last updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+          {t.guides.lastUpdated}: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
         </div>
       </header>
 
@@ -45,7 +45,7 @@ export const GuidesPage: React.FC = () => {
                 <span className="text-cyan-500 font-semibold">{guide.category}</span>
                 {guide.isTemplate && (
                   <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                    Template
+                    {t.guides.templateBadge}
                   </span>
                 )}
               </div>
@@ -78,7 +78,7 @@ export const GuidesPage: React.FC = () => {
                 className="w-full py-2.5 px-4 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>Read {guide.title}</span>
+                <span>{t.guides.readPrefix} {guide.title}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -94,9 +94,9 @@ export const GuidesPage: React.FC = () => {
         <div className="flex items-start gap-3">
           <FileText className="w-5 h-5 text-cyan-500 shrink-0 mt-0.5" />
           <div>
-            <h2 className="font-heading font-bold text-sm text-inherit">About These Resource Templates</h2>
+            <h2 className="font-heading font-bold text-sm text-inherit">{t.guides.aboutTemplatesHeading}</h2>
             <p className="text-slate-400 mt-1">
-              Sections labeled [ADD YOUR OWN EXPERIENCE HERE] are structured for owner field notes, screenshots, and verified metrics prior to editorial sign-off.
+              {t.guides.aboutTemplatesBody}
             </p>
           </div>
         </div>
@@ -104,7 +104,7 @@ export const GuidesPage: React.FC = () => {
           to="/services"
           className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs shrink-0 text-center"
         >
-          Browse Catalog Services
+          {t.guides.browseCatalog}
         </Link>
       </section>
     </div>

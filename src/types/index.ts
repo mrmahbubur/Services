@@ -195,6 +195,18 @@ export interface OrderRecord {
   noAi?: boolean;
   deliverablesLocked?: boolean;
   blockerReason?: string;
+  serverState?: string;
+  missingInputs?: string[];
+  infoRequestNote?: string;
+  closedAt?: string;
+  workState?: {
+    activeStage: number;
+    jobState: string;
+    summary?: string;
+    checkpointApproved?: boolean;
+    revisionCount?: number;
+    updatedAt?: string;
+  };
   files?: { name: string; url: string; size?: string }[];
 }
 

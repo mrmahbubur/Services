@@ -60,7 +60,7 @@ export const Footer: React.FC = () => {
           {/* Solution Categories */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
-              Solutions
+              {t.footer.solutionsHeading}
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
@@ -80,12 +80,12 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/services" className="hover:text-[var(--color-accent)] transition-colors">
-                  Browse All {stats.totalServices} Solutions
+                  {t.footer.allSolutions} ({stats.totalServices})
                 </Link>
               </li>
               <li>
                 <Link to="/guides" className="hover:text-[var(--color-accent)] transition-colors">
-                  Technical Guides &amp; Checklists
+                  {t.footer.guidesLink}
                 </Link>
               </li>
             </ul>
@@ -94,7 +94,7 @@ export const Footer: React.FC = () => {
           {/* Public & Legal */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
-              Information &amp; Terms
+              {t.footer.infoHeading}
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
@@ -148,7 +148,7 @@ export const Footer: React.FC = () => {
           {/* Direct Operations Desk & Verified Profiles */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
-              Executive Operations Desk
+              {t.footer.deskHeading}
             </h4>
             <div className="space-y-2 text-xs">
               <a

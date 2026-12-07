@@ -1671,6 +1671,17 @@ Respond as JSON with exact keys:
     return res.json({ success: true, message: 'Signed out' });
   });
 
+  function buildOrderWorkStateSummary(order: OrderRecord, job?: FulfilmentJob | null) {
+    return {
+      activeStage: job?.activeStage ?? (order.state === 'closed' ? 8 : order.state === 'delivered' ? 7 : 1),
+      jobState: (job?.state || (order.state === 'closed' || order.state === 'delivered' ? 'released' : order.state === 'on_hold' ? 'owner_task' : order.state === 'intake_pending' ? 'waiting_inputs' : 'queued')) as FulfilmentJob['state'],
+      summary: job?.summary || order.blockerReason || order.infoRequestNote || '',
+      checkpointApproved: Boolean(job?.checkpointApproved),
+      revisionCount: job?.revisionCount ?? order.revisionsUsed ?? 0,
+      updatedAt: job?.updatedAt || order.updatedAt,
+    };
+  }
+
   app.get('/api/portal/me', clientAuth, async (req: Request, res: Response) => {
     const clientId = (req as any).client.clientId;
     const client = await store.get<ClientRecord>('clients', clientId);
@@ -1684,8 +1695,16 @@ Respond as JSON with exact keys:
       store.list<any>('support_tickets', (t) => t.clientId === clientId),
     ]);
     const orderIds = new Set(orders.map((o) => o.id));
-    const deliverables = await store.list<DeliverableRecord>('deliverables', (d) => orderIds.has(d.orderId));
-    const messages = await store.list<OrderMessageRecord>('messages', (m) => orderIds.has(m.orderId) && !m.internal);
+    const [deliverables, messages, jobs] = await Promise.all([
+      store.list<DeliverableRecord>('deliverables', (d) => orderIds.has(d.orderId)),
+      store.list<OrderMessageRecord>('messages', (m) => orderIds.has(m.orderId) && !m.internal),
+      store.list<FulfilmentJob>('jobs', (j) => orderIds.has(j.orderId)),
+    ]);
+    const jobMap = new Map(jobs.map((j) => [j.orderId, j]));
+    const enrichedOrders = orders.map((o) => ({
+      ...o,
+      workState: o.workState || buildOrderWorkStateSummary(o, jobMap.get(o.id)),
+    }));
 
     return res.json({
       client: {
@@ -1697,7 +1716,7 @@ Respond as JSON with exact keys:
         trustTier: client.trustTier || 'new',
         createdAt: client.createdAt,
       },
-      orders,
+      orders: enrichedOrders,
       invoices,
       payments,
       deliverables,
@@ -1798,8 +1817,9 @@ Respond as JSON with exact keys:
       }
     }
 
+    const workState = order.workState || buildOrderWorkStateSummary(order, job);
     return res.json({
-      order,
+      order: { ...order, workState },
       invoice,
       missing,
       messages,
@@ -1807,6 +1827,9 @@ Respond as JSON with exact keys:
       deliverables,
       work: {
         state: job?.state || 'waiting_inputs',
+        activeStage: workState.activeStage,
+        checkpointApproved: workState.checkpointApproved,
+        revisionCount: workState.revisionCount,
         summary: job?.summary,
         questionsForClient: job?.questionsForClient || [],
       },
@@ -2736,8 +2759,14 @@ Reply concisely and helpfully.`;
       store.list<DeliverableRecord>('deliverables'),
       store.list<FulfilmentJob>('jobs'),
     ]);
-    orders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-    return res.json({ orders, invoices, deliverables, jobs });
+    const jobMap = new Map(jobs.map((j) => [j.orderId, j]));
+    const enrichedOrders = orders
+      .map((o) => ({
+        ...o,
+        workState: o.workState || buildOrderWorkStateSummary(o, jobMap.get(o.id)),
+      }))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    return res.json({ orders: enrichedOrders, invoices, deliverables, jobs });
   });
 
   app.get('/api/admin/orders/:id', adminAuth, async (req: Request, res: Response) => {
@@ -2750,7 +2779,8 @@ Reply concisely and helpfully.`;
       store.list<OrderMessageRecord>('messages', (m) => m.orderId === order.id),
       store.get<FulfilmentJob>('jobs', `JOB-${order.id}`),
     ]);
-    return res.json({ order, invoice: invoices[0] || null, payments, deliverables, messages, job });
+    const workState = order.workState || buildOrderWorkStateSummary(order, job);
+    return res.json({ order: { ...order, workState }, invoice: invoices[0] || null, payments, deliverables, messages, job });
   });
 
   app.post('/api/admin/orders/:id/quote', adminAuth, async (req: Request, res: Response) => {
@@ -2834,6 +2864,9 @@ Reply concisely and helpfully.`;
     } else if (statusLower.includes('hold')) {
       nextState = 'on_hold';
       nextJobState = 'owner_task';
+    } else if (statusLower.includes('needs info') || statusLower.includes('needs_info')) {
+      nextState = 'intake_pending';
+      nextJobState = 'waiting_inputs';
     } else if (statusLower.includes('pending')) {
       nextState = 'intake_pending';
       nextJobState = 'waiting_inputs';
@@ -2851,15 +2884,33 @@ Reply concisely and helpfully.`;
     }
 
     const nowIso = new Date().toISOString();
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (job && nextJobState) {
+      await store.update('jobs', job.id, {
+        state: nextJobState,
+        summary: `Order transitioned to ${status}`,
+        updatedAt: nowIso,
+      });
+    }
+
     const updates: Partial<OrderRecord> = {
       status,
       state: nextState,
       updatedAt: nowIso,
+      ...(nextState === 'on_hold'
+        ? { isClockPaused: true, clockPauseReason: order.blockerReason || 'Placed on hold by operations desk' }
+        : nextState === 'intake_pending'
+        ? { isClockPaused: true, clockPauseReason: order.infoRequestNote || 'Waiting for requested client details' }
+        : {}),
       ...(nextState === 'in_progress' || nextState === 'delivered' || nextState === 'closed'
-        ? { deliverablesLocked: false }
+        ? { deliverablesLocked: false, isClockPaused: false, clockPauseReason: '' }
         : {}),
       ...(nextState === 'closed' ? { closedAt: nowIso } : {}),
     };
+    updates.workState = buildOrderWorkStateSummary(
+      { ...order, ...updates },
+      job ? { ...job, state: nextJobState || job.state, updatedAt: nowIso } : null
+    );
     const updatedOrder: OrderRecord = { ...order, ...updates };
     await store.update('orders', order.id, updates);
 
@@ -2870,15 +2921,6 @@ Reply concisely and helpfully.`;
           await store.update('deliverables', d.id, { locked: false });
         }
       }
-    }
-
-    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
-    if (job && nextJobState) {
-      await store.update('jobs', job.id, {
-        state: nextJobState,
-        summary: `Order transitioned to ${status}`,
-        updatedAt: nowIso,
-      });
     }
 
     await recordAudit('OWNER_UPDATE_ORDER_STATUS', OWNER_EMAIL, `Order ${order.id} status=${status} (${nextState})`, order.id);
@@ -2892,15 +2934,6 @@ Reply concisely and helpfully.`;
     if (!reason) return res.status(400).json({ error: 'Blocker reason is required' });
 
     const nowIso = new Date().toISOString();
-    const holdUpdates: Partial<OrderRecord> = {
-      state: 'on_hold',
-      status: 'On hold',
-      blockerReason: reason.slice(0, 1000),
-      updatedAt: nowIso,
-    };
-    const updatedOrder: OrderRecord = { ...order, ...holdUpdates };
-    await store.update('orders', order.id, holdUpdates);
-
     const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
     if (job) {
       await store.update('jobs', job.id, {
@@ -2909,6 +2942,21 @@ Reply concisely and helpfully.`;
         updatedAt: nowIso,
       });
     }
+
+    const holdUpdates: Partial<OrderRecord> = {
+      state: 'on_hold',
+      status: 'On hold',
+      blockerReason: reason.slice(0, 1000),
+      isClockPaused: true,
+      clockPauseReason: reason.slice(0, 300),
+      updatedAt: nowIso,
+    };
+    holdUpdates.workState = buildOrderWorkStateSummary(
+      { ...order, ...holdUpdates },
+      job ? { ...job, state: 'owner_task', summary: `ON_HOLD blocker: ${reason.slice(0, 300)}`, updatedAt: nowIso } : null
+    );
+    const updatedOrder: OrderRecord = { ...order, ...holdUpdates };
+    await store.update('orders', order.id, holdUpdates);
 
     await store.set('messages', `MSG-${Date.now()}`, {
       id: `MSG-${Date.now()}`,
@@ -2936,12 +2984,6 @@ Reply concisely and helpfully.`;
         : 'Additional clarification requested from client. Turnaround timer paused.');
 
     const nowIso = new Date().toISOString();
-    await store.update('orders', order.id, {
-      state: 'intake_pending',
-      status: 'Pending',
-      updatedAt: nowIso,
-    });
-
     const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
     if (job) {
       await store.update('jobs', job.id, {
@@ -2952,6 +2994,22 @@ Reply concisely and helpfully.`;
       });
     }
 
+    const needsInfoUpdates: Partial<OrderRecord> = {
+      state: 'intake_pending',
+      status: 'NEEDS_INFO',
+      missingInputs: missingFields,
+      infoRequestNote: msgText.slice(0, 1000),
+      isClockPaused: true,
+      clockPauseReason: 'Waiting for client inputs (NEEDS_INFO)',
+      updatedAt: nowIso,
+    };
+    needsInfoUpdates.workState = buildOrderWorkStateSummary(
+      { ...order, ...needsInfoUpdates },
+      job ? { ...job, state: 'waiting_inputs', summary: 'Waiting for client inputs (NEEDS_INFO).', updatedAt: nowIso } : null
+    );
+    const updatedOrder: OrderRecord = { ...order, ...needsInfoUpdates };
+    await store.update('orders', order.id, needsInfoUpdates);
+
     await store.set('messages', `MSG-${Date.now()}`, {
       id: `MSG-${Date.now()}`,
       orderId: order.id,
@@ -2961,30 +3019,37 @@ Reply concisely and helpfully.`;
       timestamp: nowIso,
     });
     await recordAudit('OWNER_NEEDS_INFO', OWNER_EMAIL, `Requested missing info on ${order.id}`, order.id);
-    return res.json({ success: true, orderId: order.id, state: 'intake_pending' });
+    return res.json({ success: true, orderId: order.id, state: 'intake_pending', missingInputs: missingFields, order: updatedOrder });
   });
 
   app.post('/api/admin/orders/:id/close', adminAuth, async (req: Request, res: Response) => {
     const order = await store.get<OrderRecord>('orders', req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
     const nowIso = new Date().toISOString();
-    const closeUpdates: Partial<OrderRecord> = {
-      state: 'closed',
-      status: 'Completed',
-      closedAt: nowIso,
-      updatedAt: nowIso,
-    };
-    const updatedOrder: OrderRecord = { ...order, ...closeUpdates };
-    await store.update('orders', order.id, closeUpdates);
-
     const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
     if (job) {
       await store.update('jobs', job.id, {
         state: 'released',
+        activeStage: 8,
         summary: 'Order finalized and closed cleanly.',
         updatedAt: nowIso,
       });
     }
+
+    const closeUpdates: Partial<OrderRecord> = {
+      state: 'closed',
+      status: 'Completed',
+      isClockPaused: false,
+      clockPauseReason: '',
+      closedAt: nowIso,
+      updatedAt: nowIso,
+    };
+    closeUpdates.workState = buildOrderWorkStateSummary(
+      { ...order, ...closeUpdates },
+      job ? { ...job, state: 'released', activeStage: 8, summary: 'Order finalized and closed cleanly.', updatedAt: nowIso } : null
+    );
+    const updatedOrder: OrderRecord = { ...order, ...closeUpdates };
+    await store.update('orders', order.id, closeUpdates);
 
     await recordAudit('OWNER_CLOSE_ORDER', OWNER_EMAIL, `Closed order ${order.id}`, order.id);
     return res.json({ success: true, orderId: order.id, state: 'closed', closedAt: nowIso, order: updatedOrder });
@@ -3085,10 +3150,13 @@ Reply concisely and helpfully.`;
     };
 
     await store.set('jobs', jobId, updatedJob);
-    if (typeof revisionCount === 'number') {
-      await store.update('orders', order.id, { revisionsUsed: nextRevisionCount, updatedAt: nowIso });
-    }
-    return res.json({ success: true, workState: updatedJob });
+    const workStateSummary = buildOrderWorkStateSummary(order, updatedJob);
+    await store.update('orders', order.id, {
+      ...(typeof revisionCount === 'number' ? { revisionsUsed: nextRevisionCount } : {}),
+      workState: workStateSummary,
+      updatedAt: nowIso,
+    });
+    return res.json({ success: true, workState: updatedJob, orderWorkState: workStateSummary });
   });
 
   app.post('/api/admin/orders/:id/execute-engine', adminAuth, async (req: Request, res: Response) => {
@@ -3122,16 +3190,17 @@ Reply concisely and helpfully.`;
     job.updatedAt = new Date().toISOString();
     await store.set('jobs', job.id, job);
 
-    if (order.state === 'quote_pending' || order.state === 'intake_pending' || order.state === 'revision') {
-      await store.update('orders', order.id, {
-        state: 'owner_review',
-        status: 'In progress',
-        updatedAt: new Date().toISOString(),
-      });
-    }
+    const nextOrderUpdates: Partial<OrderRecord> = {
+      ...(order.state === 'quote_pending' || order.state === 'intake_pending' || order.state === 'revision'
+        ? { state: 'owner_review', status: 'In progress', isClockPaused: false, clockPauseReason: '' }
+        : {}),
+      updatedAt: job.updatedAt,
+    };
+    nextOrderUpdates.workState = buildOrderWorkStateSummary({ ...order, ...nextOrderUpdates }, job);
+    await store.update('orders', order.id, nextOrderUpdates);
 
     await recordAudit('EXECUTE_ORDER_ENGINE', OWNER_EMAIL, `Executed work engine for ${order.id} -> ${job.state}`, order.id);
-    return res.json({ success: true, job, deliverables: result.deliverables });
+    return res.json({ success: true, job, deliverables: result.deliverables, workState: nextOrderUpdates.workState });
   });
 
   app.post('/api/admin/orders/:id/deliverables', adminAuth, async (req: Request, res: Response) => {
@@ -3175,13 +3244,20 @@ Reply concisely and helpfully.`;
       createdAt: nowIso,
     };
     await store.set('deliverables', del.id, del);
-    await store.update('orders', order.id, {
+    const linkedJob = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    const orderDelivUpdates: Partial<OrderRecord> = {
       state: 'delivered',
       status: 'Delivered',
       deliverablesLocked: locked,
+      isClockPaused: false,
+      clockPauseReason: '',
       updatedAt: nowIso,
-    });
-    const linkedJob = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    };
+    orderDelivUpdates.workState = buildOrderWorkStateSummary(
+      { ...order, ...orderDelivUpdates },
+      linkedJob ? { ...linkedJob, state: 'released', activeStage: 8, updatedAt: nowIso } : null
+    );
+    await store.update('orders', order.id, orderDelivUpdates);
     if (linkedJob) {
       const nextLogs = [...(linkedJob.changeLogs || [])];
       nextLogs.push({

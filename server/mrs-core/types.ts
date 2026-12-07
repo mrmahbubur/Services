@@ -77,6 +77,18 @@ export interface OrderRecord {
   state: OrderState;
   status: string;
   blockerReason?: string;
+  missingInputs?: string[];
+  infoRequestNote?: string;
+  isClockPaused?: boolean;
+  clockPauseReason?: string;
+  workState?: {
+    activeStage: number;
+    jobState: FulfilmentJob['state'];
+    summary?: string;
+    checkpointApproved?: boolean;
+    revisionCount?: number;
+    updatedAt: string;
+  };
   closedAt?: string;
   details: string;
   quoteAmount: number;

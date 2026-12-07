@@ -118,9 +118,19 @@ async function startServer() {
     app.all('/api/*', (_req, res) => {
       res.status(404).json({ error: 'API route not found' });
     });
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.use(express.static(distPath, { redirect: false }));
+    app.get('*', (req, res) => {
+      const normalizedPath = req.path.replace(/^\/+|\/+$/g, '');
+      if (normalizedPath) {
+        const routeHtmlPath = path.resolve(distPath, normalizedPath, 'index.html');
+        if (
+          routeHtmlPath.startsWith(distPath + path.sep) &&
+          fs.existsSync(routeHtmlPath)
+        ) {
+          return res.sendFile(routeHtmlPath);
+        }
+      }
+      return res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 

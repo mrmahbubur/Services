@@ -15,7 +15,7 @@ import { GUIDE_TEMPLATES } from '../data/guidesData';
 
 export const GuideDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
-  const { theme, services } = useApp();
+  const { theme, services, t } = useApp();
   const isDark = theme === 'dark';
 
   const guide = GUIDE_TEMPLATES.find((g) => g.slug === slug) || GUIDE_TEMPLATES[0];
@@ -30,11 +30,11 @@ export const GuideDetailPage: React.FC = () => {
     >
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-400">
         <Link to="/" className="hover:text-cyan-400 transition-colors">
-          Home
+          {t.guides.homeLabel}
         </Link>
         <span>/</span>
         <Link to="/guides" className="hover:text-cyan-400 transition-colors">
-          Guides
+          {t.guides.guidesBreadcrumb}
         </Link>
         <span>/</span>
         <span className="text-cyan-400 font-semibold truncate">{guide.title}</span>
@@ -48,7 +48,7 @@ export const GuideDetailPage: React.FC = () => {
             </span>
             {guide.isTemplate && (
               <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold">
-                Reusable Guide Template
+                {t.guides.templateFullBadge}
               </span>
             )}
           </div>
@@ -60,16 +60,16 @@ export const GuideDetailPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400 font-mono">
             <span className="inline-flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-cyan-500" />
-              <span>Author: {guide.author}</span>
+              <span>{t.guides.authorLabel}: {guide.author}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-emerald-500" />
               <span>
-                Published: <time dateTime={guide.publishedAt}>{guide.publishedAt}</time>
+                {t.guides.publishedLabel}: <time dateTime={guide.publishedAt}>{guide.publishedAt}</time>
               </span>
             </span>
             <span>
-              Last updated: <time dateTime={guide.updatedAt}>{guide.updatedAt}</time>
+              {t.guides.lastUpdated}: <time dateTime={guide.updatedAt}>{guide.updatedAt}</time>
             </span>
           </div>
         </header>
@@ -82,7 +82,7 @@ export const GuideDetailPage: React.FC = () => {
           }`}
         >
           <h2 className={`font-heading font-bold text-sm uppercase tracking-wider ${isDark ? 'text-cyan-300' : 'text-cyan-900'}`}>
-            Quick Answer
+            {t.guides.quickAnswer}
           </h2>
           <p className={`text-sm leading-relaxed ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
             {guide.directAnswer}
@@ -155,7 +155,7 @@ export const GuideDetailPage: React.FC = () => {
               isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
             }`}
           >
-            <h2 className="font-heading font-bold text-lg">Comparison Table</h2>
+            <h2 className="font-heading font-bold text-lg">{t.guides.comparisonTitle}</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -195,7 +195,7 @@ export const GuideDetailPage: React.FC = () => {
           >
             <h2 className="font-heading font-bold text-base flex items-center gap-2">
               <HelpCircle className="w-4 h-4 text-cyan-500" />
-              <span>Frequently Asked Questions</span>
+              <span>{t.guides.faqTitle}</span>
             </h2>
             {guide.faqs.map((faq, idx) => (
               <div key={idx} className="space-y-1 text-xs">
@@ -209,7 +209,7 @@ export const GuideDetailPage: React.FC = () => {
         {/* Related Catalog Services */}
         {relatedServices.length > 0 && (
           <section className="space-y-3">
-            <h2 className="font-heading font-bold text-base">Related M R S Services</h2>
+            <h2 className="font-heading font-bold text-base">{t.guides.relatedTitle}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {relatedServices.map((svc) => (
                 <div
@@ -227,7 +227,7 @@ export const GuideDetailPage: React.FC = () => {
                     to={`/services/${svc.slug}`}
                     className="px-3 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1 shrink-0"
                   >
-                    <span>View</span>
+                    <span>{t.guides.viewService}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -239,7 +239,7 @@ export const GuideDetailPage: React.FC = () => {
 
       <Link to="/guides" className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-400 hover:underline">
         <ArrowLeft className="w-3.5 h-3.5" />
-        <span>All Resource Guides</span>
+        <span>{t.guides.allGuides}</span>
       </Link>
     </div>
   );
