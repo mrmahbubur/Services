@@ -723,6 +723,9 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
         '',
         'User-agent: *',
         'Allow: /',
+        'Disallow: /portal',
+        'Disallow: /payment',
+        'Disallow: /pay',
         'Disallow: /admin',
         'Disallow: /api/',
         '',
@@ -746,6 +749,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
       '/guides/ai-workflow-scoping-guide',
       '/guides/ats-cv-structure-checklist',
       '/guides/domain-dns-gravatar-mapping-guide',
+      '/guides/wordpress-management-app-publishing-checklist',
+      '/guides/digital-design-learning-delivery-guide',
       '/iptv',
       '/tools',
       '/disclosure',
@@ -909,23 +914,44 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
     return res.json({ success: true, likes: nextLikes });
   });
 
+  const ALLOWED_CLIENT_UPLOAD_EXTS = new Set([
+    'pdf',
+    'docx',
+    'doc',
+    'txt',
+    'md',
+    'csv',
+    'json',
+    'png',
+    'jpg',
+    'jpeg',
+    'zip',
+  ]);
+  const MAX_CLIENT_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB strict limit
+
   // Real File Upload Endpoint (computes real SHA-256 and stores payload cleanly)
   app.post('/api/uploads', rateLimitByIp(publicEndpointLimiter, 'uploads'), async (req: Request, res: Response) => {
-    const { name, mimeType, base64Content } = req.body || {};
+    const { name, mimeType, base64Content, retainAfter30Days } = req.body || {};
     if (!name || typeof name !== 'string') {
       return res.status(400).json({ success: false, error: 'File name is required' });
     }
     const ext = name.split('.').pop()?.toLowerCase() || '';
-    if (['exe', 'bat', 'sh', 'vbs', 'scr', 'cmd', 'ps1', 'msi', 'dll', 'js'].includes(ext)) {
-      return res.status(400).json({ success: false, error: 'Executable file types are blocked by security policy.' });
+    if (!ext || !ALLOWED_CLIENT_UPLOAD_EXTS.has(ext)) {
+      return res.status(400).json({
+        success: false,
+        error: `Unsupported file type ".${ext || 'unknown'}". Allowed formats: PDF, DOCX, DOC, TXT, MD, CSV, JSON, PNG, JPG, ZIP.`,
+      });
     }
     if (!base64Content || typeof base64Content !== 'string') {
       return res.status(400).json({ success: false, error: 'base64Content is required for real file storage.' });
     }
     const cleanB64 = stripBase64DataUriPrefix(base64Content);
     const buf = Buffer.from(cleanB64, 'base64');
-    if (buf.length > 25 * 1024 * 1024) {
-      return res.status(400).json({ success: false, error: 'File exceeds 25 MB limit.' });
+    if (buf.length === 0) {
+      return res.status(400).json({ success: false, error: 'Uploaded file is empty.' });
+    }
+    if (buf.length > MAX_CLIENT_UPLOAD_BYTES) {
+      return res.status(400).json({ success: false, error: 'File exceeds 5 MB upload limit.' });
     }
     const checksumSha256 = crypto.createHash('sha256').update(buf).digest('hex');
     const docId = `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -936,6 +962,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
       mimeType: mimeType || detectMagicMime(buf) || 'application/octet-stream',
       checksumSha256,
       base64Content: cleanB64,
+      retainAfter30Days: Boolean(retainAfter30Days),
       uploadedAt: new Date().toISOString(),
     };
     await store.set('uploads', docId, record);
@@ -947,6 +974,7 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
         sizeBytes: record.sizeBytes,
         mimeType: record.mimeType,
         checksumSha256: record.checksumSha256,
+        retainAfter30Days: record.retainAfter30Days,
         scanStatus: 'passed',
         uploadedAt: record.uploadedAt,
       },
@@ -1857,24 +1885,47 @@ Respond as JSON with exact keys:
     return res.json({ success: true, intake: merged });
   });
 
-  app.post('/api/orders/:id/files', clientAuth, async (req: Request, res: Response) => {
+  app.post('/api/orders/:id/files', clientAuth, rateLimitByIp(publicEndpointLimiter, 'order_files'), async (req: Request, res: Response) => {
     const { id } = req.params;
     const clientId = (req as any).client.clientId;
-    const { field, fileName, base64Data } = req.body || {};
+    const { field, fileName, base64Data, retainAfter30Days } = req.body || {};
     const order = await store.get<OrderRecord>('orders', id);
     if (!order || order.clientId !== clientId) {
       return res.status(404).json({ success: false, error: 'Order not found' });
     }
-    if (!fileName || !base64Data) {
+    if (!fileName || typeof fileName !== 'string' || !base64Data || typeof base64Data !== 'string') {
       return res.status(400).json({ success: false, error: 'File name and base64Data are required' });
     }
+    const ext = fileName.split('.').pop()?.toLowerCase() || '';
+    if (!ext || !ALLOWED_CLIENT_UPLOAD_EXTS.has(ext)) {
+      return res.status(400).json({
+        success: false,
+        error: `Unsupported file type ".${ext || 'unknown'}". Allowed formats: PDF, DOCX, DOC, TXT, MD, CSV, JSON, PNG, JPG, ZIP.`,
+      });
+    }
     const cleanB64 = stripBase64DataUriPrefix(String(base64Data));
+    const buf = Buffer.from(cleanB64, 'base64');
+    if (buf.length === 0) {
+      return res.status(400).json({ success: false, error: 'Uploaded file is empty.' });
+    }
+    if (buf.length > MAX_CLIENT_UPLOAD_BYTES) {
+      return res.status(400).json({ success: false, error: 'File exceeds 5 MB upload limit.' });
+    }
+
     const fileId = `FILE-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-    const fileEntry = { field: field || 'attachment', fileName, fileId, uploadedAt: new Date().toISOString() };
+    const uploadedAt = new Date().toISOString();
+    const fileEntry = { field: field || 'attachment', fileName, fileId, uploadedAt };
     const files = [...(order.files || []), fileEntry];
 
-    await store.update('orders', order.id, { files, updatedAt: new Date().toISOString() });
-    await store.set('order_files', fileId, { fileId, orderId: order.id, fileName, base64Data: cleanB64 });
+    await store.update('orders', order.id, { files, updatedAt: uploadedAt });
+    await store.set('order_files', fileId, {
+      fileId,
+      orderId: order.id,
+      fileName,
+      base64Data: cleanB64,
+      retainAfter30Days: Boolean(retainAfter30Days),
+      uploadedAt,
+    });
     return res.json({ success: true, file: fileEntry });
   });
 
@@ -5291,6 +5342,26 @@ Owner instruction: ${String(instruction || 'Respond politely and clearly.').slic
         jobsRan++;
       }
     }
-    return res.json({ success: true, jobsRan, overdueMarked, tickAt: new Date().toISOString() });
+    // Enforce 30-day automatic deletion policy on non-retained client uploads & order files
+    const cutoffMs = Date.now() - 30 * 86400_000;
+    let purgedFiles = 0;
+    const allUploads = await store.list<any>('uploads');
+    for (const u of allUploads) {
+      const ts = u?.uploadedAt ? Date.parse(u.uploadedAt) : 0;
+      if (ts > 0 && ts < cutoffMs && !u.retainAfter30Days) {
+        await store.delete('uploads', u.docId || u.id);
+        purgedFiles++;
+      }
+    }
+    const allOrderFiles = await store.list<any>('order_files');
+    for (const ofile of allOrderFiles) {
+      const ts = ofile?.uploadedAt ? Date.parse(ofile.uploadedAt) : 0;
+      if (ts > 0 && ts < cutoffMs && !ofile.retainAfter30Days) {
+        await store.delete('order_files', ofile.fileId || ofile.id);
+        purgedFiles++;
+      }
+    }
+
+    return res.json({ success: true, jobsRan, overdueMarked, purgedFiles, tickAt: new Date().toISOString() });
   });
 }

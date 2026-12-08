@@ -7,6 +7,37 @@ export type FulfilmentJobState =
   | 'released'
   | 'failed';
 
+export type OrderExecutionMode = 'DIRECT' | 'GUIDED' | 'TOOL_ASSISTED' | 'TEAM_HANDOFF';
+export type OrderExecutionTaskStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'COMPLETED (client action confirmed)'
+  | 'PENDING CLIENT ACTION'
+  | 'PENDING TEAM';
+
+export interface OrderWorkStateTask {
+  id: string;
+  title: string;
+  mode: OrderExecutionMode;
+  status: OrderExecutionTaskStatus;
+  doneCondition: string;
+  estimatedMinutes: number;
+  completed: boolean;
+  orderIndex: number;
+  clientGuidanceSteps?: string[];
+  evidenceReceived?: string;
+  completedAt?: string;
+}
+
+export interface OrderWorkAiTriageResult {
+  isComplete?: boolean;
+  missingFields?: string[];
+  complexity?: string;
+  threeLineSummary?: string;
+  riskFlags?: string[];
+}
+
 export interface OrderWorkState {
   activeStage: number;
   jobState: FulfilmentJobState | string;
@@ -30,9 +61,15 @@ export interface OrderWorkStateUpdatePayload {
   revisionCount?: number;
   checkpointApproved?: boolean;
   activeStage?: number;
-  executionTasks?: any[];
+  executionTasks?: OrderWorkStateTask[];
   universalChecks?: Record<string, boolean>;
   serviceChecks?: Record<string, boolean>;
-  aiTriageResult?: any;
+  aiTriageResult?: OrderWorkAiTriageResult | null;
   state?: FulfilmentJobState | string;
+}
+
+export interface OrderWorkStateSaveResult {
+  success: boolean;
+  workState?: any;
+  orderWorkState?: OrderWorkState;
 }

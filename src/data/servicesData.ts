@@ -40,7 +40,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 2,
     faq: [
       { question: 'What tools can you automate?', answer: 'We automate Google Workspace, Notion, Slack, Airtable, CRM pipelines, and custom Node/Python endpoints.' },
-      { question: 'How is the final rate calculated?', answer: 'Quotes are based on workflow complexity and integration scope.' },
+      { question: 'How is the final rate calculated?', answer: 'Quotes are based on workflow complexity, error-handling needs, and integration scope.' },
+      { question: 'Do you test automations before delivery?', answer: 'Yes. Every prompt chain and connector runs against sanitized sample payloads and is reviewed by the owner before handoff.' },
+      { question: 'Do I receive documentation to maintain the workflow?', answer: 'Yes. Every delivery includes setup notes, failure-fallback rules, and a walkthrough.' },
     ],
   },
   {
@@ -78,7 +80,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Original software development'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'Can you document proprietary codebases?', answer: 'Yes, under strict source code confidentiality.' },
+      { question: 'Can you document proprietary codebases?', answer: 'Yes, under strict source code confidentiality and 30-day upload retention.' },
+      { question: 'Do you preserve existing code snippets and endpoints?', answer: 'Yes. CLI flags, API URLs, and code blocks remain intact and verified during editing.' },
+      { question: 'What delivery formats are included?', answer: 'We deliver clean Markdown, editable Microsoft Word (.docx), or HTML ready for your docs portal.' },
+      { question: 'How are technical drafts reviewed before delivery?', answer: 'AI assists structural outlining only when appropriate; Md. Mahbubur Rahman edits and verifies every deliverable before release.' },
     ],
   },
   {
@@ -117,6 +122,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 2,
     faq: [
       { question: 'Do you manage both Blogger and WordPress?', answer: 'Yes, including custom Blogger XML templates and WordPress themes.' },
+      { question: 'Do you take a backup before editing live sites?', answer: 'Yes. A full site and configuration backup is created before any plugin, theme, or template modification.' },
+      { question: 'How should I grant WordPress access safely?', answer: 'Create a temporary invited Administrator/Editor user mapped to the operations email rather than sharing primary hosting passwords.' },
+      { question: 'Do you send a change log after finishing work?', answer: 'Yes. You receive an itemized before/after report summarizing every update and Core Web Vitals result.' },
     ],
   },
   {
@@ -154,6 +162,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 1,
     faq: [
       { question: 'How is remote access secured?', answer: 'You supervise the entire screen session live and can end it at any time.' },
+      { question: 'Do we agree on scope before starting a session?', answer: 'Yes. Every remote IT booking starts with a written problem scope and prepaid hourly/session milestone.' },
+      { question: 'What issues can you resolve remotely?', answer: 'Windows/macOS slowdowns, driver conflicts, printer/peripheral setup, browser security, and DNS or Wi-Fi troubleshooting.' },
+      { question: 'Do I get notes after the call ends?', answer: 'Yes. A written session summary and preventive maintenance checklist are posted to your Client Portal.' },
     ],
   },
   {
@@ -190,7 +201,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Google Play ($25) or Apple ($99/yr) developer account fees'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'Do you guarantee store approval?', answer: 'We ensure policy compliance; final review authority belongs to Google and Apple.' },
+      { question: 'Do you guarantee store approval?', answer: 'We ensure metadata, Data Safety, and bundle compliance; final review authority belongs to Google and Apple.' },
+      { question: 'Should I share my Google Play or Apple password?', answer: 'No. Add our operations email as an invited developer/admin member with scoped release access.' },
+      { question: 'What happens if my first store submission receives a warning?', answer: 'This service includes 1 free resubmission review to help address metadata or policy notes.' },
+      { question: 'Can you help link my privacy policy URL correctly?', answer: 'Yes. We verify live privacy URLs and Data Safety disclosures prior to submitting for store review.' },
     ],
   },
   {
@@ -227,7 +241,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Cover letter (available separately)'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'What formats do you deliver?', answer: 'Text-selectable PDF and editable Microsoft Word (.docx) / Markdown source.' },
+      { question: 'What formats do you deliver?', answer: 'Text-selectable PDF and editable Microsoft Word (.docx) / Markdown source in a clean single-column layout.' },
+      { question: 'Do you invent jobs, degrees, or fake metrics?', answer: 'Never. Every experience line, date, credential, and skill is verified strictly against what you supply.' },
+      { question: 'Why avoid tables, graphics, and multi-column sidebars?', answer: 'Many Applicant Tracking Systems scramble table cells and skip text locked inside images, causing qualified resumes to fail filters.' },
+      { question: 'Can I preview the rewritten CV before paying?', answer: 'Eligible Mode A clients can review the watermarked preview in the Client Portal before paying to unlock the final files.' },
     ],
   },
   {
@@ -265,6 +282,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 2,
     faq: [
       { question: 'How long does DNS propagation take?', answer: 'With Cloudflare DNS, propagation usually completes within 5 to 30 minutes.' },
+      { question: 'Will changing DNS records break my existing email?', answer: 'No. We export your full zone file first and preserve all MX, SPF, DKIM, and DMARC records intact.' },
+      { question: 'How do I grant registrar access safely?', answer: 'Use registrar collaborator/delegated access (such as Cloudflare Member Invite or Namecheap share access) instead of sharing passwords.' },
+      { question: 'Do you verify DNS changes after saving?', answer: 'Yes. Every record change is verified one by one with live dig queries and delivered with a before/after rollback report.' },
     ],
   },
   {
@@ -300,7 +320,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Completing graded exams or academic tests on your behalf'],
     revisionsIncluded: 1,
     faq: [
-      { question: 'What platforms are used for tutoring?', answer: 'Google Meet or Zoom with screen sharing.' },
+      { question: 'What platforms are used for tutoring?', answer: 'Google Meet or Zoom with live screen sharing and code walkthroughs.' },
+      { question: 'Which topics do you coach?', answer: 'Computer science fundamentals, JavaScript/TypeScript, React, Node.js, algorithms, SQL, and practical debugging.' },
+      { question: 'Can you complete graded school assignments for me?', answer: 'No. Under our Content Policy, tutoring focuses strictly on teaching, concepts, and guided practice—never academic dishonesty.' },
+      { question: 'Do I keep the code examples after the lesson?', answer: 'Yes. Worked examples and practice exercises are shared in your Client Portal after each session.' },
     ],
   },
   {
@@ -336,7 +359,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Physical printing delivery fees'],
     revisionsIncluded: 3,
     faq: [
-      { question: 'Do I receive editable source files?', answer: 'Yes, vector source assets release upon verified payment.' },
+      { question: 'Do I receive editable source files?', answer: 'Yes, editable vector SVG files alongside print/web exports (PNG and PDF) unlock upon verified payment.' },
+      { question: 'How many revisions are included?', answer: 'Every Graphics Design order includes up to 3 structured revision rounds within the agreed brief.' },
+      { question: 'Can you match my existing website or social colors?', answer: 'Yes. Share your existing brand hex codes or site URL and we will keep every asset visually consistent.' },
+      { question: 'How long does delivery take?', answer: 'Initial concepts and previews are typically ready within 24–48 hours of kickoff.' },
     ],
   },
   {
@@ -373,7 +399,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Signing binding legal or financial instruments'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'How are hours tracked?', answer: 'A timestamped task execution summary is provided upon completion.' },
+      { question: 'How are hours tracked?', answer: 'A timestamped itemized task execution summary is delivered in your portal upon block completion.' },
+      { question: 'What administrative workflows can you handle?', answer: 'Inbox triage, calendar coordination, spreadsheet formatting, web research briefs, and recurring SOP execution.' },
+      { question: 'Do you require account passwords?', answer: 'No. We operate via delegated user accounts or shared scoped workspaces so you retain full ownership.' },
+      { question: 'How do you handle sensitive client documents?', answer: 'All uploaded project files stay isolated to your Client ID workspace and are deleted after 30 days unless retention is requested.' },
     ],
   },
   {
@@ -409,7 +438,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Guessing illegible handwritten entries (flagged transparently)'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'How do you handle unclear records?', answer: 'Unreadable items are explicitly flagged in an Exceptions Report rather than guessed.' },
+      { question: 'How do you handle unclear records?', answer: 'Unreadable or ambiguous entries are explicitly flagged in an Exceptions Report rather than guessed.' },
+      { question: 'Which output file formats do you deliver?', answer: 'Standard clean UTF-8 CSV, Excel (.xlsx), or structured JSON schema matching your template rules.' },
+      { question: 'How do you verify row counts and formatting?', answer: 'Every batch undergoes deterministic row-count reconciliation plus date, currency, and deduplication checks.' },
+      { question: 'Can I preview the cleaned sample first?', answer: 'Eligible Mode A clients can inspect a locked preview and exceptions summary before settling payment.' },
     ],
   },
   {
@@ -446,7 +478,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Links to pirated courses or copyright materials'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'Are external resource links checked?', answer: 'Every recommended URL is verified before delivery.' },
+      { question: 'Are external resource links checked?', answer: 'Yes. Every recommended URL, textbook citation, and documentation link is checked live before delivery.' },
+      { question: 'Can you tailor the syllabus to a weekly hour budget?', answer: 'Yes. Share how many hours per week you can study and we structure realistic milestone checkpoints.' },
+      { question: 'Do you include practice exercises or quizzes?', answer: 'Yes. Every custom curriculum includes review questions and worked answer keys.' },
+      { question: 'Can I preview the study roadmap structure?', answer: 'Eligible Mode A clients receive a watermarked outline preview in the Client Portal prior to final settlement.' },
     ],
   },
   {
@@ -483,6 +518,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 1,
     faq: [
       { question: 'Why use Gravatar?', answer: 'Gravatar unifies your verified profile and avatar across GitHub, WordPress, Slack, and developer sites.' },
+      { question: 'Do you ever ask for my WordPress.com or Gravatar password?', answer: 'Never. We audit your public profile, supply exact copy/checklist instructions, and review changes with you step by step.' },
+      { question: 'What does the consultation deliverable include?', answer: 'An email-hash audit, verified social link scorecard, bio recommendations, and a prioritized identity roadmap.' },
+      { question: 'How fast is the identity audit delivered?', answer: 'Completed within 24 hours of order verification.' },
     ],
   },
   {
@@ -520,6 +558,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 2,
     faq: [
       { question: 'How fast do Gravatar updates appear?', answer: 'Usually within 10 to 60 minutes across global CDN caches.' },
+      { question: 'What is included in Profile Personalization?', answer: 'A concise bio under 160 characters, avatar framing tips, color alignment, and ordered social/portfolio links.' },
+      { question: 'Will my links show verified badges?', answer: 'We supply exact verification link instructions for GitHub, LinkedIn, WordPress, and personal sites.' },
+      { question: 'Are revisions included?', answer: 'Yes, up to 2 rounds of copy and layout refinements are included within the quote.' },
     ],
   },
   {
@@ -556,7 +597,10 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     notIncluded: ['Domain registration fees'],
     revisionsIncluded: 2,
     faq: [
-      { question: 'Can I use a subdomain like bio.myname.com?', answer: 'Yes, both root domains and subdomains work.' },
+      { question: 'Can I use a subdomain like bio.myname.com?', answer: 'Yes, both root domains and subdomains work smoothly.' },
+      { question: 'Will this disrupt my existing email MX or SPF records?', answer: 'No. We export your full zone file first and preserve MX, SPF, DKIM, and DMARC records before making any web DNS change.' },
+      { question: 'Do I have to share my domain registrar password?', answer: 'No. Grant delegated registrar/Cloudflare member access so you keep full account control.' },
+      { question: 'How do you confirm everything works after cutover?', answer: 'We run live dig propagation and HTTPS TLS checks and send a before/after DNS verification summary.' },
     ],
   },
   {
@@ -592,6 +636,9 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     revisionsIncluded: 0,
     faq: [
       { question: 'What devices are supported?', answer: 'TiviMate, IPTV Smarters Pro, VLC, Apple TV, Fire TV, Samsung/LG Smart TVs, and Android.' },
+      { question: 'How quickly are IPTV passes activated?', answer: 'Typically within 15–30 minutes after payment verification via the portal or owner desk.' },
+      { question: 'Which plan should new viewers choose first?', answer: 'Start with the 1-month VIP pass to test local ISP stability and device player compatibility before extending to 6 or 12 months.' },
+      { question: 'Can I get help configuring TiviMate or IPTV Smarters Pro?', answer: 'Yes. Step-by-step player setup assistance is included with every VIP pass.' },
     ],
   },
 ];

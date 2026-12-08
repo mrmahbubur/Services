@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INITIAL_SERVICES, INITIAL_SETTINGS } from '../src/data/servicesData.js';
 import { SPONSOR_SUPPORT_LINKS } from '../src/data/sponsorsData.js';
-import { GUIDE_TEMPLATES } from '../src/data/guidesData.js';
+import { GUIDE_TEMPLATES, getGuideForService } from '../src/data/guidesData.js';
+import { getServiceWorkflowContent } from '../src/data/serviceWorkflows.js';
 import {
   LIVE_SITE_URL,
   SITE_NAME,
@@ -325,6 +326,17 @@ function buildRoutes(): RouteSpec[] {
     }
 
     const inclusionsHtml = svc.inclusions.map((i) => `<li>${escapeHtml(i)}</li>`).join('');
+    const requiredInputsHtml = (svc.clientMustProvide || ['Project brief and specifications', 'Sample inputs or reference files'])
+      .map((item) => `<li>${escapeHtml(item)}</li>`)
+      .join('');
+    const notIncludedHtml = (svc.notIncluded || ['Third-party subscription fees', 'Hardware or domain registration renewals'])
+      .map((item) => `<li>${escapeHtml(item)}</li>`)
+      .join('');
+    const matchingGuide = getGuideForService(svc.serviceId || svc.slug);
+    const workflow = getServiceWorkflowContent(svc);
+    const workflowStepsHtml = workflow.workflowSteps
+      .map((ws) => `<li><strong>${escapeHtml(ws.title)}:</strong> ${escapeHtml(ws.detail)}</li>`)
+      .join('');
     const faqHtml = (svc.faq || [])
       .map((f) => `<section><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></section>`)
       .join('');
@@ -334,6 +346,7 @@ function buildRoutes(): RouteSpec[] {
         <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/services">Services</a> / <a href="/services/category/${escapeHtml(catSlug)}">${escapeHtml(svc.category)}</a> / ${escapeHtml(svc.name)}</nav>
         <h1>${escapeHtml(svc.name)}</h1>
         <p>${escapeHtml(svc.shortDescription)}</p>
+        <p>${escapeHtml(workflow.audienceSummary)}</p>
         <p><time datetime="${CATALOG_LAST_UPDATED_ISO}">Last verified: ${CATALOG_LAST_UPDATED_DISPLAY}</time></p>
         <table>
           <tbody>
@@ -344,23 +357,31 @@ function buildRoutes(): RouteSpec[] {
             <tr><th>Turnaround SLA</th><td>${escapeHtml(svc.typicalTurnaround)}</td></tr>
           </tbody>
         </table>
-        <section><h2>Included Deliverables</h2><ul>${inclusionsHtml}</ul></section>
-        ${faqHtml}
-        <p>[ADD YOUR OWN EXPERIENCE HERE — Document real client lessons or sample metrics for ${escapeHtml(svc.name)}.]</p>
+        <section><h2>What You Receive</h2><ul>${inclusionsHtml}</ul></section>
+        <section><h2>What We Need From You</h2><ul>${requiredInputsHtml}</ul></section>
+        <section><h2>Step-by-Step Process &amp; Turnaround (${escapeHtml(svc.typicalTurnaround)})</h2><ol>${workflowStepsHtml}</ol></section>
+        <section><h2>Price &amp; What Is Not Included</h2><p>Standard rate: ${escapeHtml(svc.rateUSD)} (${escapeHtml(svc.rateBDT)}). Guarantee: ${escapeHtml(svc.guarantee || 'Work matches the agreed scope or we fix it free.')}</p><ul>${notIncludedHtml}</ul></section>
+        <section><h2>${escapeHtml(workflow.anonymisedExample.title)}</h2><p><strong>Brief:</strong> ${escapeHtml(workflow.anonymisedExample.scenario)}</p><p><strong>Outcome:</strong> ${escapeHtml(workflow.anonymisedExample.outcome)}</p></section>
+        <section><h2>AI Assistance &amp; Quality Review Disclosure</h2><p>${escapeHtml(workflow.aiDisclosure)}</p></section>
+        <section><h2>Frequently Asked Questions</h2>${faqHtml}</section>
+        <section><h2>Related Preparation Guide</h2><p><a href="/guides/${escapeHtml(matchingGuide.slug)}">${escapeHtml(matchingGuide.title)}</a> — ${escapeHtml(matchingGuide.directAnswer)}</p></section>
         <p><a href="/order/${escapeHtml(svc.serviceId)}">Start Order / Request Quote (${escapeHtml(svc.serviceId)})</a> · <a href="/services">Back to All ${stats.totalServices} Services</a></p>
       </article>
     `);
 
+    const baseServiceTitle = `${svc.name} | M R S`;
+    const serviceTitle = baseServiceTitle.length <= 60 ? baseServiceTitle : `${svc.name.slice(0, 51).trim()} | M R S`;
+    const combinedSummary = `${svc.shortDescription.replace(/\.+$/, '')}, ${svc.typicalTurnaround}, ${svc.rateUSD}. Order at M R S.`;
     const serviceDescription =
-      svc.shortDescription.length >= 115
-        ? svc.shortDescription.slice(0, 158)
-        : `${svc.shortDescription} (${svc.rateUSD} · SLA: ${svc.typicalTurnaround}) at M R S.`.slice(0, 160);
+      combinedSummary.length <= 155
+        ? combinedSummary
+        : `${svc.shortDescription.slice(0, 152).trim()}...`.slice(0, 155);
 
     // Canonical slug page (in sitemap)
     routes.push({
       routePath: canonicalPath,
       canonicalPath,
-      title: `${svc.name} (${svc.serviceId}) | M R S`,
+      title: serviceTitle,
       description: serviceDescription,
       includeInSitemap: true,
       priority: '0.8',
@@ -372,7 +393,7 @@ function buildRoutes(): RouteSpec[] {
     routes.push({
       routePath: `/services/${svc.serviceId}`,
       canonicalPath,
-      title: `${svc.name} (${svc.serviceId}) | M R S`,
+      title: serviceTitle,
       description: serviceDescription,
       robots: 'noindex, follow',
       includeInSitemap: false,
@@ -798,6 +819,9 @@ function main() {
     '',
     'User-agent: *',
     'Allow: /',
+    'Disallow: /portal',
+    'Disallow: /payment',
+    'Disallow: /pay',
     'Disallow: /admin',
     'Disallow: /api/',
     '',

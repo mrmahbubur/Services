@@ -36,7 +36,7 @@ interface OwnerProfileResponse {
 }
 
 export const AboutContactPage: React.FC = () => {
-  const { settings, theme, showToast } = useApp();
+  const { settings, theme, showToast, t } = useApp();
   const isDark = theme === 'dark';
 
   const [profile, setProfile] = useState<OwnerProfileResponse | null>(null);
@@ -368,8 +368,8 @@ export const AboutContactPage: React.FC = () => {
       {/* Sponsored Community Support Panel */}
       <SponsorSupportPanel
         placement="about"
-        title="Sponsored Community & Free Support Links"
-        subtitle="Featured support links synced with gravatar.com/mrxshahin helping keep M R S community tools and guides free."
+        title={t.sponsors.aboutTitle}
+        subtitle={t.sponsors.aboutSubtitle}
       />
     </div>
   );

@@ -149,9 +149,14 @@ export interface DeliveryNote {
 
 export type {
   FulfilmentJobState,
+  OrderExecutionMode,
+  OrderExecutionTaskStatus,
+  OrderWorkStateTask,
+  OrderWorkAiTriageResult,
   OrderWorkState,
   OrderWorkStateLogEntry,
   OrderWorkStateUpdatePayload,
+  OrderWorkStateSaveResult,
 } from '../../shared/orderWorkState';
 import type { OrderWorkState } from '../../shared/orderWorkState';
 

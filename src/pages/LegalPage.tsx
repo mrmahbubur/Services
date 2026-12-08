@@ -103,9 +103,14 @@ export const LegalPage: React.FC = () => {
               Each client receives an isolated Client ID (format MRS-YYMM-XXXX) and a one-time 6-digit access PIN. Clients are solely responsible for securing their PIN.
             </p>
 
-            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>3. Remittance & Owner Verification</h3>
+            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>3. Remittance &amp; Owner Verification</h3>
             <p>
               Payment proofs (bKash Personal Send Money, Nagad Personal Send Money, Payoneer, Skrill, or Binance Pay when enabled) submitted by clients are subject to owner verification against financial statements before final deliverable release or IPTV credentials unlock.
+            </p>
+
+            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>4. AI Assistance &amp; Human Review Disclosure</h3>
+            <p>
+              Select technical workflows (such as intake triage, ATS CV structuring, and proofreading) use AI models to prepare structured drafts constrained strictly to facts you provide. Clients may opt out via the No-AI request option. Every AI-assisted deliverable is reviewed, edited, and approved by Md. Mahbubur Rahman before reaching your Client Portal.
             </p>
           </div>
         )}
@@ -125,9 +130,9 @@ export const LegalPage: React.FC = () => {
               Client PINs are never stored in plain text. They are hashed using cryptographic digests with server peppering before insertion into the ledger. Client portal data is isolated so no client can query or inspect another client’s projects.
             </p>
 
-            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>3. Right to Erasure</h3>
+            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>3. 30-Day File Retention &amp; Right to Erasure</h3>
             <p>
-              Clients may request immediate deletion of their files and profile records by messaging the operations desk directly at {settings.ownerEmail}.
+              Client uploaded attachments (including source resumes, briefs, and reference files) are stored in private order storage and automatically deleted after 30 days unless you explicitly request continued retention for an active project. You may also request immediate deletion of your files and records anytime at {settings.ownerEmail}.
             </p>
           </div>
         )}
@@ -136,20 +141,20 @@ export const LegalPage: React.FC = () => {
           <div className="space-y-4">
             <h3 className={`font-heading font-bold text-base flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
               <ShieldCheck className="w-4 h-4 text-cyan-500 shrink-0" />
-              1. Revision Warranty
+              1. Revision Warranty &amp; Scope Remediation
             </h3>
             <p>
-              For technical writing, resume engineering, and digital setup services, we provide up to 2 rounds of revisions within 14 days of delivery to ensure complete satisfaction.
+              For technical writing, resume engineering, and digital setup services, we provide up to 2 rounds of revisions within 14 days of delivery to ensure delivered files match your written agreed brief.
             </p>
 
-            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>2. Pre-Verification Cancellations</h3>
+            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>2. Eligible Refund Conditions</h3>
             <p>
-              If a payment has not yet been audited and work has not commenced, clients may request a full cancellation and refund by notifying the owner desk.
+              Full refunds are issued when: (a) a client cancels a prepaid order before work or live consultation begins; (b) a verified duplicate payment occurs for the same invoice; or (c) finalized deliverables demonstrably fail to satisfy the agreed written scope after the included revision rounds. Approved refunds are returned to the verified sending channel within 3–5 business days.
             </p>
 
-            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>3. IPTV Subscriptions</h3>
+            <h3 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>3. Non-Refundable Completed Work &amp; IPTV Passes</h3>
             <p>
-              IPTV subscriptions are non-refundable once private Xtream credentials and playlists are generated and delivered. We encourage selecting the 1-month plan for initial testing.
+              Unlocked bespoke files and completed live consulting sessions are non-refundable once delivered against the approved brief. IPTV VIP passes are non-refundable once Xtream/M3U credentials are activated and delivered; new viewers are encouraged to start with the 1-month pass.
             </p>
           </div>
         )}

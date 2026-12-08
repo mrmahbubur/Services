@@ -7,6 +7,7 @@ import {
   OrderRecord,
   OrderWorkState,
   OrderWorkStateUpdatePayload,
+  OrderWorkStateSaveResult,
   OrderStatus,
   PaymentRecord,
   SubscriptionRecord,
@@ -114,9 +115,9 @@ interface AppContextType {
   }) => Promise<PaymentRecord>;
 
   // Locked Previews & Delivery
-  approvePreview: (orderId: string) => Promise<void>;
-  requestRevision: (orderId: string, notes: string) => Promise<void>;
-  reportProblem: (orderId: string, issue: string) => Promise<void>;
+  approvePreview: (orderId: string) => Promise<boolean>;
+  requestRevision: (orderId: string, notes: string) => Promise<boolean>;
+  reportProblem: (orderId: string, issue: string) => Promise<boolean>;
 
   // Admin access & operations
   isAdmin: boolean;
@@ -132,9 +133,9 @@ interface AppContextType {
   allInvoices: InvoiceRecord[];
   allAuditLogs: AuditLogRecord[];
   allMessages: MessageRecord[];
-  verifyPayment: (paymentId: string, notes?: string) => Promise<void>;
-  verifyPartialPayment: (paymentId: string, amountReceived: number, notes?: string) => Promise<void>;
-  rejectPayment: (paymentId: string, reason: string) => Promise<void>;
+  verifyPayment: (paymentId: string, notes?: string) => Promise<boolean>;
+  verifyPartialPayment: (paymentId: string, amountReceived: number, notes?: string) => Promise<boolean>;
+  rejectPayment: (paymentId: string, reason: string) => Promise<boolean>;
   updateOrderStatus: (orderId: string, status: OrderStatus, quoteAmount?: number, hours?: number) => Promise<boolean>;
   deliverOrder: (
     orderId: string,
@@ -178,14 +179,14 @@ interface AppContextType {
   updateAutomationRuleMode: (ruleId: string, mode: AutomationMode) => Promise<void>;
   automationRuns: AutomationRun[];
   approvals: ApprovalItem[];
-  decideApproval: (approvalId: string, decision: 'approved' | 'rejected', notes?: string) => Promise<void>;
+  decideApproval: (approvalId: string, decision: 'approved' | 'rejected', notes?: string) => Promise<boolean>;
   automationKpis: AutomationKPIs;
   incomingPayments: IncomingPayment[];
   telegramLogs: any[];
   holdOrder: (orderId: string, reason: string) => Promise<boolean>;
   markOrderNeedsInfo: (orderId: string, missingFields: string[], note?: string) => Promise<boolean>;
   closeOrder: (orderId: string) => Promise<boolean>;
-  saveOrderWorkState: (orderId: string, payload: OrderWorkStateUpdatePayload) => Promise<any>;
+  saveOrderWorkState: (orderId: string, payload: OrderWorkStateUpdatePayload) => Promise<OrderWorkStateSaveResult | null>;
   executeOrderWorkEngine: (orderId: string) => Promise<{ success: boolean; job?: any; deliverables?: any[]; error?: string }>;
   runActionEngine: (opts?: { ruleId?: string; orderId?: string }) => Promise<ActionEngineRunReport | null>;
 }
@@ -1083,98 +1084,144 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return adapted;
   };
 
-  const approvePreview = async (orderId: string) => {
-    const res = await fetch(`/api/orders/${orderId}/messages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: 'Client approved the preview deliverable and is ready for final release.' }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      showToast('Approval Failed', d.error || 'Could not record approval on server.', 'error');
-      return;
+  const approvePreview = async (orderId: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Client approved the preview deliverable and is ready for final release.' }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        showToast('Approval Failed', d.error || 'Could not record approval on server.', 'error');
+        return false;
+      }
+      showToast('Preview Approved', 'Thank you! Final files unlock automatically once payment is verified.', 'success');
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not record preview approval.', 'error');
+      return false;
     }
-    showToast('Preview Approved', 'Thank you! Final files unlock automatically once payment is verified.', 'success');
-    await refreshPortalData();
   };
 
-  const requestRevision = async (orderId: string, notes: string) => {
-    const res = await fetch(`/api/orders/${orderId}/revision`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Revision Error', data.error || 'Failed to submit revision', 'error');
-      return;
+  const requestRevision = async (orderId: string, notes: string): Promise<boolean> => {
+    try {
+      const trimmed = notes.trim();
+      if (!trimmed) {
+        showToast('Notes Required', 'Please specify what needs to be revised.', 'warning');
+        return false;
+      }
+      const res = await fetch(`/api/orders/${orderId}/revision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Revision Error', data.error || 'Failed to submit revision', 'error');
+        return false;
+      }
+      showToast('Revision Requested', `Revision recorded (${data.revisionsRemaining ?? 0} remaining).`, 'info');
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not submit revision request.', 'error');
+      return false;
     }
-    showToast('Revision Requested', `Revision recorded (${data.revisionsRemaining ?? 0} remaining).`, 'info');
-    await refreshPortalData();
   };
 
-  const reportProblem = async (orderId: string, issue: string) => {
-    const res = await fetch(`/api/orders/${orderId}/problem`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category: 'complaint', summary: issue.slice(0, 140), description: issue }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Report Failed', data.error || 'Could not submit issue report.', 'error');
-      return;
+  const reportProblem = async (orderId: string, issue: string): Promise<boolean> => {
+    try {
+      const trimmed = issue.trim();
+      if (!trimmed) {
+        showToast('Details Required', 'Please describe the problem before submitting.', 'warning');
+        return false;
+      }
+      const res = await fetch(`/api/orders/${orderId}/problem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'complaint', summary: trimmed.slice(0, 140), description: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Report Failed', data.error || 'Could not submit issue report.', 'error');
+        return false;
+      }
+      showToast('Incident Logged', 'Your report has been escalated to the owner operations queue.', 'warning');
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not submit issue report.', 'error');
+      return false;
     }
-    showToast('Incident Logged', 'Your report has been escalated to the owner operations queue.', 'warning');
-    await refreshPortalData();
   };
 
-  const verifyPayment = async (paymentId: string, notes?: string) => {
-    const res = await fetch(`/api/admin/payments/${paymentId}/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: notes || 'Owner verified.' }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Verification Failed', data.error || 'Server rejected verification.', 'error');
-      return;
+  const verifyPayment = async (paymentId: string, notes?: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/payments/${paymentId}/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: notes || 'Owner verified.' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Verification Failed', data.error || 'Server rejected verification.', 'error');
+        return false;
+      }
+      showToast('Payment Verified', 'Payment verified atomically and deliverables unlocked.', 'success');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to verify payment.', 'error');
+      return false;
     }
-    showToast('Payment Verified', 'Payment verified atomically and deliverables unlocked.', 'success');
-    await refreshAdminData();
   };
 
-  const verifyPartialPayment = async (paymentId: string, amountReceived: number, notes?: string) => {
-    const res = await fetch(`/api/admin/payments/${paymentId}/owner-confirm`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'CHECK',
-        amount: amountReceived,
-        note: notes || `Partial settlement received ($${amountReceived}). Balance remains due.`,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Update Failed', data.error || 'Failed to record partial payment.', 'error');
-      return;
+  const verifyPartialPayment = async (paymentId: string, amountReceived: number, notes?: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/payments/${paymentId}/owner-confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'CHECK',
+          amount: amountReceived,
+          note: notes || `Partial settlement received ($${amountReceived}). Balance remains due.`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Update Failed', data.error || 'Failed to record partial payment.', 'error');
+        return false;
+      }
+      showToast('Partial Settlement Logged', 'Deliverables remain locked until full invoice balance clears.', 'warning');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to log partial settlement.', 'error');
+      return false;
     }
-    showToast('Partial Settlement Logged', 'Deliverables remain locked until full invoice balance clears.', 'warning');
-    await refreshAdminData();
   };
 
-  const rejectPayment = async (paymentId: string, reason: string) => {
-    const res = await fetch(`/api/admin/payments/${paymentId}/reject`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Rejection Failed', data.error || 'Failed to reject payment.', 'error');
-      return;
+  const rejectPayment = async (paymentId: string, reason: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/payments/${paymentId}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Rejection Failed', data.error || 'Failed to reject payment.', 'error');
+        return false;
+      }
+      showToast('Payment Rejected', reason, 'error');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to reject payment.', 'error');
+      return false;
     }
-    showToast('Payment Rejected', reason, 'error');
-    await refreshAdminData();
   };
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus, quoteAmount?: number): Promise<boolean> => {
@@ -1311,7 +1358,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const saveOrderWorkState = async (orderId: string, payload: OrderWorkStateUpdatePayload) => {
+  const saveOrderWorkState = async (
+    orderId: string,
+    payload: OrderWorkStateUpdatePayload
+  ): Promise<OrderWorkStateSaveResult | null> => {
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/action-log`, {
         method: 'POST',
@@ -1337,7 +1387,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           )
         );
       }
-      return data;
+      return data as OrderWorkStateSaveResult;
     } catch (err: any) {
       showToast('Network Error', err?.message || `Could not save work state for ${orderId}.`, 'error');
       return null;
@@ -1723,35 +1773,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Rule Updated', `${ruleId} mode saved to server (${mode}).`, 'info');
   };
 
-  const decideApproval = async (approvalId: string, decision: 'approved' | 'rejected', notes?: string) => {
+  const decideApproval = async (approvalId: string, decision: 'approved' | 'rejected', notes?: string): Promise<boolean> => {
     const item = approvals.find((a) => a.id === approvalId);
-    if (!item) return;
+    if (!item) return false;
 
-    if (decision === 'approved') {
-      if (item.actionType === 'verify_payment' && item.paymentId) {
-        await verifyPayment(item.paymentId, notes);
+    try {
+      if (decision === 'approved') {
+        if (item.actionType === 'verify_payment' && item.paymentId) {
+          const ok = await verifyPayment(item.paymentId, notes);
+          if (!ok) return false;
+        } else if (item.payload?.jobId) {
+          const res = await fetch(`/api/admin/jobs/${item.payload.jobId}/release`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ force: Boolean(notes) }),
+          });
+          if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            showToast('Release Blocked', d.error || 'Blocking QA checks failed.', 'error');
+            return false;
+          }
+        }
       } else if (item.payload?.jobId) {
-        const res = await fetch(`/api/admin/jobs/${item.payload.jobId}/release`, {
+        const res = await fetch(`/api/admin/jobs/${item.payload.jobId}/send-back`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ force: Boolean(notes) }),
+          body: JSON.stringify({ message: notes || 'Returned by owner review' }),
         });
         if (!res.ok) {
           const d = await res.json().catch(() => ({}));
-          showToast('Release Blocked', d.error || 'Blocking QA checks failed.', 'error');
-          return;
+          showToast('Return Failed', d.error || 'Could not return job for revision.', 'error');
+          return false;
         }
       }
-    } else if (item.payload?.jobId) {
-      await fetch(`/api/admin/jobs/${item.payload.jobId}/send-back`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: notes || 'Returned by owner review' }),
-      });
-    }
 
-    await refreshAdminData();
-    showToast('Decision Recorded', `${approvalId} marked ${decision}.`, decision === 'approved' ? 'success' : 'info');
+      await refreshAdminData();
+      showToast('Decision Recorded', `${approvalId} marked ${decision}.`, decision === 'approved' ? 'success' : 'info');
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not process approval decision.', 'error');
+      return false;
+    }
   };
 
   useEffect(() => {

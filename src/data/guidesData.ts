@@ -43,10 +43,10 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
     title: 'How to Scope an AI & Workflow Automation Project',
     seoTitle: 'AI Workflow Scoping Guide | M R S',
     metaDescription:
-      'Step-by-step checklist and template to scope AI prompts, Make/n8n workflows, sanitized test inputs, and acceptance rules before ordering.',
+      'Step-by-step checklist to scope AI prompts, Make/n8n workflows, admin automation, and CSV rules in 24-48 hours at M R S.',
     category: 'Automation Guides',
     directAnswer:
-      'Start an automation project by documenting the current manual steps, sanitized sample inputs, desired output format, and failure fallback rules. Clear input/output boundaries prevent rework and shorten delivery to 24–48 hours.',
+      'Start an automation, admin ops, or data entry project by documenting manual steps, sanitized sample inputs, desired schema format, and exception fallback rules. Clear input/output boundaries prevent rework and shorten delivery to 24–48 hours.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
     updatedAt: '2026-12-06',
@@ -89,8 +89,14 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         typicalScope: '24–48 hours · Benchmarked outputs',
         recommendedServiceId: 'S-MRS-01',
       },
+      {
+        option: 'Executive Admin & Delegated Ops',
+        bestFor: 'Inbox triage, calendar routing, recurring SOP blocks',
+        typicalScope: 'Daily ongoing · Itemized log',
+        recommendedServiceId: 'S-MRS-10',
+      },
     ],
-    relatedServiceIds: ['S-MRS-01', 'S-MRS-11'],
+    relatedServiceIds: ['S-MRS-01', 'S-MRS-10', 'S-MRS-11'],
     faqs: [
       {
         question: 'Should I share live production API keys in my initial quote brief?',
@@ -101,13 +107,13 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
   },
   {
     slug: 'ats-cv-structure-checklist',
-    title: 'ATS-Compliant CV Formatting Checklist',
+    title: 'ATS-Compliant CV & Technical Writing Checklist',
     seoTitle: 'ATS CV Formatting Checklist | M R S',
     metaDescription:
-      'Practical single-column CV checklist comparing ATS parser compatibility, keyword alignment against real job posts, and editable DOCX/PDF delivery.',
+      'Single-column ATS CV formatting checklist, honest keyword mapping, and technical documentation standards. Delivered in 24-48h.',
     category: 'Career & Writing Guides',
     directAnswer:
-      'An ATS-readable resume uses a clean single-column hierarchy, standard section headings, text-selectable PDF and DOCX formats, and exact terminology mapped honestly from your real experience to the target job posting.',
+      'An ATS-readable resume uses a clean single-column hierarchy, standard headings (Summary, Experience, Skills, Education), text-selectable PDF and DOCX formats, and exact terminology mapped honestly from your supplied history.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
     updatedAt: '2026-12-06',
@@ -124,11 +130,20 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         body: 'Applicant Tracking Systems extract plain text left-to-right and top-to-bottom. Complex multi-column tables, decorative text boxes, and image-embedded skills bars frequently break section detection.',
         steps: [
           'Keep contact details in plain selectable body text, not locked inside header images or SVGs.',
-          'Use conventional section labels: Experience, Skills, Education, Certifications.',
+          'Use conventional section labels only: Summary, Experience, Skills, Education.',
+          'Never include tables, charts, or skill-rating icons inside an ATS-targeted CV.',
           'Verify keywords honestly against 1 to 3 real target job descriptions.',
         ],
         experienceNotePlaceholder:
           '[ADD YOUR OWN EXPERIENCE HERE — Mention common parsing errors you spot when auditing client PDFs with the free M R S ATS Checker.]',
+      },
+      {
+        heading: '2. Brief-to-Draft Technical Documentation Standards',
+        body: 'For technical writing, developer manuals, and API references, keep code blocks, endpoints, and CLI flags untouched while standardizing headings and terminology.',
+        steps: [
+          'Supply existing spec drafts, endpoints, or screenshots in Markdown or plain text.',
+          'All drafts are prepared cleanly and reviewed by Md. Mahbubur Rahman before client delivery.',
+        ],
       },
     ],
     comparisonRows: [
@@ -144,6 +159,12 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         typicalScope: '24–48 hours · 2 revisions included',
         recommendedServiceId: 'S-MRS-06',
       },
+      {
+        option: 'Technical Writing & Documentation',
+        bestFor: 'API reference guides, manuals, and stakeholder proofreading',
+        typicalScope: '2–4 business days · Brief-to-draft review',
+        recommendedServiceId: 'S-MRS-02',
+      },
     ],
     relatedServiceIds: ['S-MRS-06', 'S-MRS-02'],
     faqs: [
@@ -156,13 +177,13 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
   },
   {
     slug: 'domain-dns-gravatar-mapping-guide',
-    title: 'Domain DNS, SSL & Gravatar Custom Mapping Guide',
-    seoTitle: 'Domain DNS & Gravatar Mapping Guide | M R S',
+    title: 'How to Export DNS Zone Files & Map Gravatar Domains Safely',
+    seoTitle: 'DNS Zone Export & Gravatar Guide | M R S',
     metaDescription:
-      'Guide template for configuring CNAME/A records, SSL/TLS routing, SPF/DKIM/DMARC mail records, and Gravatar custom domains without breaking email.',
+      'How to export a DNS zone file before changing nameservers, protect MX/SPF/DKIM/DMARC mail, and verify CNAME mapping with dig.',
     category: 'Web & Identity Guides',
     directAnswer:
-      'Before updating web DNS or mapping a custom domain to Gravatar or Cloudflare, export your active zone file so existing MX, SPF, DKIM, and DMARC records remain intact during cutover.',
+      'Before updating web DNS, changing nameservers, or mapping a custom domain to Gravatar or Cloudflare, always export the complete zone file first so existing MX, SPF, DKIM, and DMARC records remain intact during cutover.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
     updatedAt: '2026-12-06',
@@ -175,12 +196,13 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
     },
     sections: [
       {
-        heading: '1. Audit Live Records Before Editing',
-        body: 'Query live A, MX, NS, and TXT records first so web routing changes do not interrupt transactional or inbox email delivery.',
+        heading: '1. Export Zone File & Use Delegated Access Only',
+        body: 'Query live A, MX, NS, and TXT records and export a rollback copy of your DNS zone file first. Never share root registrar passwords—use delegated registrar collaborator access instead.',
         steps: [
-          'Run a baseline DNS and HTTPS check using the live resolver in /tools.',
-          'Keep MX, SPF, DKIM, and DMARC TXT records untouched when adding a CNAME web alias.',
-          'Verify HTTPS certificate issuance once TTL propagation settles.',
+          'Run a baseline DNS and HTTPS check using the live resolver in /tools or dig.',
+          'Export the complete BIND zone file before making a single edit so instant rollback is possible.',
+          'Preserve MX, SPF, DKIM, and DMARC TXT records when adding A or CNAME records.',
+          'Make one DNS change at a time and confirm propagation + TLS/SSL status before proceeding.',
         ],
         experienceNotePlaceholder:
           '[ADD YOUR OWN EXPERIENCE HERE — Note registrar nuances you have seen with Cloudflare, Namecheap, or GoDaddy CNAME flattening.]',
@@ -194,13 +216,25 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         recommendedServiceId: 'S-MRS-07',
       },
       {
+        option: 'Gravatar Identity Consultation',
+        bestFor: 'Cross-platform developer identity audit & hash linkage',
+        typicalScope: '24 hours · $25 fixed',
+        recommendedServiceId: 'S-GRV-01',
+      },
+      {
+        option: 'Gravatar Profile Personalization',
+        bestFor: 'Bio copy, palette alignment, verified link hierarchy',
+        typicalScope: '24 hours · Quote ($10–$20)',
+        recommendedServiceId: 'S-GRV-02',
+      },
+      {
         option: 'Gravatar Custom Domain Mapping',
         bestFor: 'Routing a personal domain or subdomain directly to your Gravatar profile',
         typicalScope: '12–24 hours · Quote ($15–$30)',
         recommendedServiceId: 'S-GRV-03',
       },
     ],
-    relatedServiceIds: ['S-MRS-07', 'S-GRV-03'],
+    relatedServiceIds: ['S-MRS-07', 'S-GRV-01', 'S-GRV-02', 'S-GRV-03'],
     faqs: [
       {
         question: 'Can I test my domain DNS before placing an order?',
@@ -209,4 +243,156 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
       },
     ],
   },
+  {
+    slug: 'wordpress-management-app-publishing-checklist',
+    title: 'WordPress Maintenance, Remote IT & App Store Release Checklist',
+    seoTitle: 'WordPress, IT & App Release Guide | M R S',
+    metaDescription:
+      'Checklist for invited WordPress admin backups, Core Web Vitals fixes, remote IT session hygiene, and Google Play/App Store releases.',
+    category: 'Systems & Publishing Guides',
+    directAnswer:
+      'Safe website maintenance, remote IT troubleshooting, and app store publishing follow three rules: create a full backup before touching live state, use revocable invited access rather than permanent passwords, and capture a clear change log after release.',
+    author: OWNER_NAME,
+    publishedAt: '2026-12-06',
+    updatedAt: '2026-12-06',
+    isTemplate: true,
+    photoPlaceholder: {
+      alt: 'WordPress backup, Core Web Vitals audit, and App Store release compliance checklist',
+      caption: '[INSERT YOUR OWN PAGESPEED OR RELEASE CHECKLIST SCREENSHOT HERE]',
+      width: 1200,
+      height: 630,
+    },
+    sections: [
+      {
+        heading: '1. Pre-Change Backups & Invited Access',
+        body: 'For WordPress or Blogger maintenance, grant a temporary invited Administrator/Editor account that can be revoked right after handoff, and take a complete database + theme snapshot prior to plugin or SEO changes.',
+        steps: [
+          'Invite the operations email instead of sharing master hosting passwords.',
+          'Capture baseline LCP, CLS, and broken-link diagnostics before optimizing.',
+          'Log every plugin update, snippet edit, or store policy form change for your handover report.',
+        ],
+      },
+      {
+        heading: '2. App Store & Remote IT Diagnostics Prep',
+        body: 'Prepare signed release bundles (AAB/IPA), privacy policy URLs, Data Safety disclosures, or exact OS error screenshots before booking live execution.',
+        steps: [
+          'Link live /privacy and /terms URLs on every Google Play and App Store listing.',
+          'For remote IT sessions, close sensitive banking/private tabs and review the written session scope first.',
+        ],
+      },
+    ],
+    comparisonRows: [
+      {
+        option: 'Website Management (Blogger/WordPress)',
+        bestFor: 'Backups, Core Web Vitals speed, on-page schema, bug fixes',
+        typicalScope: '24–72 hours · $30–$60/hr',
+        recommendedServiceId: 'S-MRS-03',
+      },
+      {
+        option: 'Remote IT Support & Troubleshooting',
+        bestFor: 'Supervised screen diagnostics, OS cleanup, DNS/network repair',
+        typicalScope: 'Within 2–6 hours · $25–$50/hr',
+        recommendedServiceId: 'S-MRS-04',
+      },
+      {
+        option: 'App Store Publishing',
+        bestFor: 'Google Play Console & Apple App Store AAB/IPA compliance',
+        typicalScope: '24–48 hours · $25 fixed',
+        recommendedServiceId: 'S-MRS-05',
+      },
+    ],
+    relatedServiceIds: ['S-MRS-03', 'S-MRS-04', 'S-MRS-05'],
+    faqs: [
+      {
+        question: 'Do I need to share my primary hosting or developer password?',
+        answer:
+          'No. Always use invited collaborator roles on WordPress, Google Play Console, or App Store Connect.',
+      },
+    ],
+  },
+  {
+    slug: 'digital-design-learning-delivery-guide',
+    title: 'Design Brief, Coaching, Curriculum & Streaming Setup Guide',
+    seoTitle: 'Design, Coaching & Learning Guide | M R S',
+    metaDescription:
+      'How to prepare brand copy for SVG design, CS tutoring syllabi, curated learning roadmaps, and IPTV player device setup.',
+    category: 'Creative & Learning Guides',
+    directAnswer:
+      'Get faster creative, tutoring, and setup outcomes by supplying exact brand text and target dimensions upfront, listing specific course milestones for coaching or roadmaps, and naming your exact smart TV or mobile player app.',
+    author: OWNER_NAME,
+    publishedAt: '2026-12-06',
+    updatedAt: '2026-12-06',
+    isTemplate: true,
+    photoPlaceholder: {
+      alt: 'Creative brief, syllabus milestones, and device player compatibility overview',
+      caption: '[INSERT YOUR OWN VECTOR SPEC OR CURRICULUM ROADMAP EXAMPLE HERE]',
+      width: 1200,
+      height: 630,
+    },
+    sections: [
+      {
+        heading: '1. Graphics & Study Curriculum Scoping',
+        body: 'Specify exact display dimensions, SVG vs PNG/PDF print exports, and finalized copy before layout starts. For tutoring or learning packs, note your weekly study hours and target syllabus goals.',
+        steps: [
+          'Provide exact approved headline copy and hex color references if available.',
+          'List current programming/course level and weekly schedule for tailored lesson plans.',
+          'Verify all external learning URLs remain live before final handover.',
+        ],
+      },
+    ],
+    comparisonRows: [
+      {
+        option: 'Peer & Subject Tutoring',
+        bestFor: '1-on-1 React/Node, CS algorithms, and guided debugging',
+        typicalScope: 'Scheduled · ~$16/hr',
+        recommendedServiceId: 'S-MRS-08',
+      },
+      {
+        option: 'Graphics Design',
+        bestFor: 'SVG logos, banners, social kits, print-ready PDFs',
+        typicalScope: '24–48 hours · ~$15/hr',
+        recommendedServiceId: 'S-MRS-09',
+      },
+      {
+        option: 'Online Learning Resources',
+        bestFor: 'Custom weekly syllabi, curated links, practice quizzes',
+        typicalScope: '3–5 business days · $20–$40/hr',
+        recommendedServiceId: 'S-MRS-12',
+      },
+      {
+        option: 'M R S IPTV VIP Pass',
+        bestFor: '1–12 month passes with TiviMate/Smarters setup help',
+        typicalScope: '15–30 min verification',
+        recommendedServiceId: 'S-IPTV-01',
+      },
+    ],
+    relatedServiceIds: ['S-MRS-08', 'S-MRS-09', 'S-MRS-12', 'S-IPTV-01'],
+    faqs: [
+      {
+        question: 'Are source design files included after payment verification?',
+        answer:
+          'Yes. Editable SVG vector files and high-resolution PNG/PDF assets unlock upon verification.',
+      },
+    ],
+  },
 ];
+
+export function getGuideForService(serviceIdOrSlug?: string): GuideTemplateItem {
+  if (!serviceIdOrSlug) return GUIDE_TEMPLATES[0];
+  const target = serviceIdOrSlug.trim().toLowerCase();
+  const matched = GUIDE_TEMPLATES.find((g) =>
+    g.relatedServiceIds.some((id) => id.toLowerCase() === target) ||
+    g.comparisonRows?.some((row) => row.recommendedServiceId.toLowerCase() === target)
+  );
+  if (matched) return matched;
+  if (target.includes('cv') || target.includes('writing')) return GUIDE_TEMPLATES[1];
+  if (target.includes('dns') || target.includes('gravatar') || target.includes('web-setup')) return GUIDE_TEMPLATES[2];
+  if (target.includes('wordpress') || target.includes('management') || target.includes('it-support') || target.includes('app-store')) {
+    return GUIDE_TEMPLATES[3] || GUIDE_TEMPLATES[0];
+  }
+  if (target.includes('design') || target.includes('tutoring') || target.includes('learning') || target.includes('iptv')) {
+    return GUIDE_TEMPLATES[4] || GUIDE_TEMPLATES[0];
+  }
+  return GUIDE_TEMPLATES[0];
+}
+

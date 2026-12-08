@@ -23,6 +23,9 @@ import {
   validateCorsOriginRequest,
 } from '../server/mrs-core/security/origin.js';
 import { buildContentSecurityPolicy } from '../server/mrs-core/security/vibesec.js';
+import { evaluateDraftQuality, parseAndValidateAtsCvJson } from '../server/mrs-core/fulfilment/engine.js';
+import { INITIAL_SERVICES } from '../src/data/servicesData.js';
+import { GUIDE_TEMPLATES, getGuideForService } from '../src/data/guidesData.js';
 
 interface AiMockScenario {
   detectedProvider: string;
@@ -1240,11 +1243,19 @@ async function run() {
     for (const bot of ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'Googlebot']) {
       assert.ok(robotsTxt.includes(bot), `robots.txt must explicitly allow ${bot}`);
     }
+    for (const disallowed of ['Disallow: /portal', 'Disallow: /payment', 'Disallow: /pay', 'Disallow: /admin', 'Disallow: /api/']) {
+      assert.ok(robotsTxt.includes(disallowed), `robots.txt must include ${disallowed}`);
+    }
 
     const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
     assert.equal(sitemapRes.status, 200);
     const sitemapXml = await sitemapRes.text();
-    assert.ok(sitemapXml.includes('<lastmod>') && sitemapXml.includes('/guides') && sitemapXml.includes('/disclosure'));
+    assert.ok(
+      sitemapXml.includes('<lastmod>') &&
+        sitemapXml.includes('/guides/wordpress-management-app-publishing-checklist') &&
+        sitemapXml.includes('/guides/digital-design-learning-delivery-guide') &&
+        sitemapXml.includes('/disclosure')
+    );
 
     console.log('  [PASS] 14. Real Work Engine persistence, order hold/needs-info/workState tracking, deliverables, & SEO');
 
@@ -1314,7 +1325,102 @@ async function run() {
     }
     console.log('  [PASS] 15. Production static routing supports pre-rendered HTML, asset 404s, and client-side deep links');
 
-    console.log('\nALL 15 VERIFICATION TESTS PASSED (15/15).');
+    // -----------------------------------------------------------------------
+    // TEST 16: ATS CV structured JSON + zero-table checks, upload type/size limits, 30-day purge & guide links
+    // -----------------------------------------------------------------------
+    const atsSampleJson = JSON.stringify({
+      candidateName: 'Work Client',
+      headline: 'Backend Software Engineer',
+      summary: 'Experienced backend engineer focusing on Node.js APIs and reliable PostgreSQL data systems.',
+      experience: [
+        {
+          role: 'Software Engineer',
+          company: 'Acme Tech',
+          dates: '2022 - 2025',
+          bullets: ['Maintained REST APIs and automated integration checks.'],
+        },
+      ],
+      skills: ['TypeScript', 'Node.js', 'PostgreSQL'],
+      education: [{ degree: 'BSc Computer Science', institution: 'State University', dates: '2021' }],
+    });
+    const parsedAts = parseAndValidateAtsCvJson(atsSampleJson, 'Work Client');
+    assert.equal(parsedAts.valid, true, 'Structured ATS JSON must parse & render cleanly');
+    assert.ok(parsedAts.markdown && parsedAts.markdown.includes('## Summary') && parsedAts.markdown.includes('## Education'));
+    const atsOrderMock: any = {
+      orderId: 'ORD-ATS-16',
+      serviceId: 'S-MRS-06',
+      clientName: 'Work Client',
+      details: 'Please restructure my resume for backend roles.',
+    };
+    const cleanEval = evaluateDraftQuality(parsedAts.markdown!, atsOrderMock);
+    assert.equal(cleanEval.qa.find((q) => q.id === 'ats_no_tables')?.passed, true);
+    assert.equal(cleanEval.qa.find((q) => q.id === 'ats_no_images')?.passed, true);
+    assert.equal(cleanEval.qa.find((q) => q.id === 'ats_standard_headings')?.passed, true);
+
+    const dirtyDraft = '# Work Client\n## Summary\nDetails\n| Skill | Level |\n| --- | --- |\n| JS | High |\n![photo](x.png)';
+    const dirtyEval = evaluateDraftQuality(dirtyDraft, atsOrderMock);
+    assert.equal(dirtyEval.qa.find((q) => q.id === 'ats_no_tables')?.passed, false, 'Markdown table in CV must fail ats_no_tables');
+    assert.equal(dirtyEval.qa.find((q) => q.id === 'ats_no_images')?.passed, false, 'Image in CV must fail ats_no_images');
+    assert.equal(dirtyEval.qa.find((q) => q.id === 'ats_standard_headings')?.passed, false, 'Missing Experience/Skills/Education must fail');
+
+    // Upload validation checks: disallowed extension + oversized (>5 MB) rejection
+    const badExtRes = await api('POST', '/api/uploads', {
+      name: 'malware.exe',
+      base64Content: Buffer.from('MZtest').toString('base64'),
+    });
+    assert.equal(badExtRes.status, 400, 'Disallowed executable upload must fail with 400');
+
+    const bigPayloadRes = await api('POST', '/api/uploads', {
+      name: 'oversized.pdf',
+      base64Content: Buffer.alloc(5 * 1024 * 1024 + 512, 0x41).toString('base64'),
+    });
+    assert.equal(bigPayloadRes.status, 400, 'File larger than 5 MB must fail with 400');
+
+    const okUploadRes = await api('POST', '/api/uploads', {
+      name: 'resume.pdf',
+      base64Content: Buffer.from('%PDF-1.4 clean content').toString('base64'),
+    });
+    assert.equal(okUploadRes.status, 201, 'Valid PDF upload under 5 MB must succeed');
+
+    const orderBadFileRes = await api(
+      'POST',
+      `/api/orders/${oWork.order.id}/files`,
+      { fileName: 'script.sh', base64Data: Buffer.from('echo hi').toString('base64') },
+      oWork.token
+    );
+    assert.equal(orderBadFileRes.status, 400, 'Disallowed order file extension must fail with 400');
+
+    // 30-day upload retention purge via cron tick
+    const oldDate = new Date(Date.now() - 32 * 86400_000).toISOString();
+    await store.set('uploads', 'DOC-OLD-PURGE', {
+      docId: 'DOC-OLD-PURGE',
+      name: 'old.pdf',
+      uploadedAt: oldDate,
+      retainAfter30Days: false,
+    });
+    await store.set('uploads', 'DOC-OLD-KEEP', {
+      docId: 'DOC-OLD-KEEP',
+      name: 'keep.pdf',
+      uploadedAt: oldDate,
+      retainAfter30Days: true,
+    });
+    const purgeTickRes = await api('POST', '/api/cron/tick', {});
+    assert.equal(purgeTickRes.status, 200);
+    assert.equal(await store.get('uploads', 'DOC-OLD-PURGE'), null, 'Non-retained upload > 30 days must be purged');
+    assert.ok(await store.get('uploads', 'DOC-OLD-KEEP'), 'Explicitly retained upload > 30 days must persist');
+
+    // Bidirectional mapping: every catalog service resolves to a guide that links back to it
+    for (const svc of INITIAL_SERVICES) {
+      const guide = getGuideForService(svc.serviceId || svc.slug);
+      assert.ok(
+        guide.relatedServiceIds.includes(svc.serviceId),
+        `Guide ${guide.slug} must bidirectionally include ${svc.serviceId}`
+      );
+      assert.ok(GUIDE_TEMPLATES.some((g) => g.slug === guide.slug));
+    }
+    console.log('  [PASS] 16. ATS JSON + QA checks, 5 MB/ext upload validation, 30-day retention purge, & bidirectional guide mapping');
+
+    console.log('\nALL 16 VERIFICATION TESTS PASSED (16/16).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

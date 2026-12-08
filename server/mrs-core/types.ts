@@ -63,8 +63,22 @@ export type OrderState =
   | 'closed'
   | 'cancelled';
 
-import type { FulfilmentJobState, OrderWorkState } from '../../shared/orderWorkState.js';
-export type { FulfilmentJobState, OrderWorkState };
+import type {
+  FulfilmentJobState,
+  OrderWorkState,
+  OrderWorkStateTask,
+  OrderWorkAiTriageResult,
+  OrderWorkStateLogEntry,
+  OrderWorkStateUpdatePayload,
+} from '../../shared/orderWorkState.js';
+export type {
+  FulfilmentJobState,
+  OrderWorkState,
+  OrderWorkStateTask,
+  OrderWorkAiTriageResult,
+  OrderWorkStateLogEntry,
+  OrderWorkStateUpdatePayload,
+};
 
 export interface OrderRecord {
   id: string; // ORD-YYMM-NNNN
@@ -318,26 +332,10 @@ export interface FulfilmentJob {
   ownerTasks?: string[];
   questionsForClient?: string[];
   workingDraft?: string;
-  executionTasks?: Array<{
-    id: string;
-    title: string;
-    mode: 'DIRECT' | 'GUIDED' | 'TOOL_ASSISTED' | 'TEAM_HANDOFF';
-    status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
-    doneCondition: string;
-    estimatedMinutes: number;
-    completed: boolean;
-    orderIndex: number;
-    completedAt?: string;
-  }>;
+  executionTasks?: OrderWorkStateTask[];
   universalChecks?: Record<string, boolean>;
   serviceChecks?: Record<string, boolean>;
-  aiTriageResult?: {
-    isComplete?: boolean;
-    missingFields?: string[];
-    complexity?: string;
-    threeLineSummary?: string;
-    riskFlags?: string[];
-  };
+  aiTriageResult?: OrderWorkAiTriageResult;
   changeLogs?: Array<{ id: string; timestamp: string; action: string; reason: string; operator: string }>;
   revisionCount?: number;
   checkpointApproved?: boolean;

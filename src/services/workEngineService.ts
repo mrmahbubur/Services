@@ -89,15 +89,13 @@ export function isClientOwnedDeliverable(serviceId: string): boolean {
 // -----------------------------------------------------------------------------
 // SECTION 7A.1: THE FOUR EXECUTION MODES
 // -----------------------------------------------------------------------------
-export type ExecutionMode = 'DIRECT' | 'GUIDED' | 'TOOL_ASSISTED' | 'TEAM_HANDOFF';
-
-export type TaskCompletionStatus =
-  | 'PENDING'
-  | 'IN_PROGRESS'
-  | 'COMPLETED'
-  | 'COMPLETED (client action confirmed)'
-  | 'PENDING CLIENT ACTION'
-  | 'PENDING TEAM';
+import type {
+  OrderExecutionMode,
+  OrderExecutionTaskStatus,
+  OrderWorkStateTask,
+} from '../../shared/orderWorkState';
+export type ExecutionMode = OrderExecutionMode;
+export type TaskCompletionStatus = OrderExecutionTaskStatus;
 
 export interface ServiceCapabilityDetail {
   serviceId: string;
@@ -139,18 +137,7 @@ export interface InputAuditResult {
   suggestedClientPrompt?: string;
 }
 
-export interface ExecutionTask {
-  id: string;
-  title: string;
-  mode: ExecutionMode;
-  status: TaskCompletionStatus;
-  doneCondition: string;
-  estimatedMinutes: number;
-  completed: boolean;
-  orderIndex: number;
-  clientGuidanceSteps?: string[];
-  evidenceReceived?: string;
-}
+export type ExecutionTask = OrderWorkStateTask;
 
 export interface ExecutionPlan {
   tasks: ExecutionTask[];

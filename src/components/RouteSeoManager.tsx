@@ -124,8 +124,10 @@ export const RouteSeoManager: React.FC = () => {
         (s) => s.slug === idOrSlug || s.id === idOrSlug || s.serviceId?.toUpperCase() === idOrSlug.toUpperCase()
       );
       if (svc) {
-        title = `${svc.name} (${svc.serviceId}) | M R S`;
-        description = svc.shortDescription.slice(0, 158);
+        const baseTitle = `${svc.name} | M R S`;
+        title = baseTitle.length <= 60 ? baseTitle : `${svc.name.slice(0, 51).trim()} | M R S`;
+        const summaryPrefix = `${svc.shortDescription.replace(/\.+$/, '')}, ${svc.typicalTurnaround}, ${svc.rateUSD}. Order at M R S.`;
+        description = summaryPrefix.length <= 155 ? summaryPrefix : `${svc.shortDescription.slice(0, 152).trim()}...`.slice(0, 155);
         canonicalUrl = `${baseUrl}/services/${svc.slug || svc.id}`;
         const numericPrice = svc.fixedPriceUSD ?? svc.minPriceUSD;
         const visibleReviews = reviews.filter((r) => r.serviceId === svc.serviceId && r.visible);
@@ -136,6 +138,7 @@ export const RouteSeoManager: React.FC = () => {
           serviceType: svc.category,
           description: svc.shortDescription,
           url: canonicalUrl,
+          areaServed: 'Worldwide',
           image: OG_IMAGE_ABSOLUTE_URL,
           provider: { '@id': `${baseUrl}/#organization` },
         };

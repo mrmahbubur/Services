@@ -6,7 +6,7 @@ import { CATALOG_LAST_UPDATED_DISPLAY, OWNER_EMAIL } from '../data/siteMetadata'
 import { SPONSOR_SUPPORT_LINKS } from '../data/sponsorsData';
 
 export const DisclosurePage: React.FC = () => {
-  const { theme } = useApp();
+  const { theme, t } = useApp();
   const isDark = theme === 'dark';
 
   return (
@@ -22,18 +22,18 @@ export const DisclosurePage: React.FC = () => {
         }`}
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>Return to Home</span>
+        <span>{t.disclosure.backHome}</span>
       </Link>
 
       <header className="space-y-2">
         <span className="text-xs font-mono font-bold text-pink-500 uppercase tracking-wider block">
-          Transparency &amp; Partner Policy
+          {t.disclosure.eyebrow}
         </span>
         <h1 className="font-heading font-extrabold text-2xl sm:text-4xl tracking-tight">
-          Advertising &amp; Sponsored Links Disclosure
+          {t.disclosure.title}
         </h1>
         <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-          How M R S funds free public diagnostic tools using clearly labeled sponsored partner links.
+          {t.disclosure.subtitle}
         </p>
       </header>
 
@@ -47,7 +47,7 @@ export const DisclosurePage: React.FC = () => {
         <section className="space-y-2">
           <h2 className={`font-heading font-bold text-base flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
             <HeartHandshake className="w-4 h-4 text-pink-500 shrink-0" />
-            <span>1. Why Sponsored Links Appear on M R S</span>
+            <span>{t.disclosure.section1Title}</span>
           </h2>
           <p>
             M R S provides free public utilities in our{' '}
@@ -62,7 +62,7 @@ export const DisclosurePage: React.FC = () => {
         <section className="space-y-2">
           <h2 className={`font-heading font-bold text-base flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
             <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>2. Clear Labeling &amp; Editorial Independence</span>
+            <span>{t.disclosure.section2Title}</span>
           </h2>
           <p>
             Every third-party sponsor or affiliate outbound link on M R S is marked with <code>rel="sponsored noopener noreferrer"</code> and placed inside an explicitly labeled <strong>Sponsored Partner</strong> container. Compensation from visiting a partner offer may generate referral or advertising revenue for M R S, at zero extra cost to visitors.
@@ -74,7 +74,7 @@ export const DisclosurePage: React.FC = () => {
 
         <section className="space-y-3">
           <h2 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            3. Active Sponsored Placements ({SPONSOR_SUPPORT_LINKS.length})
+            {t.disclosure.section3Title} ({SPONSOR_SUPPORT_LINKS.length})
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             {SPONSOR_SUPPORT_LINKS.map((ad) => (
@@ -94,7 +94,7 @@ export const DisclosurePage: React.FC = () => {
                   rel="sponsored noopener noreferrer"
                   className="inline-flex items-center gap-1 text-cyan-500 hover:underline font-mono text-[11px] shrink-0"
                 >
-                  <span>Visit</span>
+                  <span>{t.sponsors.visitPartner}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
@@ -104,7 +104,7 @@ export const DisclosurePage: React.FC = () => {
 
         <section className="space-y-2">
           <h2 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            4. Questions Regarding Partnerships
+            {t.disclosure.section4Title}
           </h2>
           <p>
             For questions about any partner link, sponsored placement, or advertising compliance, contact the operations desk directly at{' '}

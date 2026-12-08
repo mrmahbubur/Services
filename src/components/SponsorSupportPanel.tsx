@@ -126,7 +126,7 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
 
   return (
     <section
-      aria-label="Sponsored Support Partners"
+      aria-label={t.sponsors.sectionAriaLabel}
       className={`p-5 sm:p-6 rounded-2xl border space-y-4 ${
         isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
       }`}

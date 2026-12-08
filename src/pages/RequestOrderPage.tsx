@@ -119,8 +119,8 @@ export const RequestOrderPage: React.FC = () => {
 
   const handleSubmitOrder = async () => {
     if (!clientName.trim() || !clientEmail.trim() || !projectDetails.trim()) return;
-    if ((timingMode === 'mode_a' || timingMode === 'mode_b') && !agreementChecked) {
-      showToast('Agreement Required', 'Please accept the payment terms before submitting', 'warning');
+    if (!agreementChecked) {
+      showToast('Agreement Required', 'Please accept the Terms of Service & Privacy Policy before submitting', 'warning');
       return;
     }
 
@@ -477,7 +477,7 @@ export const RequestOrderPage: React.FC = () => {
                 onFilesChange={handleSecureFilesChange}
                 isDark={isDark}
                 maxFiles={6}
-                maxSizeBytes={25 * 1024 * 1024}
+                maxSizeBytes={5 * 1024 * 1024}
               />
             </div>
 
@@ -607,7 +607,15 @@ export const RequestOrderPage: React.FC = () => {
                   className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-400 mt-0.5 shrink-0"
                 />
                 <span className={`text-[11px] font-medium leading-snug ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                  I agree to pay within 7 days of delivery. Final files and source assets are released after payment verification (Agreement v2.4).
+                  I agree to the{' '}
+                  <Link to="/terms" target="_blank" className="text-cyan-400 underline font-semibold">
+                    Terms of Service
+                  </Link>{' '}
+                  and{' '}
+                  <Link to="/privacy" target="_blank" className="text-cyan-400 underline font-semibold">
+                    Privacy Policy
+                  </Link>{' '}
+                  (including 30-day upload retention, AI-assisted drafting with owner review, and payment verification rules).
                 </span>
               </label>
             </div>

@@ -1563,8 +1563,9 @@ export const ClientPortalPage: React.FC = () => {
               </button>
               <button
                 disabled={!revisionNotes.trim()}
-                onClick={() => {
-                  requestRevision(revisionModalDeliv.orderId, revisionNotes.trim());
+                onClick={async () => {
+                  const ok = await requestRevision(revisionModalDeliv.orderId, revisionNotes.trim());
+                  if (!ok) return;
                   setRevisionModalDeliv(null);
                   setRevisionNotes('');
                 }}
@@ -1638,10 +1639,10 @@ export const ClientPortalPage: React.FC = () => {
               </button>
               <button
                 disabled={!problemDescription.trim()}
-                onClick={() => {
-                  if (problemModalOrderId) {
-                    reportProblem(problemModalOrderId, `[${problemCategory}] ${problemDescription.trim()}`);
-                  }
+                onClick={async () => {
+                  if (!problemModalOrderId) return;
+                  const ok = await reportProblem(problemModalOrderId, `[${problemCategory}] ${problemDescription.trim()}`);
+                  if (!ok) return;
                   setProblemModalOrderId(null);
                   setProblemDescription('');
                 }}

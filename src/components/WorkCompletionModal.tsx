@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { OrderRecord, ServiceItem } from '../types';
+import { OrderRecord, ServiceItem, OrderWorkAiTriageResult } from '../types';
 import {
   buildWorkOrder,
   auditInputs,
@@ -134,13 +134,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   const [changeLogs, setChangeLogs] = useState<ChangeLogEntry[]>([]);
   const [newLogAction, setNewLogAction] = useState('');
   const [runningAiTriage, setRunningAiTriage] = useState(false);
-  const [aiTriageResult, setAiTriageResult] = useState<{
-    isComplete?: boolean;
-    missingFields?: string[];
-    complexity?: string;
-    threeLineSummary?: string;
-    riskFlags?: string[];
-  } | null>(null);
+  const [aiTriageResult, setAiTriageResult] = useState<OrderWorkAiTriageResult | null>(null);
   const [runningAiDraft, setRunningAiDraft] = useState(false);
   const [runningEngineJob, setRunningEngineJob] = useState(false);
   const [savingWorkState, setSavingWorkState] = useState(false);

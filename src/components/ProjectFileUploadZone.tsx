@@ -52,7 +52,7 @@ export const ProjectFileUploadZone: React.FC<ProjectFileUploadZoneProps> = ({
   onFilesChange,
   files,
   maxFiles = 6,
-  maxSizeBytes = 25 * 1024 * 1024,
+  maxSizeBytes = 5 * 1024 * 1024,
   isDark = true,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -71,15 +71,16 @@ export const ProjectFileUploadZone: React.FC<ProjectFileUploadZoneProps> = ({
       }
 
       const added: SecureDocumentRecord[] = [];
+      const allowedExts = new Set(['pdf', 'docx', 'doc', 'txt', 'md', 'csv', 'json', 'png', 'jpg', 'jpeg', 'zip']);
       for (const file of incoming) {
         if (file.size > maxSizeBytes) {
-          setErrorMessage(`"${file.name}" exceeds the maximum allowed size of 25 MB.`);
+          setErrorMessage(`"${file.name}" exceeds the maximum allowed size of ${Math.round(maxSizeBytes / (1024 * 1024))} MB.`);
           continue;
         }
 
         const ext = file.name.split('.').pop()?.toLowerCase() || '';
-        if (['exe', 'bat', 'sh', 'vbs', 'scr', 'cmd', 'ps1', 'msi', 'dll', 'js'].includes(ext)) {
-          setErrorMessage(`File "${file.name}" has an executable extension and was blocked by security policy.`);
+        if (!ext || !allowedExts.has(ext)) {
+          setErrorMessage(`File "${file.name}" has an unsupported format. Allowed: PDF, DOCX, DOC, TXT, MD, CSV, JSON, PNG, JPG, ZIP.`);
           continue;
         }
 
@@ -213,7 +214,7 @@ export const ProjectFileUploadZone: React.FC<ProjectFileUploadZoneProps> = ({
               {isDragging ? 'Drop files here to upload' : 'Drop project files here, or browse local device'}
             </p>
             <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              Supports PDF, DOCX, ZIP, PNG, JPG, Markdown, JSON, CSV (up to 25 MB per file)
+              Supports PDF, DOCX, DOC, TXT, MD, CSV, JSON, PNG, JPG, ZIP (up to 5 MB per file; deleted after 30 days unless retention requested)
             </p>
           </div>
 

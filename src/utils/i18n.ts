@@ -165,6 +165,7 @@ export const translations = {
       },
     },
     sponsors: {
+      sectionAriaLabel: 'Sponsored Support Partners',
       compactHeading: 'Sponsored Partner Links (Keeps M R S Free Tools Online)',
       disclosureLink: 'Advertising disclosure',
       readDisclosureLink: 'Read our advertising disclosure',
@@ -172,8 +173,22 @@ export const translations = {
       defaultTitle: 'Sponsored Partners Supporting Free M R S Tools',
       defaultSubtitle:
         'Visiting our verified sponsors keeps the ATS checker, DNS lookup, proofreader, and service matchmaker completely free.',
+      aboutTitle: 'Sponsored Community & Free Support Links',
+      aboutSubtitle:
+        'Featured support links synced with gravatar.com/mrxshahin helping keep M R S community tools and guides free.',
       paidPartnersBadge: 'Sponsored · Paid Partners',
       sponsoredTag: 'Sponsored',
+      visitPartner: 'Visit',
+    },
+    disclosure: {
+      backHome: 'Return to Home',
+      eyebrow: 'Transparency & Partner Policy',
+      title: 'Advertising & Sponsored Links Disclosure',
+      subtitle: 'How M R S funds free public diagnostic tools using clearly labeled sponsored partner links.',
+      section1Title: '1. Why Sponsored Links Appear on M R S',
+      section2Title: '2. Clear Labeling & Editorial Independence',
+      section3Title: '3. Active Sponsored Placements',
+      section4Title: '4. Questions Regarding Partnerships',
     },
   },
   bn: {
@@ -342,6 +357,7 @@ export const translations = {
       },
     },
     sponsors: {
+      sectionAriaLabel: 'স্পনসরড সাপোর্ট পার্টনার',
       compactHeading: 'স্পনসরড পার্টনার লিংক (এম আর এস ফ্রি টুলস সচল রাখতে সহায়ক)',
       disclosureLink: 'বিজ্ঞাপন নীতিমালা',
       readDisclosureLink: 'আমাদের বিজ্ঞাপন ও পার্টনার নীতি পড়ুন',
@@ -349,8 +365,22 @@ export const translations = {
       defaultTitle: 'এম আর এস ফ্রি টুলসের সহায়ক স্পনসরড পার্টনার',
       defaultSubtitle:
         'আমাদের যাচাইকৃত স্পনসরদের ভিজিট করলে এটিএস চেকার, ডিএনএস লুকআপ ও প্রুফরিডার সবার জন্য সম্পূর্ণ বিনামূল্যে সচল থাকে।',
+      aboutTitle: 'স্পনসরড কমিউনিটি ও ফ্রি সাপোর্ট লিংক',
+      aboutSubtitle:
+        'এম আর এস কমিউনিটি টুলস ও গাইডগুলো সবার জন্য ফ্রি রাখতে সহায়তাকারী gravatar.com/mrxshahin অনুমোদিত পার্টনার লিংকসমূহ।',
       paidPartnersBadge: 'স্পনসরড · পেইড পার্টনার',
       sponsoredTag: 'স্পনসরড',
+      visitPartner: 'ভিজিট করুন',
+    },
+    disclosure: {
+      backHome: 'হোমে ফিরে যান',
+      eyebrow: 'স্বচ্ছতা ও পার্টনার নীতিমালা',
+      title: 'বিজ্ঞাপন ও স্পনসরড লিংক ডিসক্লোজার',
+      subtitle: 'স্পষ্টভাবে চিহ্নিত স্পনসরড পার্টনার লিংকের মাধ্যমে এম আর এস ফ্রি টুলস পরিচালনার স্বচ্ছ নীতি।',
+      section1Title: '১. কেন এম আর এস-এ স্পনসরড লিংক প্রদর্শিত হয়',
+      section2Title: '২. স্পষ্ট লেবেলিং ও সম্পাদকীয় স্বাধীনতা',
+      section3Title: '৩. সক্রিয় স্পনসরড প্লেসমেন্টসমূহ',
+      section4Title: '৪. পার্টনারশিপ সংক্রান্ত প্রশ্ন',
     },
   }
 };
