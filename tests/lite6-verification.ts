@@ -1111,6 +1111,7 @@ async function run() {
     );
     assert.equal(execEngineRes.status, 200);
     assert.equal(execEngineRes.data.success, true);
+    assert.ok(execEngineRes.data.order?.workState, 'execute-engine must return updated order with workState for client sync');
 
     const saveWorkRes = await api(
       'POST',
@@ -1157,6 +1158,7 @@ async function run() {
       adminToken
     );
     assert.equal(pubDelivRes.status, 201);
+    assert.equal(pubDelivRes.data.order?.state, 'delivered', 'deliverables publish must return updated order');
     const delivId = pubDelivRes.data.deliverable.id as string;
 
     // Locked check -> 402
@@ -1295,11 +1297,15 @@ async function run() {
           assert.ok(dlBody.includes('SPA_SHELL'), `Deep link ${deepLink} must serve SPA index.html`);
         }
 
-        // 3. Real asset succeeds while missing asset returns 404 (not HTML)
+        // 3. Real asset succeeds while missing asset & malformed paths return 404/400 (never 500)
         const realAsset = await fetch(`${staticBase}/assets/bundle.js`);
         assert.equal(realAsset.status, 200);
         const missingAsset = await fetch(`${staticBase}/assets/missing-chunk.js`);
         assert.equal(missingAsset.status, 404, 'Missing static asset must return 404, not SPA HTML');
+        const malformedPct = await fetch(`${staticBase}/%E0%A4%A`);
+        assert.equal(malformedPct.status, 400, 'Malformed URI encoding must return 400');
+        const nullBytePath = await fetch(`${staticBase}/portal%00test`);
+        assert.equal(nullBytePath.status, 400, 'Null-byte path must return 400');
       } finally {
         await new Promise<void>((resolve) => staticSrv.close(() => resolve()));
       }

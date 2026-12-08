@@ -36,8 +36,8 @@ export const Footer: React.FC = () => {
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
-          {/* Official Brand Logo & Tagline */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-8">
+          {/* Official Brand Logo & Summary */}
           <div className="space-y-3">
             <Link to="/" className="inline-block">
               <BrandLogo size="md" />
@@ -46,7 +46,7 @@ export const Footer: React.FC = () => {
               {t.tagline}
             </p>
             <p className="text-xs leading-relaxed text-[var(--color-muted)]">
-              Professional automation, specialized digital engineering, ATS CV re-writing, and high-definition IPTV services.
+              {t.footer.brandSummary}
             </p>
             <div className="flex items-center gap-2 text-xs text-[var(--color-success)] font-medium">
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -58,7 +58,7 @@ export const Footer: React.FC = () => {
           </div>
 
           {/* Solution Categories */}
-          <div>
+          <nav aria-label={t.footer.solutionsHeading}>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
               {t.footer.solutionsHeading}
             </h4>
@@ -89,10 +89,10 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
             </ul>
-          </div>
+          </nav>
 
-          {/* Public & Legal */}
-          <div>
+          {/* Information & Legal */}
+          <nav aria-label={t.footer.infoHeading}>
             <h4 className="text-xs font-bold uppercase tracking-wider mb-3 text-[var(--color-text)]">
               {t.footer.infoHeading}
             </h4>
@@ -143,7 +143,7 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
             </ul>
-          </div>
+          </nav>
 
           {/* Direct Operations Desk & Verified Profiles */}
           <div>
@@ -155,7 +155,7 @@ export const Footer: React.FC = () => {
                 href={`mailto:${settings.ownerEmail}`}
                 className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
               >
-                <Mail className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
+                <Mail className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" aria-hidden="true" />
                 <span>{settings.ownerEmail}</span>
               </a>
               <a
@@ -164,7 +164,7 @@ export const Footer: React.FC = () => {
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
               >
-                <Calendar className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
+                <Calendar className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" aria-hidden="true" />
                 <span>{t.bookCall}</span>
               </a>
               {VERIFIED_SOCIAL_PROFILES.map((profile) => {
@@ -184,7 +184,7 @@ export const Footer: React.FC = () => {
                     rel="noopener noreferrer"
                     className="flex items-center gap-2 hover:text-[var(--color-accent)] transition-colors"
                   >
-                    <Icon className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
+                    <Icon className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" aria-hidden="true" />
                     <span>
                       {profile.label} ({profile.handle})
                     </span>
@@ -198,33 +198,33 @@ export const Footer: React.FC = () => {
                 to="/portal"
                 className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[var(--color-accent)] hover:underline"
               >
-                <Lock className="w-3 h-3" />
+                <Lock className="w-3 h-3" aria-hidden="true" />
                 <span>{t.footer.portalLink}</span>
               </Link>
             </div>
           </div>
         </div>
 
-        {/* Accepted Payment Methods Strip (clean typography) */}
-        <div className="pt-6 border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-4 text-xs">
+        {/* Accepted Payment Methods & Legal Attribution */}
+        <div className="pt-6 border-t border-[var(--color-border)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 text-xs">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold text-[var(--color-text)]">{t.footer.paymentMethodsLabel}:</span>
-            <span>bKash Personal</span>
+            <span>{t.footer.paymentMethods.bkash}</span>
             <span aria-hidden="true">·</span>
-            <span>Nagad Personal</span>
+            <span>{t.footer.paymentMethods.nagad}</span>
             <span aria-hidden="true">·</span>
-            <span>Payoneer</span>
+            <span>{t.footer.paymentMethods.payoneer}</span>
             <span aria-hidden="true">·</span>
-            <span>Skrill</span>
+            <span>{t.footer.paymentMethods.skrill}</span>
             {settings.cryptoEnabled && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>Binance Pay</span>
+                <span>{t.footer.paymentMethods.binance}</span>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-[var(--color-muted)]">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)]">
             <span>{t.footer.coordinatedBy}</span>
             <span aria-hidden="true">·</span>
             <p>© {new Date().getFullYear()} M R S. {t.footerRights}</p>

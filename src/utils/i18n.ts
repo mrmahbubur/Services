@@ -74,6 +74,8 @@ export const translations = {
       browseServices: 'Browse Services',
     },
     footer: {
+      brandSummary:
+        'Professional automation, specialized digital engineering, ATS CV re-writing, and high-definition IPTV services.',
       solutionsHeading: 'Solutions',
       infoHeading: 'Information & Terms',
       deskHeading: 'Executive Operations Desk',
@@ -96,6 +98,13 @@ export const translations = {
       verifiedBadge: 'Verified remittances & SLA delivery',
       catalogUpdated: 'Catalog updated',
       paymentMethodsLabel: 'Payment Methods',
+      paymentMethods: {
+        bkash: 'bKash Personal',
+        nagad: 'Nagad Personal',
+        payoneer: 'Payoneer',
+        skrill: 'Skrill',
+        binance: 'Binance Pay',
+      },
       coordinatedBy: 'Coordinated by Camellia, M R S AI assistant',
     },
     guides: {
@@ -231,6 +240,8 @@ export const translations = {
       browseServices: 'সেবাসমূহ দেখুন',
     },
     footer: {
+      brandSummary:
+        'পেশাদার এআই অটোমেশন, বিশেষায়িত ডিজিটাল ইঞ্জিনিয়ারিং, এটিএস সিভি অপটিমাইজেশন এবং হাই-ডেফিনিশন আইপিটিভি সেবা।',
       solutionsHeading: 'সেবাসমূহ',
       infoHeading: 'তথ্য ও নীতিমালা',
       deskHeading: 'অপারেশনস ডেস্ক',
@@ -253,6 +264,13 @@ export const translations = {
       verifiedBadge: 'যাচাইকৃত পেমেন্ট ও সময়মতো ডেলিভারি',
       catalogUpdated: 'ক্যাটালগ আপডেট',
       paymentMethodsLabel: 'পেমেন্ট মাধ্যম',
+      paymentMethods: {
+        bkash: 'বিকাশ পার্সোনাল',
+        nagad: 'নগদ পার্সোনাল',
+        payoneer: 'পেওনিয়ার',
+        skrill: 'স্ক্রিল',
+        binance: 'বাইন্যান্স পে',
+      },
       coordinatedBy: 'পরিচালনায় ক্যামেলিয়া, এম আর এস এআই সহকারী',
     },
     guides: {

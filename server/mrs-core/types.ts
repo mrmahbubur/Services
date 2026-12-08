@@ -63,6 +63,15 @@ export type OrderState =
   | 'closed'
   | 'cancelled';
 
+export interface OrderWorkState {
+  activeStage: number;
+  jobState: FulfilmentJob['state'];
+  summary?: string;
+  checkpointApproved?: boolean;
+  revisionCount?: number;
+  updatedAt: string;
+}
+
 export interface OrderRecord {
   id: string; // ORD-YYMM-NNNN
   orderId: string;
@@ -81,14 +90,7 @@ export interface OrderRecord {
   infoRequestNote?: string;
   isClockPaused?: boolean;
   clockPauseReason?: string;
-  workState?: {
-    activeStage: number;
-    jobState: FulfilmentJob['state'];
-    summary?: string;
-    checkpointApproved?: boolean;
-    revisionCount?: number;
-    updatedAt: string;
-  };
+  workState?: OrderWorkState;
   closedAt?: string;
   details: string;
   quoteAmount: number;

@@ -5,6 +5,7 @@ import {
   Language,
   ServiceItem,
   OrderRecord,
+  OrderWorkState,
   OrderStatus,
   PaymentRecord,
   SubscriptionRecord,
@@ -1190,30 +1191,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus, quoteAmount?: number) => {
+    let returnedOrder: any = null;
     if (quoteAmount && quoteAmount > 0) {
       const res = await fetch(`/api/admin/orders/${orderId}/quote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amountUSD: quoteAmount }),
       });
+      const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
         showToast('Quote Update Failed', d.error || 'Server error updating quote.', 'error');
         return;
       }
+      returnedOrder = d.order;
     } else if (status === 'CANCELLED') {
-      await fetch(`/api/admin/orders/${orderId}/cancel`, { method: 'POST' });
+      const res = await fetch(`/api/admin/orders/${orderId}/cancel`, { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Cancellation Failed', d.error || 'Server error cancelling order.', 'error');
+        return;
+      }
+      returnedOrder = d.order;
     } else {
       const res = await fetch(`/api/admin/orders/${orderId}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
+      const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
         showToast('Status Update Failed', d.error || 'Server error updating order status.', 'error');
         return;
       }
+      returnedOrder = d.order;
+    }
+    if (returnedOrder) {
+      const adaptedOrder = adaptServerOrder(returnedOrder);
+      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? adaptedOrder : o)));
     }
     showToast('Order Updated', `Order ${orderId} updated (${status}).`, 'info');
     await refreshAdminData();
@@ -1297,13 +1311,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
-    if (data?.orderWorkState) {
+    const workStateSummary = data?.orderWorkState as OrderWorkState | undefined;
+    if (workStateSummary) {
       setAllOrders((prev) =>
         prev.map((o) =>
           o.orderId === orderId
             ? {
                 ...o,
-                workState: data.orderWorkState,
+                workState: workStateSummary,
                 ...(typeof payload.revisionCount === 'number' ? { revisionsUsed: payload.revisionCount } : {}),
               }
             : o
@@ -1324,9 +1339,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast('Work Engine Blocked', data.error || 'Could not execute order work engine.', 'warning');
         return { success: false, error: data.error || 'Execution blocked' };
       }
-      if (data.workState) {
+      if (data.order) {
+        const updatedOrder = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updatedOrder : o)));
+      } else if (data.workState) {
+        const nextWorkState = data.workState as OrderWorkState;
         setAllOrders((prev) =>
-          prev.map((o) => (o.orderId === orderId ? { ...o, workState: data.workState } : o))
+          prev.map((o) => (o.orderId === orderId ? { ...o, workState: nextWorkState } : o))
         );
       }
       await refreshAdminData();
@@ -1377,6 +1396,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!res.ok) {
       showToast('Delivery Failed', data.error || 'Could not publish deliverable to server.', 'error');
       return;
+    }
+    if (data.order) {
+      const updatedOrder = adaptServerOrder(data.order);
+      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updatedOrder : o)));
+    }
+    if (data.deliverable) {
+      const adaptedDeliverable = adaptServerDeliverable(data.deliverable);
+      setAllDeliverables((prev) => [adaptedDeliverable, ...prev.filter((d) => d.id !== adaptedDeliverable.id)]);
     }
     showToast(
       'Work Delivered',
