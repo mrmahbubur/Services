@@ -15,11 +15,13 @@ interface SponsorSupportPanelProps {
 export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
   placement = 'all',
   compact = false,
-  title = 'Sponsored Partners Supporting Free M R S Tools',
-  subtitle = 'Visiting our verified sponsors keeps the ATS checker, DNS lookup, proofreader, and service matchmaker completely free.',
+  title,
+  subtitle,
 }) => {
-  const { theme } = useApp();
+  const { theme, t } = useApp();
   const isDark = theme === 'dark';
+  const resolvedTitle = title || t.sponsors.defaultTitle;
+  const resolvedSubtitle = subtitle || t.sponsors.defaultSubtitle;
 
   const fallbackItems: SponsorAdItem[] =
     placement === 'all'
@@ -88,14 +90,14 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
           <span className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${
             isDark ? 'text-slate-400' : 'text-slate-600'
           }`}>
-            <HeartHandshake className="w-3.5 h-3.5 text-pink-500" />
-            Sponsored Partner Links (Keeps M R S Free Tools Online)
+            <HeartHandshake className="w-3.5 h-3.5 text-pink-500" aria-hidden="true" />
+            {t.sponsors.compactHeading}
           </span>
           <div className="flex items-center gap-3 text-[11px]">
             <Link to="/disclosure" className="text-[var(--color-accent)] hover:underline font-medium">
-              Advertising disclosure
+              {t.sponsors.disclosureLink}
             </Link>
-            <span className="text-[10px] font-mono text-emerald-400">Live Partners · Active</span>
+            <span className="text-[10px] font-mono text-emerald-400">{t.sponsors.liveBadge}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 text-[11px]">
@@ -134,13 +136,13 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
       }`}>
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-pink-500 shrink-0" />
-            <h3 className="font-heading font-bold text-sm sm:text-base text-inherit">{title}</h3>
+            <Sparkles className="w-4 h-4 text-pink-500 shrink-0" aria-hidden="true" />
+            <h3 className="font-heading font-bold text-sm sm:text-base text-inherit">{resolvedTitle}</h3>
           </div>
           <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-            {subtitle}{' '}
+            {resolvedSubtitle}{' '}
             <Link to="/disclosure" className="text-[var(--color-accent)] hover:underline font-medium">
-              Read our advertising disclosure
+              {t.sponsors.readDisclosureLink}
             </Link>
             .
           </p>
@@ -148,7 +150,7 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
         <span className={`text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded border shrink-0 self-start sm:self-center font-semibold ${
           isDark ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-emerald-200 bg-emerald-50 text-emerald-700'
         }`}>
-          Sponsored · Paid Partners
+          {t.sponsors.paidPartnersBadge}
         </span>
       </div>
 
@@ -184,7 +186,7 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
               isDark ? 'border-slate-800/40 group-hover:text-pink-300' : 'border-slate-200 group-hover:text-pink-700'
             }`}>
               <span>{ad.ctaLabel}</span>
-              <span className="font-mono text-[10px] text-slate-500">Sponsored</span>
+              <span className="font-mono text-[10px] text-slate-500">{t.sponsors.sponsoredTag}</span>
             </div>
           </a>
         ))}

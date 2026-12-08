@@ -403,8 +403,10 @@ ${order.details || 'Standard catalog scope per Work Order.'}
 
   const handleSetOnHold = async () => {
     if (!onHoldReason.trim()) return;
-    await holdOrder(order.orderId, onHoldReason.trim());
-    setShowHoldModal(false);
+    const ok = await holdOrder(order.orderId, onHoldReason.trim());
+    if (ok) {
+      setShowHoldModal(false);
+    }
   };
 
   const handleSetNeedsInfo = async () => {
@@ -418,7 +420,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       return;
     }
 
-    await saveOrderWorkState(order.orderId, {
+    const saved = await saveOrderWorkState(order.orderId, {
       workingDraft: cleanFinalBody,
       checkpointApproved,
       universalChecks,
@@ -426,7 +428,9 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       activeStage: 8,
       state: 'released',
     });
-    await deliverOrder(
+    if (!saved) return;
+
+    const delivered = await deliverOrder(
       order.orderId,
       `${service.name} Production Deliverable Package`,
       deliveryPkg.twoToThreeLineSummary,
@@ -440,14 +444,17 @@ ${order.details || 'Standard catalog scope per Work Order.'}
         nextSteps: deliveryPkg.revisionPolicy,
       }
     );
+    if (!delivered) return;
 
     setActiveStage(8);
     if (onDelivered) onDelivered();
   };
 
   const handleCloseOrder = async () => {
-    await closeOrder(order.orderId);
-    onClose();
+    const ok = await closeOrder(order.orderId);
+    if (ok) {
+      onClose();
+    }
   };
 
   return (

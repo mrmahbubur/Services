@@ -147,14 +147,13 @@ export interface DeliveryNote {
   nextSteps: string;
 }
 
-export interface OrderWorkState {
-  activeStage: number;
-  jobState: string;
-  summary?: string;
-  checkpointApproved?: boolean;
-  revisionCount?: number;
-  updatedAt?: string;
-}
+export type {
+  FulfilmentJobState,
+  OrderWorkState,
+  OrderWorkStateLogEntry,
+  OrderWorkStateUpdatePayload,
+} from '../../shared/orderWorkState';
+import type { OrderWorkState } from '../../shared/orderWorkState';
 
 export interface OrderRecord {
   orderId: string; // ORD-YYMM-NNNN

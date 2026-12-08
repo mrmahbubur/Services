@@ -63,14 +63,8 @@ export type OrderState =
   | 'closed'
   | 'cancelled';
 
-export interface OrderWorkState {
-  activeStage: number;
-  jobState: FulfilmentJob['state'];
-  summary?: string;
-  checkpointApproved?: boolean;
-  revisionCount?: number;
-  updatedAt: string;
-}
+import type { FulfilmentJobState, OrderWorkState } from '../../shared/orderWorkState.js';
+export type { FulfilmentJobState, OrderWorkState };
 
 export interface OrderRecord {
   id: string; // ORD-YYMM-NNNN
@@ -316,7 +310,7 @@ export interface FulfilmentJob {
   id: string;
   orderId: string;
   serviceId: string;
-  state: 'waiting_inputs' | 'queued' | 'running' | 'owner_review' | 'owner_task' | 'released' | 'failed';
+  state: FulfilmentJobState;
   activeStage?: number;
   summary?: string;
   error?: string;

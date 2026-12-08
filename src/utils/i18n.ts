@@ -164,6 +164,17 @@ export const translations = {
         REFUNDED: 'Refunded',
       },
     },
+    sponsors: {
+      compactHeading: 'Sponsored Partner Links (Keeps M R S Free Tools Online)',
+      disclosureLink: 'Advertising disclosure',
+      readDisclosureLink: 'Read our advertising disclosure',
+      liveBadge: 'Live Partners · Active',
+      defaultTitle: 'Sponsored Partners Supporting Free M R S Tools',
+      defaultSubtitle:
+        'Visiting our verified sponsors keeps the ATS checker, DNS lookup, proofreader, and service matchmaker completely free.',
+      paidPartnersBadge: 'Sponsored · Paid Partners',
+      sponsoredTag: 'Sponsored',
+    },
   },
   bn: {
     tagline: 'স্বয়ংক্রিয়করণ। বাস্তবায়ন। সমৃদ্ধি।',
@@ -329,6 +340,17 @@ export const translations = {
         CANCELLED: 'বাতিল',
         REFUNDED: 'রিফান্ড করা হয়েছে',
       },
+    },
+    sponsors: {
+      compactHeading: 'স্পনসরড পার্টনার লিংক (এম আর এস ফ্রি টুলস সচল রাখতে সহায়ক)',
+      disclosureLink: 'বিজ্ঞাপন নীতিমালা',
+      readDisclosureLink: 'আমাদের বিজ্ঞাপন ও পার্টনার নীতি পড়ুন',
+      liveBadge: 'লাইভ পার্টনার · সক্রিয়',
+      defaultTitle: 'এম আর এস ফ্রি টুলসের সহায়ক স্পনসরড পার্টনার',
+      defaultSubtitle:
+        'আমাদের যাচাইকৃত স্পনসরদের ভিজিট করলে এটিএস চেকার, ডিএনএস লুকআপ ও প্রুফরিডার সবার জন্য সম্পূর্ণ বিনামূল্যে সচল থাকে।',
+      paidPartnersBadge: 'স্পনসরড · পেইড পার্টনার',
+      sponsoredTag: 'স্পনসরড',
     },
   }
 };

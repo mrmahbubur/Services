@@ -298,9 +298,10 @@ export const AdminDashboardPage: React.FC = () => {
     setRejectModalPayment(null);
   };
 
-  const handleConfirmDeliver = () => {
+  const handleConfirmDeliver = async () => {
     if (!deliverModalOrderId || !deliverTitle.trim() || !deliverContent.trim()) return;
-    deliverOrder(deliverModalOrderId, deliverTitle, deliverSummary, deliverContent, deliverFormat);
+    const ok = await deliverOrder(deliverModalOrderId, deliverTitle, deliverSummary, deliverContent, deliverFormat);
+    if (!ok) return;
     setDeliverModalOrderId(null);
     setDeliverTitle('');
     setDeliverSummary('');

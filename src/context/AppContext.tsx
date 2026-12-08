@@ -6,6 +6,7 @@ import {
   ServiceItem,
   OrderRecord,
   OrderWorkState,
+  OrderWorkStateUpdatePayload,
   OrderStatus,
   PaymentRecord,
   SubscriptionRecord,
@@ -134,7 +135,7 @@ interface AppContextType {
   verifyPayment: (paymentId: string, notes?: string) => Promise<void>;
   verifyPartialPayment: (paymentId: string, amountReceived: number, notes?: string) => Promise<void>;
   rejectPayment: (paymentId: string, reason: string) => Promise<void>;
-  updateOrderStatus: (orderId: string, status: OrderStatus, quoteAmount?: number, hours?: number) => Promise<void>;
+  updateOrderStatus: (orderId: string, status: OrderStatus, quoteAmount?: number, hours?: number) => Promise<boolean>;
   deliverOrder: (
     orderId: string,
     title: string,
@@ -143,7 +144,7 @@ interface AppContextType {
     format?: 'txt' | 'md' | 'json' | 'pdf' | 'link',
     downloadUrl?: string,
     deliveryNote?: { whatWasDone: string; howToUse: string; whatsIncluded: string; nextSteps: string }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   createClientAccount: (payload: { name: string; email: string; whatsapp?: string; country?: string; trustTier?: TrustTier; pin?: string }) => Promise<{ client: ClientRecord; plainPin: string }>;
   resetClientPin: (clientId: string, customPin?: string) => Promise<string>;
   updateClientTrustTier: (clientId: string, tier: TrustTier) => Promise<void>;
@@ -181,24 +182,10 @@ interface AppContextType {
   automationKpis: AutomationKPIs;
   incomingPayments: IncomingPayment[];
   telegramLogs: any[];
-  holdOrder: (orderId: string, reason: string) => Promise<void>;
-  markOrderNeedsInfo: (orderId: string, missingFields: string[], note?: string) => Promise<void>;
-  closeOrder: (orderId: string) => Promise<void>;
-  saveOrderWorkState: (
-    orderId: string,
-    payload: {
-      workingDraft?: string;
-      logEntry?: { id?: string; timestamp?: string; action: string; reason?: string; operator?: string };
-      revisionCount?: number;
-      checkpointApproved?: boolean;
-      activeStage?: number;
-      executionTasks?: any[];
-      universalChecks?: Record<string, boolean>;
-      serviceChecks?: Record<string, boolean>;
-      aiTriageResult?: any;
-      state?: string;
-    }
-  ) => Promise<any>;
+  holdOrder: (orderId: string, reason: string) => Promise<boolean>;
+  markOrderNeedsInfo: (orderId: string, missingFields: string[], note?: string) => Promise<boolean>;
+  closeOrder: (orderId: string) => Promise<boolean>;
+  saveOrderWorkState: (orderId: string, payload: OrderWorkStateUpdatePayload) => Promise<any>;
   executeOrderWorkEngine: (orderId: string) => Promise<{ success: boolean; job?: any; deliverables?: any[]; error?: string }>;
   runActionEngine: (opts?: { ruleId?: string; orderId?: string }) => Promise<ActionEngineRunReport | null>;
 }
@@ -1190,142 +1177,171 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await refreshAdminData();
   };
 
-  const updateOrderStatus = async (orderId: string, status: OrderStatus, quoteAmount?: number) => {
-    let returnedOrder: any = null;
-    if (quoteAmount && quoteAmount > 0) {
-      const res = await fetch(`/api/admin/orders/${orderId}/quote`, {
+  const updateOrderStatus = async (orderId: string, status: OrderStatus, quoteAmount?: number): Promise<boolean> => {
+    try {
+      if (quoteAmount !== undefined && (!Number.isFinite(quoteAmount) || quoteAmount <= 0)) {
+        showToast('Invalid Quote Amount', 'Quote amount must be greater than zero.', 'warning');
+        return false;
+      }
+
+      let returnedOrder: any = null;
+      if (quoteAmount && quoteAmount > 0) {
+        const res = await fetch(`/api/admin/orders/${orderId}/quote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amountUSD: quoteAmount }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast('Quote Update Failed', d.error || `Server rejected quote update (${res.status}).`, 'error');
+          return false;
+        }
+        returnedOrder = d.order;
+      } else if (status === 'CANCELLED') {
+        const res = await fetch(`/api/admin/orders/${orderId}/cancel`, { method: 'POST' });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast('Cancellation Failed', d.error || `Server rejected order cancellation (${res.status}).`, 'error');
+          return false;
+        }
+        returnedOrder = d.order;
+      } else {
+        const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast('Status Update Failed', d.error || `Server rejected order status update (${res.status}).`, 'error');
+          return false;
+        }
+        returnedOrder = d.order;
+      }
+
+      if (returnedOrder) {
+        const adaptedOrder = adaptServerOrder(returnedOrder);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? adaptedOrder : o)));
+      }
+      showToast('Order Updated', `Order ${orderId} updated (${status}).`, 'info');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Failed to update status for ${orderId}.`, 'error');
+      return false;
+    }
+  };
+
+  const holdOrder = async (orderId: string, reason: string): Promise<boolean> => {
+    try {
+      const trimmedReason = reason.trim();
+      if (!trimmedReason) {
+        showToast('Reason Required', 'Please provide a blocker reason before placing the order on hold.', 'warning');
+        return false;
+      }
+      const res = await fetch(`/api/admin/orders/${orderId}/hold`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amountUSD: quoteAmount }),
+        body: JSON.stringify({ reason: trimmedReason }),
       });
-      const d = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast('Quote Update Failed', d.error || 'Server error updating quote.', 'error');
-        return;
+        showToast('Hold Failed', data.error || `Could not place order on hold (${res.status}).`, 'error');
+        return false;
       }
-      returnedOrder = d.order;
-    } else if (status === 'CANCELLED') {
-      const res = await fetch(`/api/admin/orders/${orderId}/cancel`, { method: 'POST' });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast('Cancellation Failed', d.error || 'Server error cancelling order.', 'error');
-        return;
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
       }
-      returnedOrder = d.order;
-    } else {
-      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+      showToast('Order Placed ON_HOLD', `Blocker persisted: "${trimmedReason}". Client notified.`, 'warning');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not place ${orderId} on hold.`, 'error');
+      return false;
+    }
+  };
+
+  const markOrderNeedsInfo = async (orderId: string, missingFields: string[], note?: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/needs-info`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ missingFields, note }),
       });
-      const d = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast('Status Update Failed', d.error || 'Server error updating order status.', 'error');
-        return;
+        showToast('Request Failed', data.error || `Could not set NEEDS_INFO (${res.status}).`, 'error');
+        return false;
       }
-      returnedOrder = d.order;
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast('NEEDS_INFO Persisted', 'Client notified of missing inputs. Turnaround timer paused.', 'info');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not request missing info for ${orderId}.`, 'error');
+      return false;
     }
-    if (returnedOrder) {
-      const adaptedOrder = adaptServerOrder(returnedOrder);
-      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? adaptedOrder : o)));
-    }
-    showToast('Order Updated', `Order ${orderId} updated (${status}).`, 'info');
-    await refreshAdminData();
   };
 
-  const holdOrder = async (orderId: string, reason: string) => {
-    const res = await fetch(`/api/admin/orders/${orderId}/hold`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Hold Failed', data.error || 'Could not place order on hold.', 'error');
-      return;
+  const closeOrder = async (orderId: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/close`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Close Failed', data.error || `Could not close order (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast('Order CLOSED', 'Order lifecycle completed and persisted on server.', 'success');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not close ${orderId}.`, 'error');
+      return false;
     }
-    if (data.order) {
-      const updated = adaptServerOrder(data.order);
-      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
-    }
-    showToast('Order Placed ON_HOLD', `Blocker persisted: "${reason}". Client notified.`, 'warning');
-    await refreshAdminData();
   };
 
-  const markOrderNeedsInfo = async (orderId: string, missingFields: string[], note?: string) => {
-    const res = await fetch(`/api/admin/orders/${orderId}/needs-info`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ missingFields, note }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Request Failed', data.error || 'Could not set NEEDS_INFO.', 'error');
-      return;
+  const saveOrderWorkState = async (orderId: string, payload: OrderWorkStateUpdatePayload) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/action-log`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast('Work State Save Failed', data?.error || `Could not persist work state (${res.status}).`, 'error');
+        return null;
+      }
+      const workStateSummary = data?.orderWorkState as OrderWorkState | undefined;
+      if (workStateSummary) {
+        setAllOrders((prev) =>
+          prev.map((o) =>
+            o.orderId === orderId
+              ? {
+                  ...o,
+                  workState: workStateSummary,
+                  ...(typeof payload.revisionCount === 'number' ? { revisionsUsed: payload.revisionCount } : {}),
+                }
+              : o
+          )
+        );
+      }
+      return data;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not save work state for ${orderId}.`, 'error');
+      return null;
     }
-    if (data.order) {
-      const updated = adaptServerOrder(data.order);
-      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
-    }
-    showToast('NEEDS_INFO Persisted', 'Client notified of missing inputs. Turnaround timer paused.', 'info');
-    await refreshAdminData();
-  };
-
-  const closeOrder = async (orderId: string) => {
-    const res = await fetch(`/api/admin/orders/${orderId}/close`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Close Failed', data.error || 'Could not close order.', 'error');
-      return;
-    }
-    if (data.order) {
-      const updated = adaptServerOrder(data.order);
-      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
-    }
-    showToast('Order CLOSED', 'Order lifecycle completed and persisted on server.', 'success');
-    await refreshAdminData();
-  };
-
-  const saveOrderWorkState = async (
-    orderId: string,
-    payload: {
-      workingDraft?: string;
-      logEntry?: { id?: string; timestamp?: string; action: string; reason?: string; operator?: string };
-      revisionCount?: number;
-      checkpointApproved?: boolean;
-      activeStage?: number;
-      executionTasks?: any[];
-      universalChecks?: Record<string, boolean>;
-      serviceChecks?: Record<string, boolean>;
-      aiTriageResult?: any;
-      state?: string;
-    }
-  ) => {
-    const res = await fetch(`/api/admin/orders/${orderId}/action-log`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => null);
-    const workStateSummary = data?.orderWorkState as OrderWorkState | undefined;
-    if (workStateSummary) {
-      setAllOrders((prev) =>
-        prev.map((o) =>
-          o.orderId === orderId
-            ? {
-                ...o,
-                workState: workStateSummary,
-                ...(typeof payload.revisionCount === 'number' ? { revisionsUsed: payload.revisionCount } : {}),
-              }
-            : o
-        )
-      );
-    }
-    return data;
   };
 
   const executeOrderWorkEngine = async (orderId: string) => {
@@ -1386,31 +1402,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     format: 'txt' | 'md' | 'json' | 'pdf' | 'link' = 'md',
     downloadUrl?: string,
     deliveryNote?: { whatWasDone: string; howToUse: string; whatsIncluded: string; nextSteps: string }
-  ) => {
-    const res = await fetch(`/api/admin/orders/${orderId}/deliverables`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, summary, content, format, downloadUrl, deliveryNote }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast('Delivery Failed', data.error || 'Could not publish deliverable to server.', 'error');
-      return;
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/deliverables`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, summary, content, format, downloadUrl, deliveryNote }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Delivery Failed', data.error || `Could not publish deliverable (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updatedOrder = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updatedOrder : o)));
+      }
+      if (data.deliverable) {
+        const adaptedDeliverable = adaptServerDeliverable(data.deliverable);
+        setAllDeliverables((prev) => [adaptedDeliverable, ...prev.filter((d) => d.id !== adaptedDeliverable.id)]);
+      }
+      showToast(
+        'Work Delivered',
+        data.deliverable?.locked ? 'Deliverable published (Locked preview until paid).' : 'Deliverable published and unlocked.',
+        'success'
+      );
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not publish deliverable for ${orderId}.`, 'error');
+      return false;
     }
-    if (data.order) {
-      const updatedOrder = adaptServerOrder(data.order);
-      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updatedOrder : o)));
-    }
-    if (data.deliverable) {
-      const adaptedDeliverable = adaptServerDeliverable(data.deliverable);
-      setAllDeliverables((prev) => [adaptedDeliverable, ...prev.filter((d) => d.id !== adaptedDeliverable.id)]);
-    }
-    showToast(
-      'Work Delivered',
-      data.deliverable?.locked ? 'Deliverable published (Locked preview until paid).' : 'Deliverable published and unlocked.',
-      'success'
-    );
-    await refreshAdminData();
   };
 
   const createClientAccount = async (payload: {
