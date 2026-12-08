@@ -39,7 +39,7 @@ import { getServiceWorkflowContent } from '../data/serviceWorkflows';
 
 export const ServiceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { services, settings, theme, openConcierge, showToast, reviews } = useApp();
+  const { services, settings, theme, t, showToast, reviews } = useApp();
   const navigate = useNavigate();
   const isDark = theme === 'dark';
 
@@ -365,12 +365,12 @@ export const ServiceDetailPage: React.FC = () => {
           <div className={`p-4 rounded-xl border text-xs ${
             isDark ? 'bg-slate-900/50 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
           }`}>
-            <strong className="font-heading font-bold text-sm block mb-1 text-inherit">Who This Service Is For</strong>
+            <strong className="font-heading font-bold text-sm block mb-1 text-inherit">{t.serviceDetail.whoForTitle}</strong>
             <p className="leading-relaxed">{workflowContent.audienceSummary}</p>
           </div>
 
           <div className="space-y-3">
-            <h2 className="font-heading font-bold text-sm text-inherit">Step-by-Step Process &amp; Turnaround Workflow</h2>
+            <h2 className="font-heading font-bold text-sm text-inherit">{t.serviceDetail.workflowTitle}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               {workflowContent.workflowSteps.map((ws, idx) => (
                 <div
@@ -450,9 +450,9 @@ export const ServiceDetailPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="font-heading font-bold text-base text-inherit flex items-center gap-2">
               <Layers className="w-4 h-4 text-cyan-500" />
-              <span>Portfolio &amp; Anonymised Delivery Example</span>
+              <span>{t.serviceDetail.anonymisedTitle}</span>
             </h3>
-            <span className="text-xs text-slate-500 font-mono">Verified Deliverables</span>
+            <span className="text-xs text-slate-500 font-mono">{t.serviceDetail.verifiedDeliverables}</span>
           </div>
 
           {service.samples && service.samples.length > 0 ? (
@@ -494,19 +494,19 @@ export const ServiceDetailPage: React.FC = () => {
             }`}>
               <div className="font-bold text-inherit">{workflowContent.anonymisedExample.title}</div>
               <p className={isDark ? 'text-slate-400' : 'text-slate-600'}>
-                <strong>Brief:</strong> {workflowContent.anonymisedExample.scenario}
+                <strong>{t.serviceDetail.briefLabel}</strong> {workflowContent.anonymisedExample.scenario}
               </p>
               <div className={`text-[11px] font-medium p-2.5 rounded border ${
                 isDark ? 'text-emerald-400 bg-emerald-500/5 border-emerald-500/20' : 'text-emerald-800 bg-emerald-50 border-emerald-200'
               }`}>
-                ✓ Outcome: {workflowContent.anonymisedExample.outcome}
+                ✓ {t.serviceDetail.outcomeLabel} {workflowContent.anonymisedExample.outcome}
               </div>
               <div className="pt-1">
                 <Link
                   to={`/order/${service.serviceId}`}
                   className="inline-flex items-center gap-1.5 text-cyan-500 hover:text-cyan-400 font-semibold text-xs"
                 >
-                  <span>Start an order for {service.serviceId} →</span>
+                  <span>{t.serviceDetail.startOrderPrefix} {service.serviceId} →</span>
                 </Link>
               </div>
             </div>
@@ -519,7 +519,7 @@ export const ServiceDetailPage: React.FC = () => {
             isDark ? 'bg-cyan-500/10 border-cyan-500/30' : 'bg-cyan-50 border-cyan-200'
           }`}>
             <span className="font-mono text-[10px] uppercase font-bold text-cyan-500">
-              Recommended Preparation Guide
+              {t.serviceDetail.guideEyebrow}
             </span>
             <h3 className="font-heading font-bold text-sm text-inherit">
               {matchingGuide.title}
@@ -531,7 +531,7 @@ export const ServiceDetailPage: React.FC = () => {
               to={`/guides/${matchingGuide.slug}`}
               className="inline-flex items-center gap-1.5 text-cyan-500 hover:underline font-semibold pt-1"
             >
-              <span>Read Full Guide &amp; Checklist</span>
+              <span>{t.serviceDetail.readGuideCta}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -541,13 +541,13 @@ export const ServiceDetailPage: React.FC = () => {
           }`}>
             <span className="font-mono text-[10px] uppercase font-bold text-emerald-500 flex items-center gap-1.5">
               <Bot className="w-3.5 h-3.5" />
-              <span>AI Assistance &amp; Quality Disclosure</span>
+              <span>{t.serviceDetail.aiDisclosureTitle}</span>
             </span>
             <p className={`leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
               {workflowContent.aiDisclosure}
             </p>
             <Link to="/terms" className="inline-block text-cyan-500 hover:underline font-semibold pt-1">
-              Review Terms &amp; AI Policy →
+              {t.serviceDetail.reviewTermsLink}
             </Link>
           </div>
         </div>

@@ -186,9 +186,33 @@ export const translations = {
       title: 'Advertising & Sponsored Links Disclosure',
       subtitle: 'How M R S funds free public diagnostic tools using clearly labeled sponsored partner links.',
       section1Title: '1. Why Sponsored Links Appear on M R S',
+      section1BodyPrefix: 'M R S provides free public utilities in our',
+      section1ToolsLabel: 'Free Tools Hub',
+      section1BodySuffix:
+        '(including our ATS keyword overlap checker, live DNS & HTTPS resolver, and AI proofreading sampler) without requiring visitor signup or paid subscriptions. To help keep those community utilities free, we display clearly marked Sponsored partner placements on Free Tools, About, and the site footer.',
       section2Title: '2. Clear Labeling & Editorial Independence',
+      section2Body1:
+        'Every third-party sponsor or affiliate outbound link on M R S is marked with rel="sponsored noopener noreferrer" and placed inside an explicitly labeled Sponsored Partner container. Visiting a partner offer may generate referral or advertising revenue for M R S at zero extra cost to visitors.',
+      section2Body2:
+        'Sponsored placements never affect service quotes, ATS keyword scores, live DNS resolver results, technical recommendations, or payment verification workflows.',
       section3Title: '3. Active Sponsored Placements',
       section4Title: '4. Questions Regarding Partnerships',
+      section4BodyPrefix: 'For questions about any partner link, sponsored placement, or advertising compliance, contact the operations desk directly at',
+      lastUpdated: 'Last updated',
+      deskFooter: 'M R S Operations Desk',
+    },
+    serviceDetail: {
+      whoForTitle: 'Who This Service Is For',
+      workflowTitle: 'Step-by-Step Process & Turnaround Workflow',
+      anonymisedTitle: 'Portfolio & Anonymised Delivery Example',
+      verifiedDeliverables: 'Verified Deliverables',
+      briefLabel: 'Brief:',
+      outcomeLabel: 'Outcome:',
+      startOrderPrefix: 'Start an order for',
+      guideEyebrow: 'Recommended Preparation Guide',
+      readGuideCta: 'Read Full Guide & Checklist',
+      aiDisclosureTitle: 'AI Assistance & Quality Disclosure',
+      reviewTermsLink: 'Review Terms & AI Policy →',
     },
   },
   bn: {
@@ -378,9 +402,33 @@ export const translations = {
       title: 'বিজ্ঞাপন ও স্পনসরড লিংক ডিসক্লোজার',
       subtitle: 'স্পষ্টভাবে চিহ্নিত স্পনসরড পার্টনার লিংকের মাধ্যমে এম আর এস ফ্রি টুলস পরিচালনার স্বচ্ছ নীতি।',
       section1Title: '১. কেন এম আর এস-এ স্পনসরড লিংক প্রদর্শিত হয়',
+      section1BodyPrefix: 'এম আর এস-এর',
+      section1ToolsLabel: 'ফ্রি টুলস হাব',
+      section1BodySuffix:
+        '-এ (এটিএস কিওয়ার্ড চেকার, লাইভ ডিএনএস ও এইচটিটিপিএস রিজলভার এবং এআই প্রুফরিডারসহ) কোনো সাইনআপ বা সাবস্ক্রিপশন ছাড়াই ফ্রি টুলস ব্যবহার করা যায়। এসব টুল সবার জন্য উন্মুক্ত ও ফ্রি রাখতে ফ্রি টুলস, পরিচিতি এবং ফুটারে স্পষ্টভাবে চিহ্নিত স্পনসরড পার্টনার লিংক দেখানো হয়।',
       section2Title: '২. স্পষ্ট লেবেলিং ও সম্পাদকীয় স্বাধীনতা',
+      section2Body1:
+        'এম আর এস-এ থাকা প্রতিটি তৃতীয় পক্ষের স্পনসর বা অ্যাফিলিয়েট লিংকে rel="sponsored noopener noreferrer" যুক্ত থাকে এবং সেগুলো স্পষ্টভাবে স্পনসরড পার্টনার বক্সে দেখানো হয়। কোনো ভিজিটরের বাড়তি খরচ ছাড়াই পার্টনার লিংকের মাধ্যমে রেফারেল আয় হতে পারে।',
+      section2Body2:
+        'স্পনসরড লিংক কখনোই সার্ভিস কোটেশন, এটিএস স্কোর, লাইভ ডিএনএস ফলাফল, প্রযুক্তিগত পরামর্শ বা পেমেন্ট যাচাইকরণ প্রক্রিয়াকে প্রভাবিত করে না।',
       section3Title: '৩. সক্রিয় স্পনসরড প্লেসমেন্টসমূহ',
       section4Title: '৪. পার্টনারশিপ সংক্রান্ত প্রশ্ন',
+      section4BodyPrefix: 'যেকোনো পার্টনার লিংক, স্পনসরড প্লেসমেন্ট বা বিজ্ঞাপন নীতি সম্পর্কে জানতে সরাসরি যোগাযোগ করুন:',
+      lastUpdated: 'সর্বশেষ আপডেট',
+      deskFooter: 'এম আর এস অপারেশনস ডেস্ক',
+    },
+    serviceDetail: {
+      whoForTitle: 'এই সেবাটি যাদের জন্য প্রযোজ্য',
+      workflowTitle: 'ধাপে ধাপে কাজের প্রক্রিয়া ও ডেলিভারি',
+      anonymisedTitle: 'পোর্টফোলিও ও নামবিহীন কাজের উদাহরণ',
+      verifiedDeliverables: 'যাচাইকৃত ডেলিভারি',
+      briefLabel: 'সংক্ষিপ্ত বিবরণ:',
+      outcomeLabel: 'ফলাফল:',
+      startOrderPrefix: 'অর্ডার শুরু করুন:',
+      guideEyebrow: 'প্রস্তাবিত প্রস্তুতি গাইড',
+      readGuideCta: 'পূর্ণাঙ্গ গাইড ও চেকলিস্ট পড়ুন',
+      aiDisclosureTitle: 'এআই সহায়তা ও মান যাচাই নীতি',
+      reviewTermsLink: 'ব্যবহারের শর্ত ও এআই নীতি দেখুন →',
     },
   }
 };

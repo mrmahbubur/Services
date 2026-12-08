@@ -50,12 +50,11 @@ export const DisclosurePage: React.FC = () => {
             <span>{t.disclosure.section1Title}</span>
           </h2>
           <p>
-            M R S provides free public utilities in our{' '}
+            {t.disclosure.section1BodyPrefix}{' '}
             <Link to="/tools" className="text-cyan-500 hover:underline font-semibold">
-              Free Tools Hub
+              {t.disclosure.section1ToolsLabel}
             </Link>{' '}
-            (including our ATS keyword overlap checker, live DNS &amp; HTTPS resolver, and AI proofreading sampler) without requiring visitor signup or paid subscriptions. To help keep those community utilities free, we display clearly marked{' '}
-            <strong>Sponsored</strong> partner placements on Free Tools, About, and the site footer.
+            {t.disclosure.section1BodySuffix}
           </p>
         </section>
 
@@ -64,12 +63,8 @@ export const DisclosurePage: React.FC = () => {
             <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
             <span>{t.disclosure.section2Title}</span>
           </h2>
-          <p>
-            Every third-party sponsor or affiliate outbound link on M R S is marked with <code>rel="sponsored noopener noreferrer"</code> and placed inside an explicitly labeled <strong>Sponsored Partner</strong> container. Compensation from visiting a partner offer may generate referral or advertising revenue for M R S, at zero extra cost to visitors.
-          </p>
-          <p>
-            Sponsored placements never affect service quotes, ATS keyword scores, live DNS resolver results, technical recommendations, or payment verification workflows.
-          </p>
+          <p>{t.disclosure.section2Body1}</p>
+          <p>{t.disclosure.section2Body2}</p>
         </section>
 
         <section className="space-y-3">
@@ -107,7 +102,7 @@ export const DisclosurePage: React.FC = () => {
             {t.disclosure.section4Title}
           </h2>
           <p>
-            For questions about any partner link, sponsored placement, or advertising compliance, contact the operations desk directly at{' '}
+            {t.disclosure.section4BodyPrefix}{' '}
             <a href={`mailto:${OWNER_EMAIL}`} className="text-cyan-500 hover:underline inline-flex items-center gap-1 font-mono">
               <Mail className="w-3.5 h-3.5" />
               <span>{OWNER_EMAIL}</span>
@@ -116,7 +111,7 @@ export const DisclosurePage: React.FC = () => {
         </section>
 
         <div className={`pt-4 border-t text-[11px] ${isDark ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-500'}`}>
-          Last updated: <time dateTime="2026-12-06">{CATALOG_LAST_UPDATED_DISPLAY}</time> · M R S Operations Desk ({OWNER_EMAIL})
+          {t.disclosure.lastUpdated}: <time dateTime="2026-12-06">{CATALOG_LAST_UPDATED_DISPLAY}</time> · {t.disclosure.deskFooter} ({OWNER_EMAIL})
         </div>
       </article>
     </div>
