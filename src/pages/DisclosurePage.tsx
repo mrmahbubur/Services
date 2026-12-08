@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, HeartHandshake, ShieldCheck, ExternalLink, Mail } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { CATALOG_LAST_UPDATED_DISPLAY, OWNER_EMAIL } from '../data/siteMetadata';
+import { CATALOG_LAST_UPDATED_DISPLAY, CATALOG_LAST_UPDATED_ISO, OWNER_EMAIL } from '../data/siteMetadata';
 import { SPONSOR_SUPPORT_LINKS } from '../data/sponsorsData';
 
 export const DisclosurePage: React.FC = () => {
@@ -111,7 +111,7 @@ export const DisclosurePage: React.FC = () => {
         </section>
 
         <div className={`pt-4 border-t text-[11px] ${isDark ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-500'}`}>
-          {t.disclosure.lastUpdated}: <time dateTime="2026-12-06">{CATALOG_LAST_UPDATED_DISPLAY}</time> · {t.disclosure.deskFooter} ({OWNER_EMAIL})
+          {t.disclosure.lastUpdated}: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time> · {t.disclosure.deskFooter} ({OWNER_EMAIL})
         </div>
       </article>
     </div>
