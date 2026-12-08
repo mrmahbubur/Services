@@ -147,6 +147,15 @@ export interface DeliveryNote {
   nextSteps: string;
 }
 
+export interface OrderWorkState {
+  activeStage: number;
+  jobState: string;
+  summary?: string;
+  checkpointApproved?: boolean;
+  revisionCount?: number;
+  updatedAt?: string;
+}
+
 export interface OrderRecord {
   orderId: string; // ORD-YYMM-NNNN
   clientId: string;
@@ -199,14 +208,7 @@ export interface OrderRecord {
   missingInputs?: string[];
   infoRequestNote?: string;
   closedAt?: string;
-  workState?: {
-    activeStage: number;
-    jobState: string;
-    summary?: string;
-    checkpointApproved?: boolean;
-    revisionCount?: number;
-    updatedAt?: string;
-  };
+  workState?: OrderWorkState;
   files?: { name: string; url: string; size?: string }[];
 }
 

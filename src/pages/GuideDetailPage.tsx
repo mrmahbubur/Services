@@ -160,10 +160,10 @@ export const GuideDetailPage: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className={`border-b ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
-                    <th className="py-2 pr-4 font-semibold">Approach</th>
-                    <th className="py-2 pr-4 font-semibold">Best For</th>
-                    <th className="py-2 pr-4 font-semibold">Typical Scope</th>
-                    <th className="py-2 font-semibold">Service Link</th>
+                    <th className="py-2 pr-4 font-semibold">{t.guides.colApproach}</th>
+                    <th className="py-2 pr-4 font-semibold">{t.guides.colBestFor}</th>
+                    <th className="py-2 pr-4 font-semibold">{t.guides.colScope}</th>
+                    <th className="py-2 font-semibold">{t.guides.colServiceLink}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/40">

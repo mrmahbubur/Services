@@ -8,6 +8,7 @@ import { GoogleGenAI } from '@google/genai';
 import { initializeApp, applicationDefault, cert, getApps, getApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { installMrsCore, FirestoreStore, FileStore } from './server/mrs-core/index.js';
+import { installProductionStaticRouting } from './server/mrs-core/staticRouting.js';
 import { createGeminiClient } from './server/mrs-core/ai/client.js';
 import { parseServiceAccountJson } from './server/mrs-core/utils/dataUri.js';
 import { getServerConfig, resolveTrustedRequestHost } from './server/mrs-core/config.js';
@@ -118,20 +119,7 @@ async function startServer() {
     app.all('/api/*', (_req, res) => {
       res.status(404).json({ error: 'API route not found' });
     });
-    app.use(express.static(distPath, { redirect: false }));
-    app.get('*', (req, res) => {
-      const normalizedPath = req.path.replace(/^\/+|\/+$/g, '');
-      if (normalizedPath) {
-        const routeHtmlPath = path.resolve(distPath, normalizedPath, 'index.html');
-        if (
-          routeHtmlPath.startsWith(distPath + path.sep) &&
-          fs.existsSync(routeHtmlPath)
-        ) {
-          return res.sendFile(routeHtmlPath);
-        }
-      }
-      return res.sendFile(path.join(distPath, 'index.html'));
-    });
+    installProductionStaticRouting(app, distPath);
   }
 
   app.listen(PORT, HOST, () => {

@@ -6,10 +6,13 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import http from 'node:http';
 import express from 'express';
 import { Jimp } from 'jimp';
 import { installMrsCore, MemoryStore } from '../server/mrs-core/index.js';
+import { installProductionStaticRouting } from '../server/mrs-core/staticRouting.js';
 import { GENERIC_CLIENT_CORRECTION_MSG, OFFICIAL_METHOD_SPECS } from '../server/mrs-core/payments/aiVerifier.js';
 import { CATALOG_SERVICES } from '../server/mrs-core/orders/catalog.js';
 import { hashPasswordScrypt, verifyPasswordScrypt } from '../server/mrs-core/security/auth.js';
@@ -1243,7 +1246,69 @@ async function run() {
 
     console.log('  [PASS] 14. Real Work Engine persistence, order hold/needs-info/workState tracking, deliverables, & SEO');
 
-    console.log('\nALL 14 VERIFICATION TESTS PASSED (14/14).');
+    // -----------------------------------------------------------------------
+    // TEST 15: Production static routing & client-side deep linking
+    // -----------------------------------------------------------------------
+    const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'mrs-dist-test-'));
+    try {
+      fs.mkdirSync(path.join(tmpDist, 'services', 'category', 'mrs-services'), { recursive: true });
+      fs.mkdirSync(path.join(tmpDist, 'guides', 'ai-workflow-scoping-guide'), { recursive: true });
+      fs.mkdirSync(path.join(tmpDist, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDist, 'index.html'), '<!doctype html><html><body><div id="root">SPA_SHELL</div></body></html>');
+      fs.writeFileSync(path.join(tmpDist, 'services', 'category', 'mrs-services', 'index.html'), '<!doctype html><html><body><div id="root">PRERENDER_MRS_CAT</div></body></html>');
+      fs.writeFileSync(path.join(tmpDist, 'guides', 'ai-workflow-scoping-guide', 'index.html'), '<!doctype html><html><body><div id="root">PRERENDER_GUIDE</div></body></html>');
+      fs.writeFileSync(path.join(tmpDist, 'assets', 'bundle.js'), 'console.log("ok");');
+
+      const staticApp = express();
+      staticApp.all('/api/*', (_req, res) => res.status(404).json({ error: 'API route not found' }));
+      installProductionStaticRouting(staticApp, tmpDist);
+      const staticSrv = http.createServer(staticApp);
+      await new Promise<void>((resolve) => staticSrv.listen(0, '127.0.0.1', resolve));
+
+      try {
+        const staticPort = (staticSrv.address() as any).port;
+        const staticBase = `http://127.0.0.1:${staticPort}`;
+
+        // 1. Pre-rendered route serves exact static HTML with HTTP 200 and zero 301 redirect
+        const preCat = await fetch(`${staticBase}/services/category/mrs-services`, { redirect: 'manual' });
+        assert.equal(preCat.status, 200, 'Pre-rendered category route must return 200 without redirect');
+        assert.ok((await preCat.text()).includes('PRERENDER_MRS_CAT'));
+
+        const preGuide = await fetch(`${staticBase}/guides/ai-workflow-scoping-guide/`, { redirect: 'manual' });
+        assert.equal(preGuide.status, 200, 'Trailing-slash pre-rendered guide route must return 200 cleanly');
+        assert.ok((await preGuide.text()).includes('PRERENDER_GUIDE'));
+
+        // 2. Client-side deep links fall back cleanly to SPA shell with 200
+        for (const deepLink of [
+          '/order/S-MRS-01',
+          '/s/S-MRS-01',
+          '/request/S-MRS-01',
+          '/payment/ORD-2612-0001',
+          '/pay/INV-2612-0001',
+          '/portal',
+          '/admin/payments',
+          '/admin/auto-verify',
+        ]) {
+          const dlRes = await fetch(`${staticBase}${deepLink}`, { redirect: 'manual' });
+          assert.equal(dlRes.status, 200, `Deep link ${deepLink} must return 200 SPA shell`);
+          const dlBody = await dlRes.text();
+          assert.ok(dlBody.includes('SPA_SHELL'), `Deep link ${deepLink} must serve SPA index.html`);
+        }
+
+        // 3. Real asset succeeds while missing asset returns 404 (not HTML)
+        const realAsset = await fetch(`${staticBase}/assets/bundle.js`);
+        assert.equal(realAsset.status, 200);
+        const missingAsset = await fetch(`${staticBase}/assets/missing-chunk.js`);
+        assert.equal(missingAsset.status, 404, 'Missing static asset must return 404, not SPA HTML');
+      } finally {
+        await new Promise<void>((resolve) => staticSrv.close(() => resolve()));
+      }
+    } finally {
+      fs.rmSync(tmpDist, { recursive: true, force: true });
+    }
+    console.log('  [PASS] 15. Production static routing supports pre-rendered HTML, asset 404s, and client-side deep links');
+
+    console.log('\nALL 15 VERIFICATION TESTS PASSED (15/15).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

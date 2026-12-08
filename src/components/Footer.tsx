@@ -50,10 +50,10 @@ export const Footer: React.FC = () => {
             </p>
             <div className="flex items-center gap-2 text-xs text-[var(--color-success)] font-medium">
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Verified remittances &amp; SLA delivery</span>
+              <span>{t.footer.verifiedBadge}</span>
             </div>
             <p className="text-[11px] font-mono text-[var(--color-muted)]">
-              Catalog updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+              {t.footer.catalogUpdated}: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
             </p>
           </div>
 
@@ -65,17 +65,17 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2 text-xs">
               <li>
                 <Link to="/services/category/mrs-services" className="hover:text-[var(--color-accent)] transition-colors">
-                  M R S Services ({mrsCount} Solutions)
+                  {t.footer.mrsServicesLink} ({mrsCount} {t.footer.solutionsUnit})
                 </Link>
               </li>
               <li>
                 <Link to="/services/category/gravatar-services" className="hover:text-[var(--color-accent)] transition-colors">
-                  Gravatar Identity &amp; Domain ({grvCount} Solutions)
+                  {t.footer.gravatarLink} ({grvCount} {t.footer.solutionsUnit})
                 </Link>
               </li>
               <li>
                 <Link to="/iptv" className="hover:text-[var(--color-accent)] transition-colors">
-                  M R S IPTV VIP Pass (1–12 Mo)
+                  {t.footer.iptvLink}
                 </Link>
               </li>
               <li>
@@ -99,47 +99,47 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2 text-xs">
               <li>
                 <Link to="/about" className="hover:text-[var(--color-accent)] transition-colors">
-                  About &amp; Contact Desk
+                  {t.footer.aboutLink}
                 </Link>
               </li>
               <li>
                 <Link to="/faq" className="hover:text-[var(--color-accent)] transition-colors">
-                  Frequently Asked Questions
+                  {t.footer.faqLink}
                 </Link>
               </li>
               <li>
                 <Link to="/tools" className="font-medium hover:text-pink-400 transition-colors">
-                  Free Tools Hub (ATS, DNS, Proofreader)
+                  {t.footer.toolsLink}
                 </Link>
               </li>
               <li>
                 <Link to="/disclosure" className="hover:text-[var(--color-accent)] transition-colors">
-                  Advertising Disclosure
+                  {t.footer.disclosureLink}
                 </Link>
               </li>
               <li>
                 <Link to="/status" className="hover:text-[var(--color-accent)] transition-colors">
-                  System Status &amp; Health
+                  {t.footer.statusLink}
                 </Link>
               </li>
               <li>
                 <Link to="/content-policy" className="hover:text-[var(--color-accent)] transition-colors">
-                  Content Policy &amp; Prohibited Services
+                  {t.footer.contentPolicyLink}
                 </Link>
               </li>
               <li>
                 <Link to="/terms" className="hover:text-[var(--color-accent)] transition-colors">
-                  Terms of Service
+                  {t.footer.termsLink}
                 </Link>
               </li>
               <li>
                 <Link to="/privacy" className="hover:text-[var(--color-accent)] transition-colors">
-                  Privacy Policy &amp; Data Isolation
+                  {t.footer.privacyLink}
                 </Link>
               </li>
               <li>
                 <Link to="/refund" className="hover:text-[var(--color-accent)] transition-colors">
-                  Refund &amp; Cancellation Policy
+                  {t.footer.refundLink}
                 </Link>
               </li>
             </ul>
@@ -199,7 +199,7 @@ export const Footer: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[var(--color-accent)] hover:underline"
               >
                 <Lock className="w-3 h-3" />
-                <span>Client ID + PIN Portal →</span>
+                <span>{t.footer.portalLink}</span>
               </Link>
             </div>
           </div>
@@ -208,7 +208,7 @@ export const Footer: React.FC = () => {
         {/* Accepted Payment Methods Strip (clean typography) */}
         <div className="pt-6 border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-[var(--color-text)]">Payment Methods:</span>
+            <span className="font-semibold text-[var(--color-text)]">{t.footer.paymentMethodsLabel}:</span>
             <span>bKash Personal</span>
             <span aria-hidden="true">·</span>
             <span>Nagad Personal</span>
@@ -225,7 +225,7 @@ export const Footer: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 text-xs text-[var(--color-muted)]">
-            <span>Coordinated by Camellia, M R S AI assistant</span>
+            <span>{t.footer.coordinatedBy}</span>
             <span aria-hidden="true">·</span>
             <p>© {new Date().getFullYear()} M R S. {t.footerRights}</p>
           </div>

@@ -1230,6 +1230,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast('Hold Failed', data.error || 'Could not place order on hold.', 'error');
       return;
     }
+    if (data.order) {
+      const updated = adaptServerOrder(data.order);
+      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+    }
     showToast('Order Placed ON_HOLD', `Blocker persisted: "${reason}". Client notified.`, 'warning');
     await refreshAdminData();
   };
@@ -1245,6 +1249,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast('Request Failed', data.error || 'Could not set NEEDS_INFO.', 'error');
       return;
     }
+    if (data.order) {
+      const updated = adaptServerOrder(data.order);
+      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+    }
     showToast('NEEDS_INFO Persisted', 'Client notified of missing inputs. Turnaround timer paused.', 'info');
     await refreshAdminData();
   };
@@ -1258,6 +1266,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!res.ok) {
       showToast('Close Failed', data.error || 'Could not close order.', 'error');
       return;
+    }
+    if (data.order) {
+      const updated = adaptServerOrder(data.order);
+      setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
     }
     showToast('Order CLOSED', 'Order lifecycle completed and persisted on server.', 'success');
     await refreshAdminData();
@@ -1283,7 +1295,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    return res.ok ? await res.json().catch(() => null) : null;
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (data?.orderWorkState) {
+      setAllOrders((prev) =>
+        prev.map((o) =>
+          o.orderId === orderId
+            ? {
+                ...o,
+                workState: data.orderWorkState,
+                ...(typeof payload.revisionCount === 'number' ? { revisionsUsed: payload.revisionCount } : {}),
+              }
+            : o
+        )
+      );
+    }
+    return data;
   };
 
   const executeOrderWorkEngine = async (orderId: string) => {
@@ -1296,6 +1323,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!res.ok) {
         showToast('Work Engine Blocked', data.error || 'Could not execute order work engine.', 'warning');
         return { success: false, error: data.error || 'Execution blocked' };
+      }
+      if (data.workState) {
+        setAllOrders((prev) =>
+          prev.map((o) => (o.orderId === orderId ? { ...o, workState: data.workState } : o))
+        );
       }
       await refreshAdminData();
       showToast('Work Engine Executed', data.job?.summary || 'Server fulfilment job completed.', 'success');

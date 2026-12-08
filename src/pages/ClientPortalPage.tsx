@@ -265,14 +265,32 @@ export const ClientPortalPage: React.FC = () => {
   // Status Stepper Helper
   const getStepperIndex = (status: OrderStatus): number => {
     switch (status) {
-      case 'Pending': return 1;
-      case 'Awaiting payment': return 2;
-      case 'Payment submitted': return 3;
-      case 'Verified': return 4;
-      case 'In progress': return 4;
-      case 'Delivered': return 5;
-      default: return 1;
+      case 'Pending':
+      case 'NEEDS_INFO':
+        return 1;
+      case 'Awaiting payment':
+        return 2;
+      case 'Payment submitted':
+        return 3;
+      case 'Verified':
+      case 'PAID_VERIFIED':
+      case 'In progress':
+      case 'IN_PROGRESS':
+      case 'QC_CHECK':
+      case 'On hold':
+      case 'ON_HOLD':
+        return 4;
+      case 'Delivered':
+      case 'Completed':
+      case 'CLOSED':
+        return 5;
+      default:
+        return 1;
     }
+  };
+
+  const getOrderStatusLabel = (status: OrderStatus): string => {
+    return (t.orderStates.statusLabels as Record<string, string>)[status] || status;
   };
 
   // IF NOT AUTHENTICATED: Show Client ID + 6-Digit PIN Login Gate
@@ -774,11 +792,7 @@ export const ClientPortalPage: React.FC = () => {
                           ? 'border-blue-500/40 text-blue-500 bg-blue-500/10'
                           : 'border-amber-500/40 text-amber-500 bg-amber-500/10'
                       }`}>
-                        {order.status === 'On hold'
-                          ? t.orderStates.onHold
-                          : order.status === 'NEEDS_INFO'
-                          ? t.orderStates.needsInfo
-                          : order.status}
+                        {getOrderStatusLabel(order.status)}
                       </span>
                     </div>
                   </div>
