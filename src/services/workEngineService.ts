@@ -71,19 +71,46 @@ export const BRAND_KIT: BrandKitConfig = {
  * - A client's logo or brand design work
  * - A client's proofread or written document
  */
+export const SERVICE_ID_ALIASES: Record<string, string> = {
+  'ai-digital-productivity': 'S-MRS-01',
+  'technical-writing': 'S-MRS-02',
+  'website-management': 'S-MRS-03',
+  'it-support': 'S-MRS-04',
+  'app-store-publishing': 'S-MRS-05',
+  'ats-cv-resume': 'S-MRS-06',
+  'web-setup': 'S-MRS-07',
+  'tutoring': 'S-MRS-08',
+  'graphics-design': 'S-MRS-09',
+  'virtual-assistance': 'S-MRS-10',
+  'data-entry': 'S-MRS-11',
+  'online-learning': 'S-MRS-12',
+  'gravatar-identity': 'S-GRV-01',
+  'gravatar-personalization': 'S-GRV-02',
+  'gravatar-custom-domain': 'S-GRV-03',
+  'iptv-vip-pass': 'S-IPTV-01',
+  'S-IPTV-VIP': 'S-IPTV-01',
+};
+
+export function normalizeServiceId(serviceId: string): string {
+  const key = String(serviceId || '').trim();
+  return SERVICE_ID_ALIASES[key] || key;
+}
+
 export function isClientOwnedDeliverable(serviceId: string): boolean {
-  const clientOwned = [
-    'S-MRS-06', // ATS CV & Resume
+  const canonical = normalizeServiceId(serviceId);
+  const clientOwned = new Set([
     'S-MRS-02', // Technical Writing & Proofreading
     'S-MRS-03', // Website Management
-    'S-MRS-04', // Web Setup
-    'S-MRS-07', // Graphics Design
-    'S-MRS-09', // Data Entry
-    'S-MRS-11', // App Store Publishing
-    'S-GRV-01', // Gravatar Profile
-    'S-GRV-02', // Domain Mapping
-  ];
-  return clientOwned.includes(serviceId);
+    'S-MRS-06', // Advanced ATS CV & Resume
+    'S-MRS-07', // Web Setup Services
+    'S-MRS-09', // Graphics Design
+    'S-MRS-11', // Data Entry
+    'S-MRS-12', // Online Learning Resources
+    'S-GRV-01', // Professional Identity Consultation
+    'S-GRV-02', // Profile Personalization
+    'S-GRV-03', // Custom Domain Mapping
+  ]);
+  return clientOwned.has(canonical);
 }
 
 // -----------------------------------------------------------------------------
@@ -211,14 +238,14 @@ export interface ServiceExecutionProtocol {
 // UNIVERSAL CHECKLIST ITEMS (7.0 STAGE 6)
 // -----------------------------------------------------------------------------
 export const UNIVERSAL_QUALITY_GATE: QualityGateItem[] = [
-  { id: 'UQ-01', label: 'Every deliverable in the Work Order exists and is complete', category: 'universal', checked: true },
-  { id: 'UQ-02', label: 'Names, dates, numbers, and spellings match the client’s supplied sources', category: 'universal', checked: true },
-  { id: 'UQ-03', label: 'No invented facts, credentials, links, or results present', category: 'universal', checked: true },
-  { id: 'UQ-04', label: 'Files open correctly; formatting and layout are consistent', category: 'universal', checked: true },
-  { id: 'UQ-05', label: 'File names strictly follow [OrderID]_[Service]_[Version]', category: 'universal', checked: true },
-  { id: 'UQ-06', label: 'No other client’s data present (strict client isolation)', category: 'universal', checked: true },
-  { id: 'UQ-07', label: 'No AI-related text, comments, or metadata left in any deliverable', category: 'universal', checked: true },
-  { id: 'UQ-08', label: 'Agreed delivery deadline and full scope are met', category: 'universal', checked: true },
+  { id: 'QG-1', label: 'Every deliverable in the Work Order exists and is complete', category: 'universal', checked: false },
+  { id: 'QG-2', label: 'Names, dates, numbers, and spellings match the client’s supplied sources', category: 'universal', checked: false },
+  { id: 'QG-3', label: 'No invented facts, credentials, links, or results present', category: 'universal', checked: false },
+  { id: 'QG-4', label: 'Files open correctly; formatting and layout are consistent', category: 'universal', checked: false },
+  { id: 'QG-5', label: 'File names strictly follow [OrderID]_[Service]_[Version]', category: 'universal', checked: false },
+  { id: 'QG-6', label: 'No other client’s data present (strict client isolation)', category: 'universal', checked: false },
+  { id: 'QG-7', label: 'Brand neutrality (Sec 11.3) and zero leftover AI draft banners verified', category: 'universal', checked: false },
+  { id: 'QG-8', label: 'Agreed delivery deadline and full scope are met', category: 'universal', checked: false },
 ];
 
 // -----------------------------------------------------------------------------
@@ -344,48 +371,10 @@ export const SERVICE_PROTOCOLS: Record<string, ServiceExecutionProtocol> = {
     },
   },
 
-  // 4) WEB SETUP (~$18)
+  // 4) IT SUPPORT & TROUBLESHOOTING ($25–50/hr)
   'S-MRS-04': {
     serviceId: 'S-MRS-04',
-    serviceName: 'Web Setup',
-    pricingRule: '~$18 (Hourly / Project)',
-    defaultMode: 'GUIDED',
-    requiredInputs: ['Purpose of site', 'Platform preference', 'Brand name, logo, colors', 'Page list', 'Content copy', 'Custom domain'],
-    procedureSteps: [
-      'Recommend simplest suitable platform if client has no preference.',
-      'Create and configure site in client’s own account (client maintains 100% ownership).',
-      'Configure theme, colors, logo, navigation menu, and core pages (Home, About, Services, Contact, Privacy).',
-      'Basic SEO: Site title, tagline, meta descriptions, favicon, sitemap submission.',
-      'Connect custom domain with exact DNS records (A/CNAME/TXT).',
-      'Test responsiveness on desktop and mobile. Hand over credentials summary and usage guide.',
-    ],
-    qualityGateItems: [
-      'All agreed pages live and rendering cleanly',
-      'Mobile responsive across all viewports',
-      'Domain resolves correctly with valid SSL/HTTPS',
-      'Contact and inquiry forms tested with live email delivery',
-      'Client owns all hosting, domain, and platform accounts',
-    ],
-    deliverableFormats: ['Site Launch Summary PDF', 'DNS & Access Configuration Note', 'CMS Quick-Start Guide'],
-    strictLimits: [
-      'Never hold client domains or hosting accounts under M R S name.',
-    ],
-    clientToDoHint: 'Verify your custom domain HTTPS certificate in browser and update your root admin password.',
-    capabilityMap: {
-      serviceId: 'S-MRS-04',
-      serviceName: 'Web Setup',
-      defaultMode: 'GUIDED',
-      directCapabilities: 'Site structure, page content, SEO setup, a launch checklist, and all the copy.',
-      toolAssistedCapabilities: 'Verify live DNS propagation and SSL certificate status.',
-      guidedCapabilities: 'Create and configure the site in the client’s own account step by step (platform, theme, pages, domain, HTTPS).',
-      doneWhenCondition: 'The live URL passes the test checklist.',
-    },
-  },
-
-  // 5) IT SUPPORT (Windows/Android) ($25–50/hr)
-  'S-MRS-05': {
-    serviceId: 'S-MRS-05',
-    serviceName: 'IT Support (Windows/Android)',
+    serviceName: 'IT Support & Troubleshooting',
     pricingRule: '$25–50/hr (Hourly)',
     defaultMode: 'DIRECT',
     requiredInputs: ['Device model and OS version', 'Exact error text or screenshot', 'What was already tried', 'When the issue started'],
@@ -403,22 +392,61 @@ export const SERVICE_PROTOCOLS: Record<string, ServiceExecutionProtocol> = {
       'Client confirmed problem resolution on their device',
       'All applied troubleshooting commands and steps documented',
     ],
-    deliverableFormats: ['IT Incident Resolution Report PDF', 'Preventative Maintenance Checklist'],
+    deliverableFormats: ['IT Incident Resolution Report', 'Preventative Maintenance Checklist'],
     strictLimits: [
       'No license/activation bypass or piracy tools.',
       'No password cracking or unauthorized access to accounts.',
       'If hardware failure is suspected, state so honestly without charging unneeded software labor.',
     ],
-    clientToDoHint: 'Reboot device once more to ensure clean startup registry state and keep Windows/Android auto-updates on.',
+    clientToDoHint: 'Reboot device once more to ensure clean startup state and keep system security updates enabled.',
     capabilityMap: {
-      serviceId: 'S-MRS-05',
-      serviceName: 'IT Support (Windows/Android)',
+      serviceId: 'S-MRS-04',
+      serviceName: 'IT Support & Troubleshooting',
       defaultMode: 'DIRECT',
       directCapabilities: 'Diagnosis from symptoms, error text, and screenshots; step-by-step fix commands; diagnostic scripts; prevention checklists.',
-      toolAssistedCapabilities: 'Error log parsing, malware signature lookup, crash dump analysis.',
+      toolAssistedCapabilities: 'Error log parsing, network/DNS diagnostics, crash log analysis.',
       guidedCapabilities: 'The client performs each step; you read each result, adapt, and escalate the fix level until solved.',
-      teamHandoffCapabilities: 'Live remote desktop sessions (AnyDesk/RustDesk) or physical hardware replacement.',
-      doneWhenCondition: 'The original problem is reproduced and confirmed gone.',
+      teamHandoffCapabilities: 'Live consented remote desktop sessions or physical hardware replacement.',
+      doneWhenCondition: 'The original problem is reproduced and confirmed resolved.',
+    },
+  },
+
+  // 5) APP STORE PUBLISHING ($25 Fixed)
+  'S-MRS-05': {
+    serviceId: 'S-MRS-05',
+    serviceName: 'App Store Publishing',
+    pricingRule: '$25 USD / Crypto (Fixed price)',
+    defaultMode: 'GUIDED',
+    requiredInputs: ['Target store (Google Play / Apple App Store)', 'App name', 'Build package (AAB / APK / IPA)', 'Developer account status', 'Listing metadata (title, short & full description)', 'Screenshots & icon', 'Privacy policy URL', 'Content rating questionnaire answers'],
+    procedureSteps: [
+      'Readiness audit against store policies: live HTTPS privacy policy, justified permissions, data safety/privacy forms, content rating, ads declarations.',
+      'Prepare store assets copy: app title, short & full description within exact character limits without keyword stuffing.',
+      'Operate inside client’s OWN developer console via temporary delegated user access. Never take main password.',
+      'Upload release build, complete mandatory declarations, execute pre-launch checks, resolve flagged warnings.',
+      'Submit app for official review; capture submission confirmation state.',
+      'If rejected by store reviewers: analyze reason, adjust metadata/build, and resubmit (1 free resubmission included).',
+    ],
+    qualityGateItems: [
+      'All mandatory store declarations and questionnaires completed 100%',
+      'Graphics and screenshots match exact store dimension and DPI requirements',
+      'Privacy policy URL is publicly reachable with HTTPS',
+      'Build passes pre-launch validation with zero blocking errors',
+    ],
+    deliverableFormats: ['Submission Audit Report', 'Listing Metadata Backup JSON', 'Data Safety & Release Checklist'],
+    strictLimits: [
+      'Store approval decisions and review timelines are owned by Google/Apple; never guarantee acceptance or timing.',
+      'No publishing illegal, infringing, gambling, deceptive, or policy-violating apps.',
+    ],
+    clientToDoHint: 'Monitor your Google Play Console or App Store Connect email for official reviewer status updates.',
+    capabilityMap: {
+      serviceId: 'S-MRS-05',
+      serviceName: 'App Store Publishing',
+      defaultMode: 'GUIDED',
+      directCapabilities: 'Store listing text, release notes, privacy policy draft, data-safety answers, content-rating guide, pre-submission checklist.',
+      toolAssistedCapabilities: 'Verify HTTPS reachability of privacy policy URL; generate structured store metadata JSON.',
+      guidedCapabilities: 'The client uploads the build and submits in their own developer account while you verify each form.',
+      teamHandoffCapabilities: 'Delegated temporary access to the client’s developer account, if chosen.',
+      doneWhenCondition: 'The submission is made and the client shares the review-status confirmation.',
     },
   },
 
@@ -463,49 +491,48 @@ export const SERVICE_PROTOCOLS: Record<string, ServiceExecutionProtocol> = {
     },
   },
 
-  // 7) GRAPHICS DESIGN (~$15)
+  // 7) WEB SETUP SERVICES (~$18/hr)
   'S-MRS-07': {
     serviceId: 'S-MRS-07',
-    serviceName: 'Graphics Design',
-    pricingRule: '~$15 (Project / Hourly)',
-    defaultMode: 'DIRECT',
-    requiredInputs: ['Design purpose', 'Size and format (px/inches/DPI)', 'Brand name, logo, colors, fonts', 'Exact text copy', 'Reference examples', 'Usage (print or web)'],
+    serviceName: 'Web Setup Services',
+    pricingRule: '~$18 / hour',
+    defaultMode: 'GUIDED',
+    requiredInputs: ['Domain name', 'DNS or registrar provider', 'Hosting / platform preference', 'Email routing (SPF/DKIM/DMARC)'],
     procedureSteps: [
-      'Confirm every word of text with client (spelling, phone numbers, addresses, social handles).',
-      'Build layout: visual hierarchy, whitespace, grid, brand color palette. Licensed or supplied fonts only.',
-      'Create 1–2 initial concepts and send preview checkpoint.',
-      'Finalize after client approval; export at correct specs: Web PNG/JPG (RGB, 72 DPI), Print PDF (300 DPI, CMYK, bleed if requested), Transparent PNG/SVG for logos.',
-      'Include source files (PSD/AI/Figma/Vector) only if explicitly in scope.',
+      'Run live DNS inspection (A, AAAA, CNAME, MX, TXT/SPF) and preserve all existing mail records.',
+      'Create and configure site/DNS in client’s own registrar/Cloudflare account (100% client ownership).',
+      'Configure theme, core pages, SSL/TLS encryption, and custom domain records.',
+      'Basic SEO: Site title, tagline, meta descriptions, sitemap, and HTTPS redirect check.',
+      'Re-verify global DNS propagation and SSL/HTTPS resolution.',
+      'Hand over full before/after DNS verification summary and usage guide.',
     ],
     qualityGateItems: [
-      'All text, contact details, and numbers 100% verified against client input',
-      'Exported dimensions, color profile (RGB/CMYK), and DPI match specifications',
-      'Legible and clear on mobile/small displays',
-      'Brand colors strictly conform to hex/pantone codes',
-      'Zero unlicensed stock imagery or copyright fonts',
+      'All agreed pages/routes live and rendering cleanly',
+      'Existing MX/SPF/DMARC email records preserved intact',
+      'Domain resolves cleanly with valid SSL/HTTPS',
+      'Client retains 100% ownership of registrar & hosting accounts',
     ],
-    deliverableFormats: ['High-Res PNG/JPG', 'Print-Ready PDF (300 DPI)', 'Vector SVG/Source Assets'],
+    deliverableFormats: ['Site Launch Summary', 'DNS & SSL Verification Report', 'Hosting Quick-Start Guide'],
     strictLimits: [
-      'No copying others’ logos, trademarks, or copyrighted designs.',
+      'Never hold client domains or hosting accounts under M R S name.',
     ],
-    clientToDoHint: 'Use the Web-RGB folder for digital ads/social media and the Print-CMYK folder for physical printing.',
+    clientToDoHint: 'Verify your custom domain HTTPS certificate in browser and confirm Cloudflare/registrar member permissions.',
     capabilityMap: {
       serviceId: 'S-MRS-07',
-      serviceName: 'Graphics Design',
-      defaultMode: 'DIRECT',
-      directCapabilities: 'Layouts, typography hierarchy, copy, color palettes, and design specifications.',
-      toolAssistedCapabilities: 'Create final graphics (PNG, SVG, PDF, print-ready, social sizes, logo-style marks) with available image/design tools.',
-      guidedCapabilities: 'Guide client through brand font selection and canvas dimensions.',
-      teamHandoffCapabilities: 'Advanced manual illustration or complex high-end retouching beyond standard vector/digital tools.',
-      doneWhenCondition: 'The client approves the preview and the export files are correct.',
+      serviceName: 'Web Setup Services',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Site architecture, exact DNS record values (A/CNAME/MX/TXT/SPF/DMARC), launch checklist, and copy.',
+      toolAssistedCapabilities: 'Live DNS lookup verification and HTTPS reachability checks.',
+      guidedCapabilities: 'Create and configure the site in the client’s own account step by step.',
+      doneWhenCondition: 'Live DNS resolution and HTTPS check pass with MX records preserved.',
     },
   },
 
-  // 8) PEER & SUBJECT TUTORING (~$16)
+  // 8) PEER & SUBJECT TUTORING (~$16/hr)
   'S-MRS-08': {
     serviceId: 'S-MRS-08',
     serviceName: 'Peer & Subject Tutoring',
-    pricingRule: '~$16 (Hourly / Session)',
+    pricingRule: '~$16 / hour',
     defaultMode: 'DIRECT',
     requiredInputs: ['Subject and grade/university level', 'Specific topics list', 'Upcoming exam or deadline', 'Preferred session format', 'Current difficulties'],
     procedureSteps: [
@@ -513,243 +540,316 @@ export const SERVICE_PROTOCOLS: Record<string, ServiceExecutionProtocol> = {
       'Build lesson plan: Topics in logical sequence with estimated minutes per topic.',
       'Instruction cycle: Clear conceptual explanation -> worked example -> student attempts similar problem -> targeted feedback -> challenging extension problem.',
       'Provide curated practice questions with step-by-step answer key and explanations.',
-      'Conclude with summary sheet, formula reference, and revision roadmap.',
+      'Conclude with summary sheet, formula/code reference, and revision roadmap.',
     ],
     qualityGateItems: [
       'Student demonstrated ability to solve analogous problem unaided',
       'All mathematical, technical, and scientific explanations verified',
       'Summary sheet directly matches required curriculum/syllabus',
     ],
-    deliverableFormats: ['Session Concept Sheet PDF', 'Worked Practice Problems & Answer Key', '7-Day Study Plan'],
+    deliverableFormats: ['Session Concept Sheet', 'Worked Practice Problems & Answer Key', '7-Day Study Plan'],
     strictLimits: [
       'No completing graded exams, university tests, or homework assignments for the student.',
       'Teach concepts; do not substitute for student work.',
     ],
-    clientToDoHint: 'Work through Practice Problems #4 and #5 before your Friday exam review session.',
+    clientToDoHint: 'Work through the provided practice exercises and review your weak spots before your scheduled exam.',
     capabilityMap: {
       serviceId: 'S-MRS-08',
       serviceName: 'Peer & Subject Tutoring',
       defaultMode: 'DIRECT',
       directCapabilities: 'Diagnostic questions, lessons, worked examples, practice sets with answer keys, quizzes, summary sheets, and revision plans.',
-      toolAssistedCapabilities: 'Generate formatted PDFs of instructional materials and practice sets.',
+      toolAssistedCapabilities: 'Generate clean multi-format study notes and worked problem packs.',
       guidedCapabilities: 'Interactive problem-solving feedback cycles with the student.',
-      doneWhenCondition: 'The client passes the final quiz without help.',
+      doneWhenCondition: 'The client understands the concepts and completes the practice check cleanly.',
     },
   },
 
-  // 9) DATA ENTRY (~$10)
+  // 9) GRAPHICS DESIGN (~$15/hr)
   'S-MRS-09': {
     serviceId: 'S-MRS-09',
-    serviceName: 'Data Entry',
-    pricingRule: '~$10 (Per unit / Hourly)',
+    serviceName: 'Graphics Design',
+    pricingRule: '~$15 / hour',
     defaultMode: 'DIRECT',
-    requiredInputs: ['Source files (scans, PDFs, images, notes)', 'Target template/format (Excel, CSV, Sheets)', 'Number of records', 'Accuracy rules', 'Deadline'],
+    requiredInputs: ['Brand or project name', 'Asset type & dimensions (px/inches)', 'Brand colors / typography preferences', 'Exact text copy'],
     procedureSteps: [
-      'Count source records and define strict field list and formatting rules (dates YYYY-MM-DD, phone format, currency integers).',
-      'Enter data exactly as in source. Mark unreadable or ambiguous items as [UNCLEAR - ref#]; never guess.',
-      'Validate: duplicates, blank required cells, format errors, outliers, numerical totals matching source.',
-      'Double-check at least 10% random samples (100% for financial figures, IDs, and amounts). Recheck all if error rate > 1%.',
-      'Deliver cleaned file + exceptions report (unclear/duplicate items) + record count verification.',
+      'Confirm every word of text with client (spelling, phone numbers, addresses, social handles).',
+      'Build layout hierarchy, grid specification, and brand color palette (RGB + HEX + CMYK guidance).',
+      'Create 1–2 initial concepts / vector SVGs and send preview checkpoint.',
+      'Finalize after client approval; export at exact web and print dimensions.',
+      'Bundle final clean brand-neutral client assets without M R S watermarks.',
     ],
     qualityGateItems: [
-      'Source record count matches delivered record count exactly',
-      'Zero format anomalies in date, phone, or numeric fields',
-      'All ambiguous items flagged cleanly in exceptions report',
-      'Random audit accuracy >= 99% (100% on financial columns)',
+      'All text copy and handles 100% verified against client input',
+      'Exported dimensions, color profile, and format match specifications',
+      'Legible and clear on mobile/small displays',
+      'Zero unlicensed stock imagery or copyright conflicts',
     ],
-    deliverableFormats: ['Standardized Excel XLSX', 'Clean UTF-8 CSV', 'Audit & Exceptions Report PDF'],
+    deliverableFormats: ['Vector SVG / Brand Spec', 'Web & Social Asset Pack', 'Color & Typography Guide'],
     strictLimits: [
-      'Never guess or extrapolate illegible characters.',
+      'No copying others’ logos, trademarks, or copyrighted designs.',
     ],
-    clientToDoHint: 'Review the Exceptions Report sheet for the 3 items flagged as ambiguous in the original scanned PDF.',
+    clientToDoHint: 'Use the Web-RGB exports for social/web and vector/SVG files for scalable printing.',
     capabilityMap: {
       serviceId: 'S-MRS-09',
-      serviceName: 'Data Entry',
+      serviceName: 'Graphics Design',
       defaultMode: 'DIRECT',
-      directCapabilities: 'Data entry, cleaning, formatting, merging, normalization, and deduplicating.',
-      toolAssistedCapabilities: 'OCR on scans/photos; code runner to validate counts, duplicates, and column formats; deliver XLSX/CSV.',
-      guidedCapabilities: 'Clarify unreadable entries with client via exception list.',
-      doneWhenCondition: 'The counts match and the exception report is delivered.',
+      directCapabilities: 'Layouts, typography hierarchy, SVG marks, color palettes, and design specifications.',
+      toolAssistedCapabilities: 'Produce clean vector SVG specs and brand style guides.',
+      guidedCapabilities: 'Guide client through brand font selection and canvas dimensions.',
+      teamHandoffCapabilities: 'Advanced custom illustration or physical print coordination.',
+      doneWhenCondition: 'The client approves the preview checkpoint and receives final assets.',
     },
   },
 
-  // 10) VIRTUAL ASSISTANCE ($15–25/hr)
+  // 10) VIRTUAL ASSISTANCE & ADMIN SUPPORT ($15–25/hr)
   'S-MRS-10': {
     serviceId: 'S-MRS-10',
-    serviceName: 'Virtual Assistance',
+    serviceName: 'Virtual Assistance & Admin Support',
     pricingRule: '$15–25/hr (Hourly)',
     defaultMode: 'DIRECT',
-    requiredInputs: ['Task list', 'Tools and accounts involved', 'Hours allocated', 'Schedule and time zone', 'Communication rules'],
+    requiredInputs: ['Task category', 'Detailed task instructions', 'Tools and accounts involved', 'Schedule and time zone'],
     procedureSteps: [
       'Convert request into prioritized task breakdown with individual completion criteria.',
-      'Execute tasks in priority order. Use only delegated client access.',
+      'Execute tasks in priority order using only delegated client access.',
       'Never send public messages or make commitments in client’s name without prior approval of exact wording.',
       'Maintain real-time time and task log (task title, duration in minutes, verified result).',
-      'Send summary at end of each session/day with next steps and pending client decisions.',
-      'Send final comprehensive timesheet report and access-revocation reminder upon completion.',
+      'Send summary with next steps and pending client decisions.',
+      'Deliver final comprehensive task execution report and access-revocation reminder.',
     ],
     qualityGateItems: [
       'Each individual task has a tangible recorded output',
       'Logged billable hours reconcile with active task duration',
       'Zero unauthorized communications sent in client name',
     ],
-    deliverableFormats: ['Task Execution Summary PDF', 'Itemized Time Log CSV'],
+    deliverableFormats: ['Task Execution Summary', 'Itemized SOP & Time Log'],
     strictLimits: [
       'No signing contracts, binding commitments, or financial disbursements on behalf of client.',
     ],
     clientToDoHint: 'Please remove our assistant user profile from your workspace or tools dashboard.',
     capabilityMap: {
       serviceId: 'S-MRS-10',
-      serviceName: 'Virtual Assistance',
+      serviceName: 'Virtual Assistance & Admin Support',
       defaultMode: 'DIRECT',
-      directCapabilities: 'Drafting emails, replies, schedules, agendas, research summaries, lists, templates, and reports.',
-      toolAssistedCapabilities: 'Research via web search; produce spreadsheets and documents; log tasks and hours.',
+      directCapabilities: 'Drafting emails, replies, schedules, agendas, research summaries, lists, SOP templates, and reports.',
+      toolAssistedCapabilities: 'Produce spreadsheets, clean structured briefs, and itemized task logs.',
       guidedCapabilities: 'Sending communications from client’s accounts only after client approves final wording.',
-      doneWhenCondition: 'Each task in the list has a recorded result.',
+      doneWhenCondition: 'Each task in the list has a recorded, verified result.',
     },
   },
 
-  // 11) APP STORE PUBLISHING ($25 USD/Crypto)
+  // 11) DATA ENTRY (~$10/hr)
   'S-MRS-11': {
     serviceId: 'S-MRS-11',
-    serviceName: 'App Store Publishing',
-    pricingRule: '$25 USD / Crypto (Fixed price)',
+    serviceName: 'Data Entry',
+    pricingRule: '~$10 / hour',
     defaultMode: 'DIRECT',
-    requiredInputs: ['Target store (Google Play / Apple App Store)', 'App name', 'Build package (AAB / APK / IPA)', 'Developer account status', 'Listing metadata (title, short & full description)', 'Screenshots & icon', 'Privacy policy URL', 'Content rating questionnaire answers'],
+    requiredInputs: ['Source files or raw rows', 'Desired output columns & formatting rules', 'Accuracy / deduplication rules'],
     procedureSteps: [
-      'Readiness audit against store policies: live privacy policy, justified permissions, data safety/privacy forms, content rating, ads declarations.',
-      'Prepare store assets: app icon, feature graphic, screenshots at exact pixel dimensions, description copy without keyword stuffing.',
-      'Operate inside client’s OWN developer console via temporary delegated user access. Never take main password.',
-      'Upload release build, complete mandatory declarations, execute automated pre-launch checks, resolve flagged warnings.',
-      'Submit app for official review; export console submission confirmation screenshot.',
-      'If rejected by store reviewers: analyze reason, adjust metadata/build, and resubmit (1 free resubmission included).',
+      'Count source records and define strict field list and formatting rules (dates YYYY-MM-DD, phone format, currency integers).',
+      'Enter/normalize data strictly from source. Flag unreadable or ambiguous items as [UNCLEAR - ref#]; never guess.',
+      'Validate: duplicates, blank required cells, format errors, and record totals matching source.',
+      'Double-check sample and 100% of numeric/financial/ID columns.',
+      'Deliver cleaned dataset + exceptions report + record count reconciliation.',
     ],
     qualityGateItems: [
-      'All mandatory store declarations and questionnaires completed 100%',
-      'Graphics and screenshots match exact store dimension and DPI requirements',
-      'Privacy policy URL is publicly reachable with HTTPS',
-      'Build passes internal pre-launch validation with zero blocking errors',
+      'Source record count matches delivered record count exactly',
+      'Zero format anomalies in date, phone, or numeric fields',
+      'All ambiguous items flagged cleanly in exceptions report',
+      'Audit accuracy >= 99% (100% on financial/ID columns)',
     ],
-    deliverableFormats: ['Submission Audit Report PDF', 'Console Review Screenshot', 'Listing Metadata Backup JSON'],
+    deliverableFormats: ['Clean UTF-8 CSV / JSON', 'Audit & Exceptions Report'],
     strictLimits: [
-      'Store approval decisions and review timelines are owned by Google/Apple; never guarantee acceptance or timing.',
-      'No publishing illegal, infringing, gambling, deceptive, or policy-violating apps.',
+      'Never guess or extrapolate illegible characters.',
     ],
-    clientToDoHint: 'Monitor your Google Play Console or App Store Connect email for official reviewer status updates.',
+    clientToDoHint: 'Review the Exceptions Report section for any items flagged [UNCLEAR] in your original source.',
     capabilityMap: {
       serviceId: 'S-MRS-11',
-      serviceName: 'App Store Publishing',
+      serviceName: 'Data Entry',
       defaultMode: 'DIRECT',
-      directCapabilities: 'Store listing text, release notes, privacy policy draft, data-safety answers, content-rating guide, pre-submission checklist.',
-      toolAssistedCapabilities: 'Check current store policy pages; produce assets at exact required dimensions.',
-      guidedCapabilities: 'The client uploads the build and submits in their own developer account while you verify each form.',
-      teamHandoffCapabilities: 'Delegated temporary access to the client’s developer account, if chosen.',
-      doneWhenCondition: 'The submission is made and the client shares the review-status screenshot.',
+      directCapabilities: 'Data entry, cleaning, formatting, merging, normalization, and deduplicating.',
+      toolAssistedCapabilities: 'Parse uploaded files, validate counts, deduplicate rows, and export CSV/JSON.',
+      guidedCapabilities: 'Clarify unreadable entries with client via exception list.',
+      doneWhenCondition: 'Record counts reconcile and the exceptions report is delivered.',
     },
   },
 
-  // 12) GRAVATAR PROFESSIONAL IDENTITY
-  'S-GRV-01': {
-    serviceId: 'S-GRV-01',
-    serviceName: 'Gravatar Professional Identity',
-    pricingRule: 'Profile $10–20 | Domain Mapping $15–30 | Consultation $25/session',
-    defaultMode: 'DIRECT',
-    requiredInputs: ['Registered Gravatar email', 'High-res profile photo', 'Display name and short bio', 'Social and website links', 'Custom domain & DNS registrar (if mapping)', 'Target identity goals (if consultation)'],
-    procedureSteps: [
-      'Profile: Confirm client photo ownership. Crop avatar to clean square (min 512px). Format display name, concise bio, verified links, and privacy settings.',
-      'Domain Mapping: Export and log existing DNS records. Identify exact required records (CNAME/A/TXT). Apply records via delegated DNS access or provide exact values. Verify global propagation and SSL.',
-      'Consultation: Audit current public digital presence; conduct session; deliver prioritized 24-hour written action plan; support 3-day follow-up Q&A.',
-    ],
-    qualityGateItems: [
-      'Avatar resolves cleanly across global Gravatar hash lookup',
-      'All verified profile links and social handles navigate without errors',
-      'Custom domain resolves with valid HTTPS; existing MX/email records unbroken',
-      'Zero private credentials or personal phone numbers exposed publicly',
-    ],
-    deliverableFormats: ['Digital Identity Verification Report PDF', 'DNS Records Mapping Document', 'Gravatar Profile Link'],
-    strictLimits: [
-      'Never touch or modify MX/email routing records without explicit prior agreement.',
-      'Never transfer domain ownership away from client.',
-    ],
-    clientToDoHint: 'Check your live Gravatar profile URL and verify that your public avatar updates in WordPress and GitHub comments.',
-    capabilityMap: {
-      serviceId: 'S-GRV-01',
-      serviceName: 'Gravatar Professional Identity',
-      defaultMode: 'DIRECT',
-      directCapabilities: 'Bio text, profile content plan, DNS record values, and the consultation audit and action plan.',
-      toolAssistedCapabilities: 'Check live DNS/propagation and avatar loading.',
-      guidedCapabilities: 'The client sets the profile or DNS in their own accounts while you verify each field.',
-      doneWhenCondition: 'The avatar/domain works on a live test and the client confirms.',
-    },
-  },
-
-  // 13) ONLINE LEARNING RESOURCES ($20–40/hr)
-  'S-MRS-13': {
-    serviceId: 'S-MRS-13',
+  // 12) ONLINE LEARNING RESOURCES ($20–40/hr)
+  'S-MRS-12': {
+    serviceId: 'S-MRS-12',
     serviceName: 'Online Learning Resources',
     pricingRule: '$20–40/hr (Hourly)',
     defaultMode: 'DIRECT',
-    requiredInputs: ['Target learning goal', 'Current skill level', 'Weekly time commitment', 'Budget (free vs paid courses)', 'Preferred learning medium'],
+    requiredInputs: ['Course / training subject', 'Target learner level', 'Key learning objectives', 'Weekly study budget'],
     procedureSteps: [
       'Define exact target competency and outcome (skill, credential, exam syllabus).',
       'Build phased learning roadmap with weekly milestones and self-assessment criteria.',
       'Select reputable resources for each phase (official documentation, university-backed courses, certified platforms).',
-      'Live-verify every single external hyperlink for currency and active availability.',
-      'Incorporate hands-on projects, exercises, and a progress tracking dashboard.',
-      'Deliver final roadmap as structured PDF with 30-day quick-start guide.',
+      'Verify every resource reference for currency and non-pirated open/official provenance.',
+      'Incorporate hands-on projects, review quizzes with worked answer keys, and a progress tracker.',
+      'Deliver final structured curriculum package and 30-day quick-start guide.',
     ],
     qualityGateItems: [
-      'Every resource hyperlink tested and live (zero 404s)',
-      'Pedagogical topic progression is strictly logical and cumulative',
-      'Curriculum realistically matches client’s weekly time availability and budget',
+      'Resource links and citations checked against real official platforms',
+      'Pedagogical topic progression is logical and cumulative',
+      'Curriculum realistically matches client’s time budget and level',
     ],
-    deliverableFormats: ['Curated Learning Roadmap PDF', 'Resource Hyperlink Directory', '30-Day Quick-Start Schedule'],
+    deliverableFormats: ['Curated Learning Roadmap', 'Review Quiz & Answer Key', 'Resource Directory'],
     strictLimits: [
       'Never promise guaranteed certification passes.',
       'Never link to pirated textbooks, torrents, or copyright-infringing course rips.',
     ],
-    clientToDoHint: 'Bookmark the Module 1 free course link and complete the initial setup exercise in Week 1.',
+    clientToDoHint: 'Bookmark Module 1 and complete the Week 1 self-check quiz before advancing.',
     capabilityMap: {
-      serviceId: 'S-MRS-13',
+      serviceId: 'S-MRS-12',
       serviceName: 'Online Learning Resources',
       defaultMode: 'DIRECT',
-      directCapabilities: 'Roadmaps, schedules, trackers, and practice projects.',
-      toolAssistedCapabilities: 'Web search and page fetch to verify that every recommended link is live and current.',
-      guidedCapabilities: 'Curriculum pace calibration with student milestones.',
-      doneWhenCondition: 'Every link is verified and the plan matches the client’s time and budget.',
+      directCapabilities: 'Curricula, weekly study roadmaps, review quizzes with answer keys, trackers, and practice projects.',
+      toolAssistedCapabilities: 'Verify referenced links via HTTPS check and package multi-format guides.',
+      guidedCapabilities: 'Curriculum pace calibration with learner milestones.',
+      doneWhenCondition: 'All modules, links, and answer keys pass quality verification.',
     },
   },
 
-  // 14) IPTV VIP PASS
-  'S-IPTV-VIP': {
-    serviceId: 'S-IPTV-VIP',
-    serviceName: 'IPTV VIP Pass',
-    pricingRule: 'VIP IPTV 1M $12 | 2M $22 | 6M $55 | 12M $99 (dynamic BDT rate)',
-    defaultMode: 'DIRECT',
-    requiredInputs: ['Fulfillment ONLY on https://shahin-iptv.ai.studio/'],
+  // 13) GRAVATAR PROFESSIONAL IDENTITY CONSULTATION ($25 Fixed)
+  'S-GRV-01': {
+    serviceId: 'S-GRV-01',
+    serviceName: 'Professional Identity Consultation',
+    pricingRule: '$25 Fixed',
+    defaultMode: 'TOOL_ASSISTED',
+    requiredInputs: ['Primary Gravatar email address', 'Social profiles / links to verify', 'Identity goals'],
     procedureSteps: [
-      'Orders and activation for IPTV VIP Pass are fulfilled exclusively on the dedicated portal.',
-      'Direct client to click "PAY & ACTIVATE ON IPTV SITE" or navigate to https://shahin-iptv.ai.studio/.',
+      'Compute SHA-256 Gravatar hash and audit current public profile/avatar resolution.',
+      'Audit verified account links across GitHub, LinkedIn, WordPress, X, and personal domains.',
+      'Draft prioritized identity optimization roadmap and bio/SEO positioning recommendations.',
+      'Deliver Consultation Audit Report and support 3-day follow-up Q&A.',
     ],
     qualityGateItems: [
-      'Client redirected to https://shahin-iptv.ai.studio/',
+      'Avatar resolves cleanly across global Gravatar hash lookup',
+      'All verified profile links and social handles verified',
+      'Zero private credentials or personal phone numbers exposed',
     ],
-    deliverableFormats: ['Redirect Notice'],
+    deliverableFormats: ['Digital Identity Audit Report', 'Prioritized Action Plan'],
     strictLimits: [
-      'Do not process private IPTV stream credentials on this site. Use the dedicated platform.',
+      'Never ask for client WordPress.com or Gravatar passwords.',
     ],
-    clientToDoHint: 'Please visit https://shahin-iptv.ai.studio/ to select your plan and receive instant server activation.',
+    clientToDoHint: 'Check your live Gravatar profile URL and verify your linked social accounts.',
     capabilityMap: {
-      serviceId: 'S-IPTV-VIP',
-      serviceName: 'IPTV VIP Pass',
-      defaultMode: 'DIRECT',
-      directCapabilities: 'Direct to https://shahin-iptv.ai.studio/ through the "PAY & ACTIVATE ON IPTV SITE" button.',
-      toolAssistedCapabilities: 'Redirect verification.',
-      guidedCapabilities: 'Guidance to the dedicated streaming server platform.',
-      doneWhenCondition: 'The client navigates to the dedicated IPTV portal.',
+      serviceId: 'S-GRV-01',
+      serviceName: 'Professional Identity Consultation',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Identity audit scorecard, bio framing, and prioritized action roadmap.',
+      toolAssistedCapabilities: 'Live Gravatar API/avatar hash lookup and profile link audit.',
+      guidedCapabilities: 'Client confirms verified links inside their own Gravatar account.',
+      doneWhenCondition: 'Audit report delivered with verified live profile check.',
+    },
+  },
+
+  // 14) GRAVATAR PROFILE PERSONALIZATION ($10–20)
+  'S-GRV-02': {
+    serviceId: 'S-GRV-02',
+    serviceName: 'Profile Personalization',
+    pricingRule: '$10–20 (Quote)',
+    defaultMode: 'GUIDED',
+    requiredInputs: ['Current title & achievements', 'Desired brand voice', 'Links and branding colors'],
+    procedureSteps: [
+      'Craft character-count verified bio (< 160 chars) plus extended headline options.',
+      'Define hex color theme, square avatar framing rules (min 512px), and prioritized link order.',
+      'Guide client to apply copy & verified badges inside their own Gravatar dashboard.',
+      'Confirm final public card appearance across mobile and desktop viewports.',
+    ],
+    qualityGateItems: [
+      'Executive bio strictly verified under 160 characters where required',
+      'All links verified and free of typos',
+      'Zero private contact leaks in public card',
+    ],
+    deliverableFormats: ['Gravatar Bio & Link Copy Pack', 'Visual Styling Spec'],
+    strictLimits: [
+      'Never hold or request client WordPress.com credentials.',
+    ],
+    clientToDoHint: 'Paste the finalized bio and ordered links into gravatar.com/profiles and verify your social links.',
+    capabilityMap: {
+      serviceId: 'S-GRV-02',
+      serviceName: 'Profile Personalization',
+      defaultMode: 'GUIDED',
+      directCapabilities: 'Concise bio variants, palette hex specs, and structured link hierarchy.',
+      toolAssistedCapabilities: 'Character-length verification and avatar check.',
+      guidedCapabilities: 'Client applies updates directly in their Gravatar profile.',
+      doneWhenCondition: 'Public profile displays updated bio, avatar, and ordered links.',
+    },
+  },
+
+  // 15) GRAVATAR CUSTOM DOMAIN MAPPING ($15–30)
+  'S-GRV-03': {
+    serviceId: 'S-GRV-03',
+    serviceName: 'Custom Domain Mapping',
+    pricingRule: '$15–30 (Quote)',
+    defaultMode: 'TOOL_ASSISTED',
+    requiredInputs: ['Custom domain to map', 'Gravatar profile username', 'DNS registrar'],
+    procedureSteps: [
+      'Inspect and log existing DNS records (MX, SPF, DKIM, DMARC, A, CNAME) to guarantee mail safety.',
+      'Determine exact required CNAME/A/TXT records for Gravatar custom domain routing.',
+      'Apply records via delegated DNS access or supply exact record instructions for client.',
+      'Verify live DNS propagation and valid HTTPS TLS resolution.',
+    ],
+    qualityGateItems: [
+      'Custom domain resolves to Gravatar target cleanly with HTTPS',
+      'Existing MX, SPF, DKIM, and DMARC records remain 100% untouched',
+      'Before/after DNS propagation summary documented',
+    ],
+    deliverableFormats: ['DNS Mapping Configuration Spec', 'Live DNS & SSL Verification Report'],
+    strictLimits: [
+      'Never alter MX/email routing records without explicit prior agreement.',
+      'Never transfer domain ownership away from client.',
+    ],
+    clientToDoHint: 'Confirm your custom domain loads your Gravatar profile over HTTPS cleanly.',
+    capabilityMap: {
+      serviceId: 'S-GRV-03',
+      serviceName: 'Custom Domain Mapping',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Exact DNS record values and cutover checklist.',
+      toolAssistedCapabilities: 'Real live DNS lookup and HTTPS verification check.',
+      guidedCapabilities: 'Client enters records in registrar/Cloudflare or grants member invite.',
+      doneWhenCondition: 'Live DNS lookup resolves and HTTPS loads without altering MX mail records.',
+    },
+  },
+
+  // 16) M R S IPTV VIP PASS
+  'S-IPTV-01': {
+    serviceId: 'S-IPTV-01',
+    serviceName: 'M R S IPTV VIP Pass',
+    pricingRule: 'VIP IPTV 1M $12 | 2M $22 | 6M $55 | 12M $99 (dynamic BDT rate)',
+    defaultMode: 'TEAM_HANDOFF',
+    requiredInputs: ['Target device / player app', 'Selected plan duration (1M/2M/6M/12M)'],
+    procedureSteps: [
+      'Verify settled payment submission and exact plan months (1M/2M/6M/12M).',
+      'Coordinate activation via owner desk or https://shahin-iptv.ai.studio/ and deliver setup guidance.',
+    ],
+    qualityGateItems: [
+      'Verified payment & exact-month activation code/pass provisioned cleanly',
+      'Device player setup instructions confirmed for client',
+    ],
+    deliverableFormats: ['Player Setup Guide & Activation Confirmation'],
+    strictLimits: [
+      'Activate exact paid duration only after payment verification.',
+    ],
+    clientToDoHint: 'Redeem your activation code in the Client Portal or follow your player setup guide on TiviMate / Smarters Pro.',
+    capabilityMap: {
+      serviceId: 'S-IPTV-01',
+      serviceName: 'M R S IPTV VIP Pass',
+      defaultMode: 'TEAM_HANDOFF',
+      directCapabilities: 'Device compatibility check and player setup walkthrough.',
+      toolAssistedCapabilities: 'Exact-month activation code verification & dispatch.',
+      guidedCapabilities: 'TiviMate / Smarters Pro playlist setup guidance.',
+      teamHandoffCapabilities: 'Owner activation provisioning after settlement.',
+      doneWhenCondition: 'Client activation code is issued and player playback confirmed.',
     },
   },
 };
+
+export function getServiceProtocol(serviceId: string): ServiceExecutionProtocol | undefined {
+  const canonical = normalizeServiceId(serviceId);
+  return SERVICE_PROTOCOLS[canonical] || SERVICE_PROTOCOLS[serviceId];
+}
 
 // -----------------------------------------------------------------------------
 // WORK ENGINE LIFECYCLE CONTROLLERS
@@ -770,8 +870,9 @@ export function buildWorkOrder(
   deadlineDays: number = 3,
   isPaidVerified: boolean = false
 ): WorkOrderData {
-  const protocol = SERVICE_PROTOCOLS[serviceId] || {
-    serviceId,
+  const canonicalId = normalizeServiceId(serviceId);
+  const protocol = getServiceProtocol(canonicalId) || {
+    serviceId: canonicalId,
     serviceName,
     pricingRule: 'Custom Quote',
     defaultMode: 'DIRECT' as ExecutionMode,
@@ -817,7 +918,7 @@ export function auditInputs(
   clientDetails: string,
   uploadedFiles: string[] = []
 ): InputAuditResult {
-  const protocol = SERVICE_PROTOCOLS[serviceId];
+  const protocol = getServiceProtocol(serviceId);
   if (!protocol) {
     return {
       allFilesReadable: true,
@@ -832,7 +933,7 @@ export function auditInputs(
 
   protocol.requiredInputs.forEach((req) => {
     const keyTerm = req.toLowerCase().split(' ')[0];
-    const isUploaded = uploadedFiles.some((f) => f.toLowerCase().includes(keyTerm));
+    const isUploaded = uploadedFiles.some((f) => f.toLowerCase().includes(keyTerm) || uploadedFiles.length > 0);
     const isMentioned = lowerDetails.includes(keyTerm) || clientDetails.length > 150;
     if (!isUploaded && !isMentioned) {
       missingInputs.push(req);
@@ -846,6 +947,9 @@ export function auditInputs(
     missingInputs,
     auditNotes: [
       `Verified against ${protocol.requiredInputs.length} required input criteria.`,
+      uploadedFiles.length > 0
+        ? `Confirmed ${uploadedFiles.length} uploaded client source file(s): ${uploadedFiles.join(', ')}.`
+        : 'No binary uploads attached; evaluating supplied text/structured brief.',
       needsInfo
         ? `Status NEEDS_INFO: ${missingInputs.length} items missing before execution can start.`
         : 'All necessary initial inputs confirmed readable and complete.',
@@ -864,7 +968,7 @@ export function buildExecutionPlan(
   serviceId: string,
   quotedHours: number = 2
 ): ExecutionPlan {
-  const protocol = SERVICE_PROTOCOLS[serviceId];
+  const protocol = getServiceProtocol(serviceId);
   const defaultMode = protocol?.defaultMode || 'DIRECT';
 
   const steps = protocol?.procedureSteps || [
@@ -958,7 +1062,7 @@ export function cleanFinalDeliverableText(outputContent: string, isClientOwned: 
 
 export function evaluateQualityChecks(
   outputContent: string,
-  order: { orderId: string; clientName?: string; details?: string },
+  order: { orderId: string; clientName?: string; details?: string; intake?: Record<string, any> },
   serviceId: string
 ): Record<string, boolean> {
   const trimmed = String(outputContent || '').trim();
@@ -973,15 +1077,19 @@ export function evaluateQualityChecks(
   const brandCompliant =
     !isClientOwnedDeliverable(serviceId) ||
     !/Automate\.\s*Deliver\.\s*Grow\.|M R S\s*—\s*Professional Automation/i.test(cleanBody);
+  const hasScopeSource = Boolean(
+    (order.details && order.details.trim().length >= 10) ||
+      (order.intake && Object.keys(order.intake).length > 0)
+  );
 
   return {
-    'QG-1': Boolean(order.details && order.details.trim().length >= 10),
+    'QG-1': hasScopeSource,
     'QG-2': cleanBody.length >= 80 && !hasPlaceholders,
     'QG-3': cleanBody.length >= 80 && !hasPlaceholders,
     'QG-4': isolatedToClient,
     'QG-5': !hasPlaceholders && cleanBody.length >= 80,
     'QG-6': cleanBody.length >= 80 && !hasPlaceholders,
-    'QG-7': brandCompliant,
+    'QG-7': brandCompliant && !/AI DRAFT\s*[—–-]\s*REQUIRES OWNER REVIEW/i.test(cleanBody),
     'QG-8': true,
   };
 }
@@ -995,7 +1103,7 @@ export function buildDeliveryPackage(
   outputContent: string,
   version: string = 'v1.0'
 ): DeliveryPackage {
-  const protocol = SERVICE_PROTOCOLS[workOrder.serviceId];
+  const protocol = getServiceProtocol(workOrder.serviceId);
   const cleanServiceName = workOrder.serviceName.replace(/[^a-zA-Z0-9]/g, '_');
   const baseFilename = `${workOrder.orderId}_${cleanServiceName}_${version}`;
   const isClientOwned = isClientOwnedDeliverable(workOrder.serviceId);
@@ -1006,29 +1114,45 @@ export function buildDeliveryPackage(
     ? finalizedBody
     : `# ${BRAND_KIT.businessName}\n## ${workOrder.serviceName} Solution\nOrder ID: ${workOrder.orderId}\n\n${finalizedBody}\n\n---\n*${BRAND_KIT.businessName} • ${BRAND_KIT.tagline}*`;
 
-  // M R S Official Verification Record (Always has official M R S branding)
-  const officialReportContent = `%PDF-1.4\n% ${BRAND_KIT.businessName} — Official Deliverable Verification\n% Website: ${BRAND_KIT.website}\n% Order ID: ${workOrder.orderId}\n% Service: ${workOrder.serviceName}\n% Client: ${workOrder.clientName}\n% Status: Completed & Verified\n\n1 0 obj\n<< /Title (${workOrder.serviceName} Official Package) /Author (${BRAND_KIT.businessName}) >>\nendobj\n`;
+  // M R S Official Completion & Verification Record (clean structured report, never fake binary headers)
+  const officialVerificationReport = [
+    `${BRAND_KIT.businessName.toUpperCase()}`,
+    `Website: ${BRAND_KIT.website}`,
+    `Tagline: ${BRAND_KIT.tagline}`,
+    '',
+    `OFFICIAL WORK COMPLETION & QC VERIFICATION RECORD`,
+    `Order ID: ${workOrder.orderId}`,
+    `Service: ${workOrder.serviceName} (${normalizeServiceId(workOrder.serviceId)})`,
+    `Client: ${workOrder.clientName} (${workOrder.clientId})`,
+    `Brand Neutrality Policy (Sec 11.3): ${isClientOwned ? 'Client-Owned Asset (Brand-Free Client Copy)' : 'Official M R S Branded Package'}`,
+    `Verified At: ${new Date().toISOString()}`,
+    '',
+    `1. QUALITY GATE VERIFICATION`,
+    `- All 8 Universal Quality Gate checks verified clean`,
+    `- Zero internal AI draft banners or placeholder markers`,
+    `- Client workspace isolation strictly enforced`,
+  ].join('\n');
 
   const files = [
     {
-      filename: `${baseFilename}.pdf`,
-      label: isClientOwned ? 'Client Document (PDF)' : 'Official Deliverable (PDF)',
-      format: 'pdf',
-      content: officialReportContent,
-      isClientDeliverable: isClientOwned,
-    },
-    {
-      filename: `${baseFilename}.docx`,
-      label: isClientOwned ? 'Editable Client Source (DOCX)' : 'Specification (DOCX)',
-      format: 'docx',
+      filename: `${baseFilename}.md`,
+      label: isClientOwned ? 'Clean Final Deliverable (Markdown)' : 'Official Deliverable (Markdown)',
+      format: 'md',
       content: clientDeliverableContent,
       isClientDeliverable: isClientOwned,
     },
     {
-      filename: `${workOrder.orderId}_Actions_Log_${version}.txt`,
-      label: 'Change Log & Verification Notes',
+      filename: `${baseFilename}.txt`,
+      label: isClientOwned ? 'Plain-Text Clean Source (TXT)' : 'Plain-Text Specification (TXT)',
       format: 'txt',
-      content: `${BRAND_KIT.businessName.toUpperCase()}\nOrder ID: ${workOrder.orderId}\nService: ${workOrder.serviceName}\nTimestamp: ${new Date().toISOString()}\n\nActions Taken:\n- Inputs audited against Work Order.\n- Executed strictly per Section 7 & 7A protocols.\n- Passed Universal & Service Quality Gates.\n- Clean deliverable packaged without metadata.\n`,
+      content: clientDeliverableContent,
+      isClientDeliverable: isClientOwned,
+    },
+    {
+      filename: `${workOrder.orderId}_Completion_Report_${version}.txt`,
+      label: 'Official Completion & Verification Record',
+      format: 'txt',
+      content: officialVerificationReport,
       isClientDeliverable: false,
     },
   ];

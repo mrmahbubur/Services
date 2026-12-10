@@ -114,8 +114,9 @@ interface AppContextType {
     note?: string;
   }) => Promise<PaymentRecord>;
 
-  // Locked Previews & Delivery
+  // Locked Previews, Intake Resumption & Delivery
   approvePreview: (orderId: string) => Promise<boolean>;
+  submitOrderIntake: (orderId: string, intake?: Record<string, any>, note?: string) => Promise<boolean>;
   requestRevision: (orderId: string, notes: string) => Promise<boolean>;
   reportProblem: (orderId: string, issue: string) => Promise<boolean>;
 
@@ -257,6 +258,7 @@ function adaptServerOrder(o: any): OrderRecord {
     clockPauseReason: o.clockPauseReason || undefined,
     closedAt: o.closedAt || undefined,
     workState: o.workState || undefined,
+    intake: o.intake || undefined,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     files: o.files || [],
@@ -1086,21 +1088,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const approvePreview = async (orderId: string): Promise<boolean> => {
     try {
-      const res = await fetch(`/api/orders/${orderId}/messages`, {
+      const res = await fetch(`/api/orders/${orderId}/approve-preview`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: 'Client approved the preview deliverable and is ready for final release.' }),
+        body: JSON.stringify({}),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        showToast('Approval Failed', d.error || 'Could not record approval on server.', 'error');
+        showToast('Approval Failed', data.error || 'Could not record approval on server.', 'error');
         return false;
       }
-      showToast('Preview Approved', 'Thank you! Final files unlock automatically once payment is verified.', 'success');
+      if (data.order) {
+        const adapted = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? adapted : o)));
+      }
+      showToast('Preview Approved', 'Thank you! Stage 5 checkpoint approved; final files unlock automatically once payment is verified.', 'success');
       await refreshPortalData();
       return true;
     } catch (err: any) {
       showToast('Network Error', err?.message || 'Could not record preview approval.', 'error');
+      return false;
+    }
+  };
+
+  const submitOrderIntake = async (
+    orderId: string,
+    intake: Record<string, any> = {},
+    note = ''
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/intake`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ intake, note }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Submission Blocked', data.error || 'Could not save order inputs.', 'error');
+        return false;
+      }
+      if (data.order) {
+        const adapted = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? adapted : o)));
+      }
+      showToast('Inputs Submitted', 'Order resumed and re-queued for our work engine.', 'success');
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to submit missing inputs.', 'error');
       return false;
     }
   };
@@ -1880,6 +1915,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createOrder,
         submitPaymentProof,
         approvePreview,
+        submitOrderIntake,
         requestRevision,
         reportProblem,
         isAdmin,

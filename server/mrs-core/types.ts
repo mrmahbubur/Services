@@ -114,6 +114,21 @@ export interface OrderRecord {
   revisionsTotal: number;
   revisionsUsed: number;
   deliverablesLocked: boolean;
+  timesheet?: Array<{ id: string; date: string; minutes: number; note: string; taskId?: string; operator?: string; approvedByClient?: boolean }>;
+  changeRequests?: Array<{
+    id: string;
+    title: string;
+    hours: number;
+    price: number;
+    newDueDate: string;
+    status: 'pending' | 'accepted' | 'declined';
+    notes?: string;
+    createdAt?: string;
+    decidedAt?: string;
+  }>;
+  deliveryAcceptedAt?: string;
+  accessRevokedConfirmed?: boolean;
+  deliveryFeedbackNote?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -303,6 +318,7 @@ export interface DeliverableRecord {
     whatWasDone: string;
     howToUse: string;
     whatsIncluded: string;
+    knownLimits?: string;
     nextSteps: string;
   };
   locked: boolean;

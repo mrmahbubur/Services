@@ -44,6 +44,16 @@ export interface OrderWorkState {
   summary?: string;
   checkpointApproved?: boolean;
   revisionCount?: number;
+  totalTasks?: number;
+  completedTasks?: number;
+  qcPassedCount?: number;
+  qcTotalCount?: number;
+  trackedMinutes?: number;
+  pendingChangeRequests?: number;
+  pendingGuidedTasks?: number;
+  executionTasks?: OrderWorkStateTask[];
+  deliveryAcceptedAt?: string;
+  accessRevokedConfirmed?: boolean;
   updatedAt?: string;
 }
 

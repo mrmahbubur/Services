@@ -56,6 +56,8 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     createOrder,
     deliverOrder,
     updateOrderStatus,
+    approvePreview,
+    submitOrderIntake,
   } = useApp();
 
   const isDark = theme === 'dark';
@@ -69,12 +71,12 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     setRegionInfo(detectUserRegion(settings.exchangeRate || 100));
   }, [settings.exchangeRate]);
 
-  // Selected Service (default to AI & Digital Productivity or the first service)
+  // Selected Service (default to first active order or catalog service)
   const [selectedServiceId, setSelectedServiceId] = useState<string>(() => {
     if (clientOrders.length > 0) {
       return clientOrders[0].serviceId;
     }
-    return services[0]?.id || 'ai-productivity';
+    return services[0]?.id || 'ai-digital-productivity';
   });
 
   // Search in left sidebar
@@ -86,6 +88,8 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
 
   // Chat input
   const [chatInput, setChatInput] = useState('');
+  const [missingInputNote, setMissingInputNote] = useState('');
+  const [submittingMissingInput, setSubmittingMissingInput] = useState(false);
   const [isConsultantTyping, setIsConsultantTyping] = useState(false);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
@@ -102,11 +106,21 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
   // Invoice modal
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
 
-  // Active service object
-  const activeService = services.find((s) => s.id === selectedServiceId) || services[0];
+  // Active service object (supports id, serviceId, or slug)
+  const activeService =
+    services.find(
+      (s) => s.id === selectedServiceId || s.serviceId === selectedServiceId || s.slug === selectedServiceId
+    ) || services[0];
 
-  // Find if client has an existing order for this service, or pick the active order
-  const activeOrder = clientOrders.find((o) => o.serviceId === selectedServiceId) || clientOrders[0];
+  // Find if client has an existing order matching this service, or fall back to first order
+  const activeOrder =
+    clientOrders.find(
+      (o) =>
+        o.serviceId === selectedServiceId ||
+        o.serviceId === activeService?.serviceId ||
+        o.serviceId === activeService?.id ||
+        o.serviceSlug === activeService?.slug
+    ) || clientOrders[0];
 
   // Price calculations
   const basePriceUsd = activeOrder?.quoteAmount || activeService?.fixedPriceUSD || activeService?.minPriceUSD || 0;
@@ -451,8 +465,10 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
           {/* Services List with Launch Buttons */}
           <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[60dvh] lg:max-h-[640px] custom-scrollbar">
             {filteredServices.map((srv) => {
-              const isSelected = srv.id === selectedServiceId;
-              const hasOrder = clientOrders.some((o) => o.serviceId === srv.id);
+              const isSelected = srv.id === selectedServiceId || srv.serviceId === selectedServiceId;
+              const hasOrder = clientOrders.some(
+                (o) => o.serviceId === srv.id || o.serviceId === srv.serviceId || o.serviceSlug === srv.slug
+              );
 
               return (
                 <div
@@ -555,33 +571,97 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
               </button>
             </div>
 
-            {/* Systematic Stage Stepper */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 text-[10px] font-mono">
-              <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              }`}>
-                <span className="font-bold">1. Scope</span>
-                <span className={`text-[9px] ${isDark ? 'text-emerald-400/80' : 'text-emerald-700'}`}>Completed</span>
-              </div>
-              <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                isDark ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-200 text-cyan-800'
-              }`}>
-                <span className="font-bold">2. Technical</span>
-                <span className={`text-[9px] ${isDark ? 'text-cyan-400/80' : 'text-cyan-700'}`}>Verified</span>
-              </div>
-              <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                isDark ? 'bg-blue-500/10 border-blue-500/30 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-800'
-              }`}>
-                <span className="font-bold">3. Execution</span>
-                <span className={`text-[9px] ${isDark ? 'text-blue-400/80' : 'text-blue-700'}`}>Active</span>
-              </div>
-              <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700'
-              }`}>
-                <span className="font-bold">4. Package</span>
-                <span className="text-[9px] text-slate-500">Multi-Type</span>
-              </div>
-            </div>
+            {/* Live Work Engine Stage Stepper */}
+            {(() => {
+              const ws = activeOrder?.workState;
+              const stageNum = ws?.activeStage ?? (activeOrder?.status === 'Delivered' ? 7 : activeOrder?.status === 'Completed' ? 8 : 1);
+              const taskPct = ws?.totalTasks ? `${ws.completedTasks ?? 0}/${ws.totalTasks} tasks` : stageNum >= 4 ? 'Active' : 'Queued';
+              const qcText = ws?.qcTotalCount ? `QC ${ws.qcPassedCount ?? 0}/${ws.qcTotalCount}` : ws?.checkpointApproved ? 'Approved' : 'Pending QC';
+              return (
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono">
+                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
+                      stageNum >= 2
+                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : isDark ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-200 text-cyan-800'
+                    }`}>
+                      <span className="font-bold">1. Intake &amp; Audit</span>
+                      <span className="text-[9px] opacity-80">{activeOrder?.status === 'NEEDS_INFO' ? 'Needs Inputs' : stageNum >= 2 ? 'Verified' : 'Stage 1'}</span>
+                    </div>
+                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
+                      stageNum >= 4
+                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : stageNum >= 3
+                        ? isDark ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-200 text-cyan-800'
+                        : isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-300 text-slate-600'
+                    }`}>
+                      <span className="font-bold">2. Execution</span>
+                      <span className="text-[9px] opacity-80">{taskPct}</span>
+                    </div>
+                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
+                      stageNum >= 6
+                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : stageNum >= 5
+                        ? isDark ? 'bg-blue-500/10 border-blue-500/30 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-800'
+                        : isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-300 text-slate-600'
+                    }`}>
+                      <span className="font-bold">3. QC &amp; Preview</span>
+                      <span className="text-[9px] opacity-80">{qcText}</span>
+                    </div>
+                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
+                      stageNum >= 7
+                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700'
+                    }`}>
+                      <span className="font-bold">4. Stage {stageNum}/8</span>
+                      <span className="text-[9px] opacity-80">{stageNum >= 7 ? 'Delivered' : 'In Pipeline'}</span>
+                    </div>
+                  </div>
+
+                  {activeOrder && (activeOrder.status === 'NEEDS_INFO' || (activeOrder.missingInputs && activeOrder.missingInputs.length > 0)) && (
+                    <div className="p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[11px] space-y-2">
+                      <div className="font-bold text-amber-300 flex items-center justify-between gap-2">
+                        <span>Action Needed: Supply Missing Details to Resume ({activeOrder.orderId})</span>
+                        {activeOrder.isClockPaused && <span className="font-mono text-[9px] text-amber-200">Clock Paused</span>}
+                      </div>
+                      {activeOrder.missingInputs && activeOrder.missingInputs.length > 0 && (
+                        <div className="text-amber-100">Required: {activeOrder.missingInputs.join(', ')}</div>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={missingInputNote}
+                          onChange={(e) => setMissingInputNote(e.target.value)}
+                          placeholder="Paste missing link, text, or clarification to resume work..."
+                          className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-[11px] text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={submittingMissingInput || !missingInputNote.trim()}
+                          onClick={async () => {
+                            if (!activeOrder) return;
+                            setSubmittingMissingInput(true);
+                            try {
+                              const ok = await submitOrderIntake(
+                                activeOrder.orderId,
+                                { clarification: missingInputNote.trim() },
+                                missingInputNote.trim()
+                              );
+                              if (ok) setMissingInputNote('');
+                            } finally {
+                              setSubmittingMissingInput(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-[10px]"
+                        >
+                          {submittingMissingInput ? 'Resuming...' : 'Submit & Resume'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Interactive Chat Stream */}
@@ -965,8 +1045,19 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                       </div>
 
                       {locked ? (
-                        <div className="text-[10px] text-amber-400">
-                          Payment verification unlocks instant download of clean .md, .html, .json, and .txt exports.
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] text-amber-400">
+                            Payment verification unlocks instant download of clean .md, .html, .json, and .txt exports.
+                          </div>
+                          {!activeOrder.workState?.checkpointApproved && (
+                            <button
+                              type="button"
+                              onClick={() => approvePreview(deliv.orderId)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-[10px]"
+                            >
+                              Approve Stage 5 Preview
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-1.5">

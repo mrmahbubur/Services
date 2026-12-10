@@ -32,7 +32,17 @@ import {
   stripAiDraftBanners,
   isClientOwnedService,
   evaluateDraftQuality,
+  normalizeServiceId,
 } from './fulfilment/engine.js';
+import {
+  renderMarkdownToHtmlDocument,
+  renderMarkdownToHtmlBody,
+  generateCleanPdfBuffer,
+  generateCleanDocxBuffer,
+  renderMarkdownToCsv,
+  buildZipBuffer,
+  generateCompletionReportText,
+} from './deliverables/formatter.js';
 import {
   hashPin,
   timingSafeEqualStrings,
@@ -1701,14 +1711,81 @@ Respond as JSON with exact keys:
   });
 
   function buildOrderWorkStateSummary(order: OrderRecord, job?: FulfilmentJob | null): OrderWorkState {
+    const tasks = Array.isArray(job?.executionTasks) ? job!.executionTasks : [];
+    const totalTasks = tasks.length;
+    const completedTasks = tasks.filter(
+      (t) => t.completed || t.status === 'COMPLETED' || t.status === 'COMPLETED (client action confirmed)'
+    ).length;
+    const pendingGuidedTasks = tasks.filter(
+      (t) => (t.mode === 'GUIDED' || t.status === 'PENDING CLIENT ACTION') && !t.completed
+    ).length;
+    const qcMap = job?.universalChecks && typeof job.universalChecks === 'object' ? job.universalChecks : null;
+    const qcKeys = qcMap ? Object.keys(qcMap) : [];
+    const qcTotalCount = qcKeys.length;
+    const qcPassedCount = qcKeys.filter((k) => Boolean(qcMap![k])).length;
+    const trackedMinutes = Array.isArray(order.timesheet)
+      ? order.timesheet.reduce((acc, entry) => acc + (Number(entry.minutes) || 0), 0)
+      : 0;
+    const pendingChangeRequests = Array.isArray(order.changeRequests)
+      ? order.changeRequests.filter((cr) => cr.status === 'pending').length
+      : 0;
+
     return {
       activeStage: job?.activeStage ?? (order.state === 'closed' ? 8 : order.state === 'delivered' ? 7 : 1),
       jobState: (job?.state || (order.state === 'closed' || order.state === 'delivered' ? 'released' : order.state === 'on_hold' ? 'owner_task' : order.state === 'intake_pending' ? 'waiting_inputs' : 'queued')) as FulfilmentJob['state'],
       summary: job?.summary || order.blockerReason || order.infoRequestNote || '',
       checkpointApproved: Boolean(job?.checkpointApproved),
       revisionCount: job?.revisionCount ?? order.revisionsUsed ?? 0,
+      totalTasks,
+      completedTasks,
+      qcPassedCount,
+      qcTotalCount,
+      trackedMinutes,
+      pendingChangeRequests,
+      pendingGuidedTasks,
+      executionTasks: tasks,
+      ...(order.deliveryAcceptedAt ? { deliveryAcceptedAt: order.deliveryAcceptedAt } : {}),
+      ...(typeof order.accessRevokedConfirmed === 'boolean' ? { accessRevokedConfirmed: order.accessRevokedConfirmed } : {}),
       updatedAt: job?.updatedAt || order.updatedAt,
     };
+  }
+
+  async function syncOrderAfterJobRun(order: OrderRecord, job: FulfilmentJob): Promise<OrderRecord> {
+    const nowIso = job.updatedAt || new Date().toISOString();
+    let orderUpdates: Partial<OrderRecord> = { updatedAt: nowIso };
+    if (job.state === 'waiting_inputs') {
+      orderUpdates = {
+        ...orderUpdates,
+        state: 'intake_pending',
+        status: 'NEEDS_INFO',
+        missingInputs: Array.isArray(job.questionsForClient) ? job.questionsForClient : [],
+        infoRequestNote: job.summary || 'Waiting for additional project inputs from client.',
+        isClockPaused: true,
+        clockPauseReason: 'Waiting for client inputs (NEEDS_INFO)',
+      };
+    } else if (job.state === 'owner_review' || job.state === 'queued' || job.state === 'running') {
+      const shouldAdvance =
+        order.state === 'quote_pending' ||
+        order.state === 'intake_pending' ||
+        order.state === 'revision' ||
+        order.state === 'in_progress' ||
+        order.state === 'owner_review';
+      if (shouldAdvance) {
+        orderUpdates = {
+          ...orderUpdates,
+          state: job.state === 'owner_review' ? 'owner_review' : 'in_progress',
+          status: 'In progress',
+          missingInputs: [],
+          infoRequestNote: '',
+          isClockPaused: false,
+          clockPauseReason: '',
+        };
+      }
+    }
+    orderUpdates.workState = buildOrderWorkStateSummary({ ...order, ...orderUpdates }, job);
+    const updatedOrder: OrderRecord = { ...order, ...orderUpdates };
+    await store.update('orders', order.id, orderUpdates);
+    return updatedOrder;
   }
 
   app.get('/api/portal/me', clientAuth, async (req: Request, res: Response) => {
@@ -1868,9 +1945,9 @@ Respond as JSON with exact keys:
   app.post('/api/orders/:id/intake', clientAuth, async (req: Request, res: Response) => {
     const { id } = req.params;
     const clientId = (req as any).client.clientId;
-    const { intake = {} } = req.body || {};
+    const { intake = {}, note = '', detailsAppend = '' } = req.body || {};
 
-    if (containsSecretOrPassword(JSON.stringify(intake))) {
+    if (containsSecretOrPassword(JSON.stringify({ intake, note, detailsAppend }))) {
       return res.status(400).json({ success: false, error: 'Passwords or API keys are not permitted in intake answers.', code: 'secret_in_details' });
     }
 
@@ -1879,10 +1956,368 @@ Respond as JSON with exact keys:
       return res.status(404).json({ success: false, error: 'Order not found' });
     }
 
-    const merged = { ...order.intake, ...intake };
-    await store.update('orders', order.id, { intake: merged, updatedAt: new Date().toISOString() });
-    await store.update('jobs', `JOB-${order.id}`, { state: 'queued', updatedAt: new Date().toISOString() });
-    return res.json({ success: true, intake: merged });
+    const nowIso = new Date().toISOString();
+    const extraText = String(detailsAppend || note || '').trim();
+    const merged = { ...(order.intake || {}), ...(typeof intake === 'object' && intake ? intake : {}) };
+    const nextDetails = extraText
+      ? [order.details, `[Client Clarification]: ${extraText}`].filter(Boolean).join('\n\n')
+      : order.details;
+
+    const existingJob = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    const nextLogs = [...(existingJob?.changeLogs || [])];
+    nextLogs.push({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString(),
+      action: 'Client supplied clarification/inputs via portal; order resumed',
+      reason: 'Stage 2 Input Resolution',
+      operator: clientId,
+    });
+
+    const nextJob: FulfilmentJob = existingJob
+      ? {
+          ...existingJob,
+          state: 'queued',
+          activeStage: Math.max(existingJob.activeStage || 2, 3),
+          questionsForClient: [],
+          summary: 'Client supplied missing inputs; re-queued for fulfilment engine.',
+          changeLogs: nextLogs.slice(-100),
+          updatedAt: nowIso,
+        }
+      : {
+          id: `JOB-${order.id}`,
+          orderId: order.id,
+          serviceId: order.serviceId,
+          state: 'queued',
+          activeStage: 3,
+          qa: [],
+          retryCount: 0,
+          changeLogs: nextLogs.slice(-100),
+          summary: 'Client supplied missing inputs; queued for fulfilment engine.',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+    await store.set('jobs', nextJob.id, nextJob);
+
+    const wasPausedForInfo =
+      order.state === 'intake_pending' ||
+      order.status === 'NEEDS_INFO' ||
+      Boolean(order.isClockPaused && (!order.blockerReason || order.clockPauseReason?.includes('NEEDS_INFO')));
+
+    const orderUpdates: Partial<OrderRecord> = {
+      intake: merged,
+      details: nextDetails,
+      missingInputs: [],
+      infoRequestNote: '',
+      ...(wasPausedForInfo
+        ? {
+            state: 'in_progress',
+            status: 'In progress',
+            isClockPaused: false,
+            clockPauseReason: '',
+          }
+        : {}),
+      updatedAt: nowIso,
+    };
+    orderUpdates.workState = buildOrderWorkStateSummary({ ...order, ...orderUpdates }, nextJob);
+    const updatedOrder: OrderRecord = { ...order, ...orderUpdates };
+    await store.update('orders', order.id, orderUpdates);
+
+    if (extraText || Object.keys(intake || {}).length > 0) {
+      await store.set('messages', `MSG-${Date.now()}`, {
+        id: `MSG-${Date.now()}`,
+        orderId: order.id,
+        clientId,
+        author: 'client',
+        text: extraText
+          ? `[Client Inputs Supplied]: ${extraText}`
+          : `[Client Updated Intake Fields]: ${Object.keys(intake).join(', ')}`,
+        timestamp: nowIso,
+      });
+    }
+    await recordAudit('CLIENT_SUPPLY_INTAKE', clientId, `Supplied intake/clarification on ${order.id}`, order.id);
+
+    return res.json({ success: true, intake: merged, order: updatedOrder, workState: orderUpdates.workState });
+  });
+
+  app.post('/api/orders/:id/approve-preview', clientAuth, async (req: Request, res: Response) => {
+    const clientId = (req as any).client.clientId;
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order || order.clientId !== clientId) {
+      return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+    const nowIso = new Date().toISOString();
+    const jobId = `JOB-${order.id}`;
+    const existingJob = await store.get<FulfilmentJob>('jobs', jobId);
+    const nextLogs = [...(existingJob?.changeLogs || [])];
+    nextLogs.push({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString(),
+      action: 'Client approved Stage 5 preview checkpoint via portal',
+      reason: 'Stage 5 Client Sign-Off',
+      operator: clientId,
+    });
+    const nextJob: FulfilmentJob = existingJob
+      ? {
+          ...existingJob,
+          checkpointApproved: true,
+          activeStage: Math.max(existingJob.activeStage || 5, 6),
+          changeLogs: nextLogs.slice(-100),
+          summary: existingJob.summary || 'Client approved preview checkpoint.',
+          updatedAt: nowIso,
+        }
+      : {
+          id: jobId,
+          orderId: order.id,
+          serviceId: order.serviceId,
+          state: 'owner_review',
+          activeStage: 6,
+          checkpointApproved: true,
+          qa: [],
+          retryCount: 0,
+          changeLogs: nextLogs.slice(-100),
+          summary: 'Client approved preview checkpoint.',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+    await store.set('jobs', jobId, nextJob);
+
+    const nextWorkState = buildOrderWorkStateSummary(order, nextJob);
+    await store.update('orders', order.id, { workState: nextWorkState, updatedAt: nowIso });
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId,
+      author: 'client',
+      text: 'Client approved the preview deliverable and is ready for final release.',
+      timestamp: nowIso,
+    });
+    await recordAudit('CLIENT_APPROVE_PREVIEW', clientId, `Approved preview checkpoint on ${order.id}`, order.id);
+    return res.json({
+      success: true,
+      order: { ...order, workState: nextWorkState, updatedAt: nowIso },
+      workState: nextWorkState,
+    });
+  });
+
+  // Guided Client Task Confirmation (Section 7A.1 Mode 2)
+  app.post('/api/orders/:id/tasks/:taskId/confirm', clientAuth, async (req: Request, res: Response) => {
+    const clientId = (req as any).client.clientId;
+    const { id, taskId } = req.params;
+    const evidenceNote = String(req.body?.evidenceNote || req.body?.note || '').trim().slice(0, 1000);
+    const order = await store.get<OrderRecord>('orders', id);
+    if (!order || order.clientId !== clientId) {
+      return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const jobId = `JOB-${order.id}`;
+    const existingJob = await store.get<FulfilmentJob>('jobs', jobId);
+    if (!existingJob || !Array.isArray(existingJob.executionTasks)) {
+      return res.status(404).json({ success: false, error: 'No active execution tasks found for this order.' });
+    }
+
+    let found = false;
+    let taskTitle = taskId;
+    const nextTasks = existingJob.executionTasks.map((t) => {
+      if (t.id !== taskId) return t;
+      found = true;
+      taskTitle = t.title;
+      return {
+        ...t,
+        completed: true,
+        status: 'COMPLETED (client action confirmed)' as const,
+        evidenceReceived: evidenceNote || 'Confirmed via Client Portal',
+        completedAt: nowIso,
+      };
+    });
+
+    if (!found) {
+      return res.status(404).json({ success: false, error: 'Task not found on this order.' });
+    }
+
+    const nextLogs = [
+      ...(existingJob.changeLogs || []),
+      {
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString(),
+        action: `Client confirmed guided task "${taskTitle}"${evidenceNote ? ` (${evidenceNote})` : ''}`,
+        reason: 'Mode 2 Guided Client Verification',
+        operator: clientId,
+      },
+    ].slice(-100);
+
+    const nextJob: FulfilmentJob = {
+      ...existingJob,
+      executionTasks: nextTasks,
+      changeLogs: nextLogs,
+      updatedAt: nowIso,
+    };
+    await store.set('jobs', jobId, nextJob);
+    const nextWorkState = buildOrderWorkStateSummary(order, nextJob);
+    await store.update('orders', order.id, { workState: nextWorkState, updatedAt: nowIso });
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId,
+      author: 'client',
+      text: `[Guided Step Completed]: ${taskTitle}${evidenceNote ? ` — ${evidenceNote}` : ''}`,
+      timestamp: nowIso,
+    });
+    await recordAudit('CLIENT_CONFIRM_GUIDED_TASK', clientId, `Confirmed task ${taskId} on ${order.id}`, order.id);
+
+    return res.json({
+      success: true,
+      order: { ...order, workState: nextWorkState, updatedAt: nowIso },
+      workState: nextWorkState,
+      tasks: nextTasks,
+    });
+  });
+
+  // Client Decision on Overrun / Scope Extension Change Request
+  app.post('/api/orders/:id/change-requests/:crId/decide', clientAuth, async (req: Request, res: Response) => {
+    const clientId = (req as any).client.clientId;
+    const { id, crId } = req.params;
+    const decision = String(req.body?.decision || '').toLowerCase();
+    if (decision !== 'accepted' && decision !== 'declined') {
+      return res.status(400).json({ success: false, error: 'Decision must be accepted or declined.' });
+    }
+
+    const order = await store.get<OrderRecord>('orders', id);
+    if (!order || order.clientId !== clientId) {
+      return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+
+    const existingCrs = Array.isArray(order.changeRequests) ? order.changeRequests : [];
+    const target = existingCrs.find((c) => c.id === crId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: 'Change request not found' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedCrs = existingCrs.map((c) =>
+      c.id === crId ? { ...c, status: decision as 'accepted' | 'declined', decidedAt: nowIso } : c
+    );
+    const nextQuoteAmount =
+      decision === 'accepted' && target.status !== 'accepted'
+        ? Number(order.quoteAmount || 0) + Number(target.price || 0)
+        : order.quoteAmount;
+
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    const orderUpdates: Partial<OrderRecord> = {
+      changeRequests: updatedCrs,
+      quoteAmount: nextQuoteAmount,
+      updatedAt: nowIso,
+    };
+    orderUpdates.workState = buildOrderWorkStateSummary({ ...order, ...orderUpdates }, job);
+    await store.update('orders', order.id, orderUpdates);
+
+    if (decision === 'accepted' && Number(target.price || 0) > 0 && target.status !== 'accepted') {
+      const invoices = await store.list<InvoiceRecord>('invoices', (inv) => inv.orderId === order.id);
+      const settings = await getSettings();
+      const rate = settings.usdToBdt || 100;
+      for (const inv of invoices) {
+        const addedUsd = Number(target.price || 0);
+        const newUsd = Number(inv.amountUSD || inv.amount || 0) + addedUsd;
+        await store.update('invoices', inv.invoiceId, {
+          amount: newUsd,
+          amountUSD: newUsd,
+          amountBDT: Math.round(newUsd * rate),
+          amountDue: Math.max(0, newUsd - (inv.totalPaid || 0)),
+          updatedAt: nowIso,
+        });
+      }
+    }
+
+    if (job) {
+      const nextLogs = [
+        ...(job.changeLogs || []),
+        {
+          id: `log-${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString(),
+          action: `Client ${decision} change request "${target.title}" ($${target.price}, +${target.hours}h)`,
+          reason: 'Scope Overrun Approval',
+          operator: clientId,
+        },
+      ].slice(-100);
+      await store.update('jobs', job.id, { changeLogs: nextLogs, updatedAt: nowIso });
+    }
+
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId,
+      author: 'client',
+      text: `[Change Request ${decision.toUpperCase()}]: ${target.title} (+$${target.price} USD, +${target.hours}h).`,
+      timestamp: nowIso,
+    });
+    await recordAudit('CLIENT_CHANGE_REQUEST_DECISION', clientId, `Change request ${crId} ${decision} on ${order.id}`, order.id);
+
+    return res.json({
+      success: true,
+      order: { ...order, ...orderUpdates },
+      changeRequests: updatedCrs,
+      workState: orderUpdates.workState,
+    });
+  });
+
+  // Client Final Delivery Acceptance & Access Revocation Confirmation (Stage 8)
+  app.post('/api/orders/:id/accept-delivery', clientAuth, async (req: Request, res: Response) => {
+    const clientId = (req as any).client.clientId;
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order || order.clientId !== clientId) {
+      return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+
+    const accessRevokedConfirmed = Boolean(req.body?.accessRevokedConfirmed);
+    const feedbackNote = String(req.body?.feedbackNote || '').trim().slice(0, 1000);
+    const nowIso = new Date().toISOString();
+
+    const jobId = `JOB-${order.id}`;
+    const existingJob = await store.get<FulfilmentJob>('jobs', jobId);
+    if (existingJob) {
+      const nextLogs = [
+        ...(existingJob.changeLogs || []),
+        {
+          id: `log-${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString(),
+          action: `Client formally accepted final delivery${accessRevokedConfirmed ? ' & confirmed temporary access revocation' : ''}`,
+          reason: 'Stage 8 Client Satisfaction Sign-Off',
+          operator: clientId,
+        },
+      ].slice(-100);
+      await store.update('jobs', jobId, {
+        checkpointApproved: true,
+        activeStage: 8,
+        changeLogs: nextLogs,
+        updatedAt: nowIso,
+      });
+    }
+
+    const orderUpdates: Partial<OrderRecord> = {
+      deliveryAcceptedAt: nowIso,
+      accessRevokedConfirmed,
+      ...(feedbackNote ? { deliveryFeedbackNote: feedbackNote } : {}),
+      updatedAt: nowIso,
+    };
+    const updatedJob = await store.get<FulfilmentJob>('jobs', jobId);
+    orderUpdates.workState = buildOrderWorkStateSummary({ ...order, ...orderUpdates }, updatedJob);
+    await store.update('orders', order.id, orderUpdates);
+
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId,
+      author: 'client',
+      text: `Client confirmed final delivery satisfaction.${accessRevokedConfirmed ? ' Temporary external access revoked.' : ''}${feedbackNote ? ` Note: ${feedbackNote}` : ''}`,
+      timestamp: nowIso,
+    });
+    await recordAudit('CLIENT_ACCEPT_DELIVERY', clientId, `Accepted final delivery for ${order.id}`, order.id);
+
+    return res.json({
+      success: true,
+      order: { ...order, ...orderUpdates },
+      workState: orderUpdates.workState,
+    });
   });
 
   app.post('/api/orders/:id/files', clientAuth, rateLimitByIp(publicEndpointLimiter, 'order_files'), async (req: Request, res: Response) => {
@@ -2056,6 +2491,41 @@ Reply concisely and helpfully.`;
     return res.json({ success: true });
   });
 
+  app.get('/api/deliverables/:id/preview', clientAuth, async (req: Request, res: Response) => {
+    const clientId = (req as any).client.clientId;
+    const deliverable = await store.get<DeliverableRecord>('deliverables', req.params.id);
+    if (!deliverable) return res.status(404).json({ success: false, error: 'Deliverable not found' });
+    const order = await store.get<OrderRecord>('orders', deliverable.orderId);
+    if (!order || order.clientId !== clientId) return res.status(404).json({ success: false, error: 'Deliverable not found' });
+
+    const fmt = String(deliverable.format || 'md').toLowerCase();
+    const isTextBased = ['md', 'txt', 'json', 'html', 'csv', 'svg'].includes(fmt);
+    const buffer = deliverable.base64Data ? Buffer.from(deliverable.base64Data, 'base64') : Buffer.from('', 'utf8');
+    const rawText = isTextBased ? stripAiDraftBanners(buffer.toString('utf8')) : '';
+    const htmlFragment = rawText ? renderMarkdownToHtmlBody(rawText) : '';
+    const htmlDocument = rawText
+      ? renderMarkdownToHtmlDocument(deliverable.title, rawText, {
+          orderId: order.orderId,
+          serviceName: order.serviceName,
+          clientName: order.clientName,
+          releasedAt: deliverable.createdAt,
+          isClientOwned: isClientOwnedService(deliverable.serviceId || order.serviceId),
+          deliveryNote: deliverable.deliveryNote || null,
+        })
+      : '';
+
+    return res.json({
+      success: true,
+      deliverableId: deliverable.id,
+      locked: Boolean(deliverable.locked || order.deliverablesLocked),
+      isTextBased,
+      format: fmt,
+      rawPreview: rawText.slice(0, 6000),
+      htmlFragment,
+      htmlDocument,
+    });
+  });
+
   app.get('/api/deliverables/:id/download', clientAuth, async (req: Request, res: Response) => {
     const clientId = (req as any).client.clientId;
     const deliverable = await store.get<DeliverableRecord>('deliverables', req.params.id);
@@ -2077,37 +2547,107 @@ Reply concisely and helpfully.`;
 
     const buffer = Buffer.from(deliverable.base64Data, 'base64');
     const requestedFormat = typeof req.query?.format === 'string' ? req.query.format.toLowerCase().trim() : '';
-    const isTextBased = ['md', 'txt', 'json', 'html', 'csv', 'docx'].includes((deliverable.format || 'md').toLowerCase());
+    const originalFmt = (deliverable.format || 'md').toLowerCase();
+    const isTextBased = ['md', 'txt', 'json', 'html', 'csv'].includes(originalFmt);
+    const canonicalService = normalizeServiceId(deliverable.serviceId || order.serviceId);
+    const isClientOwned = isClientOwnedService(canonicalService);
     const baseName = deliverable.fileName.replace(/\.[^.]+$/, '') || `${order.orderId}_deliverable`;
+    const renderOpts = {
+      orderId: order.orderId,
+      serviceName: order.serviceName,
+      clientName: order.clientName,
+      releasedAt: deliverable.createdAt,
+      isClientOwned,
+      deliveryNote: deliverable.deliveryNote || null,
+    };
+
+    if (requestedFormat === 'zip') {
+      const siblingDeliverables = await store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id);
+      const entries: Array<{ name: string; data: Buffer | string }> = [];
+      const usedNames = new Set<string>();
+      const pushUnique = (name: string, data: Buffer | string) => {
+        if (usedNames.has(name)) return;
+        usedNames.add(name);
+        entries.push({ name, data });
+      };
+
+      for (const sib of siblingDeliverables) {
+        if (!sib.base64Data) continue;
+        const sibFmt = (sib.format || 'md').toLowerCase();
+        const sibBuf = Buffer.from(sib.base64Data, 'base64');
+        const sibText = ['md', 'txt', 'json', 'html', 'csv'].includes(sibFmt) ? stripAiDraftBanners(sibBuf.toString('utf8')) : null;
+        pushUnique(sib.fileName || `${sib.id}.${sibFmt}`, sibText !== null ? Buffer.from(sibText, 'utf8') : sibBuf);
+      }
+
+      if (isTextBased) {
+        const rawText = stripAiDraftBanners(buffer.toString('utf8'));
+        pushUnique(`${baseName}.md`, rawText);
+        pushUnique(`${baseName}.html`, renderMarkdownToHtmlDocument(deliverable.title, rawText, renderOpts));
+        pushUnique(`${baseName}.pdf`, generateCleanPdfBuffer(deliverable.title, rawText, renderOpts));
+        if (['S-MRS-06', 'S-MRS-02', 'S-MRS-08', 'S-MRS-12'].includes(canonicalService)) {
+          pushUnique(`${baseName}.docx`, generateCleanDocxBuffer(deliverable.title, rawText, renderOpts));
+        }
+        if (canonicalService === 'S-MRS-11') {
+          pushUnique(`${baseName}.csv`, renderMarkdownToCsv(rawText));
+        }
+      }
+
+      const reportText = generateCompletionReportText({
+        ...renderOpts,
+        deliverableFiles: entries.map((e) => e.name),
+        summary: deliverable.summary,
+      });
+      pushUnique(`${order.orderId}_Completion_Report.txt`, reportText);
+
+      const zipBuf = buildZipBuffer(entries);
+      res.setHeader('Content-Disposition', `attachment; filename="${order.orderId}_Deliverable_Bundle.zip"`);
+      res.setHeader('Content-Type', 'application/zip');
+      return res.send(zipBuf);
+    }
+
+    if (requestedFormat === 'pdf') {
+      if (originalFmt === 'pdf' && buffer.subarray(0, 4).toString('latin1') === '%PDF') {
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.pdf"`);
+        res.setHeader('Content-Type', 'application/pdf');
+        return res.send(buffer);
+      }
+      if (isTextBased) {
+        const rawText = stripAiDraftBanners(buffer.toString('utf8'));
+        const pdfBuf = generateCleanPdfBuffer(deliverable.title, rawText, renderOpts);
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.pdf"`);
+        res.setHeader('Content-Type', 'application/pdf');
+        return res.send(pdfBuf);
+      }
+    }
+
+    if (requestedFormat === 'docx') {
+      if (originalFmt === 'docx' && buffer.subarray(0, 2).toString('latin1') === 'PK') {
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.docx"`);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        return res.send(buffer);
+      }
+      if (isTextBased) {
+        const rawText = stripAiDraftBanners(buffer.toString('utf8'));
+        const docxBuf = generateCleanDocxBuffer(deliverable.title, rawText, renderOpts);
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.docx"`);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        return res.send(docxBuf);
+      }
+    }
+
+    if (requestedFormat === 'csv' && isTextBased) {
+      const rawText = stripAiDraftBanners(buffer.toString('utf8'));
+      const csvBody = originalFmt === 'csv' ? rawText : renderMarkdownToCsv(rawText);
+      res.setHeader('Content-Disposition', `attachment; filename="${baseName}.csv"`);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      return res.send(csvBody);
+    }
 
     if (requestedFormat && isTextBased && ['md', 'html', 'json', 'txt'].includes(requestedFormat)) {
       const rawText = stripAiDraftBanners(buffer.toString('utf8'));
-      const escapeHtml = (s: string) =>
-        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
       if (requestedFormat === 'html') {
-        const htmlBody = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>${escapeHtml(deliverable.title)} — ${escapeHtml(order.orderId)}</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 40px auto; padding: 0 24px; color: #0f172a; line-height: 1.65; }
-    h1 { font-size: 22px; border-bottom: 2px solid #0284c7; padding-bottom: 8px; }
-    .meta { background: #f1f5f9; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 24px; }
-    pre { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f8fafc; padding: 18px; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 13px; }
-  </style>
-</head>
-<body>
-  <h1>${escapeHtml(deliverable.title)}</h1>
-  <div class="meta">
-    <div><strong>Order ID:</strong> ${escapeHtml(order.orderId)}</div>
-    <div><strong>Service:</strong> ${escapeHtml(order.serviceName)}</div>
-    <div><strong>Released:</strong> ${escapeHtml(deliverable.createdAt)}</div>
-  </div>
-  <pre>${escapeHtml(rawText)}</pre>
-</body>
-</html>`;
+        const htmlBody = renderMarkdownToHtmlDocument(deliverable.title, rawText, renderOpts);
         res.setHeader('Content-Disposition', `attachment; filename="${baseName}.html"`);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.send(htmlBody);
@@ -2118,7 +2658,7 @@ Reply concisely and helpfully.`;
           {
             deliverableId: deliverable.id,
             orderId: order.orderId,
-            serviceId: deliverable.serviceId || order.serviceId,
+            serviceId: canonicalService || order.serviceId,
             serviceName: order.serviceName,
             title: deliverable.title,
             summary: deliverable.summary || '',
@@ -2147,8 +2687,23 @@ Reply concisely and helpfully.`;
       }
     }
 
+    const mimeMap: Record<string, string> = {
+      pdf: 'application/pdf',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      csv: 'text/csv; charset=utf-8',
+      json: 'application/json; charset=utf-8',
+      html: 'text/html; charset=utf-8',
+      md: 'text/markdown; charset=utf-8',
+      txt: 'text/plain; charset=utf-8',
+      svg: 'image/svg+xml',
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      zip: 'application/zip',
+    };
     res.setHeader('Content-Disposition', `attachment; filename="${deliverable.fileName}"`);
-    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Type', mimeMap[originalFmt] || 'application/octet-stream');
     return res.send(buffer);
   });
 
@@ -3224,6 +3779,15 @@ Reply concisely and helpfully.`;
   });
 
   app.post('/api/admin/orders/:id/execute-engine', adminAuth, async (req: Request, res: Response) => {
+    const settings = await getSettings();
+    if (settings.killSwitch || settings.fulfilmentPaused) {
+      return res.status(409).json({
+        success: false,
+        killed: true,
+        error: 'Global Automation Kill Switch is active. Clear the kill switch to execute the work engine.',
+      });
+    }
+
     const order = await store.get<OrderRecord>('orders', req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
@@ -3254,22 +3818,14 @@ Reply concisely and helpfully.`;
     job.updatedAt = new Date().toISOString();
     await store.set('jobs', job.id, job);
 
-    const nextOrderUpdates: Partial<OrderRecord> = {
-      ...(order.state === 'quote_pending' || order.state === 'intake_pending' || order.state === 'revision'
-        ? { state: 'owner_review', status: 'In progress', isClockPaused: false, clockPauseReason: '' }
-        : {}),
-      updatedAt: job.updatedAt,
-    };
-    nextOrderUpdates.workState = buildOrderWorkStateSummary({ ...order, ...nextOrderUpdates }, job);
-    const updatedOrder: OrderRecord = { ...order, ...nextOrderUpdates };
-    await store.update('orders', order.id, nextOrderUpdates);
+    const updatedOrder = await syncOrderAfterJobRun(order, job);
 
     await recordAudit('EXECUTE_ORDER_ENGINE', OWNER_EMAIL, `Executed work engine for ${order.id} -> ${job.state}`, order.id);
     return res.json({
       success: true,
       job,
       deliverables: result.deliverables,
-      workState: nextOrderUpdates.workState,
+      workState: updatedOrder.workState,
       order: updatedOrder,
     });
   });
@@ -3297,13 +3853,21 @@ Reply concisely and helpfully.`;
     const locked = Boolean(order.deliverablesLocked && !isPaid);
     const nowIso = new Date().toISOString();
 
+    // Supersede any intermediate unedited AI review draft deliverables so client sees clean released artifacts
+    const existingDelivs = await store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id);
+    for (const oldDel of existingDelivs) {
+      if (/\(Owner Review Required\)|\(AI Prepared — Owner Review Required\)/i.test(oldDel.title || '')) {
+        await store.delete('deliverables', oldDel.id);
+      }
+    }
+
     const del: DeliverableRecord = {
       id: `DEL-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
       orderId: order.id,
       clientId: order.clientId,
       serviceId: order.serviceId,
       fileName: fileName || `${order.orderId}_${String(title).replace(/[^a-zA-Z0-9_-]/g, '_')}.${format}`,
-      title: String(title || fileName).replace(/\s*\(AI Prepared — Owner Review Required\)/i, ''),
+      title: String(title || fileName).replace(/\s*\(AI Prepared — Owner Review Required\)/i, '').replace(/\s*\(Owner Review Required\)/i, ''),
       summary: summary || 'Completed deliverable uploaded by owner.',
       format,
       fileSize: `${Math.max(1, Math.round(Buffer.from(b64, 'base64').length / 1024))} KB`,
@@ -3322,6 +3886,8 @@ Reply concisely and helpfully.`;
       deliverablesLocked: locked,
       isClockPaused: false,
       clockPauseReason: '',
+      missingInputs: [],
+      infoRequestNote: '',
       updatedAt: nowIso,
     };
     orderDelivUpdates.workState = buildOrderWorkStateSummary(
@@ -3350,6 +3916,218 @@ Reply concisely and helpfully.`;
     }
     await recordAudit('DELIVERABLE_PUBLISHED', OWNER_EMAIL, `Deliverable ${del.id} published for ${order.id}`, order.id);
     return res.status(201).json({ success: true, deliverable: del, order: updatedOrder });
+  });
+
+  // Human Binary Deliverable File Upload (PDF, DOCX, XLSX, CSV, PNG, SVG, ZIP, HTML, MD)
+  const ALLOWED_HUMAN_DELIVERABLE_EXTS = new Set([
+    'pdf', 'docx', 'doc', 'xlsx', 'csv', 'json', 'html', 'md', 'txt', 'svg', 'png', 'jpg', 'jpeg', 'zip',
+  ]);
+  const MAX_HUMAN_DELIVERABLE_BYTES = 10 * 1024 * 1024;
+
+  app.post('/api/admin/orders/:id/deliverables/upload', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const { title, summary, fileName, base64Data, deliveryNote, publishNow = true } = req.body || {};
+    if (!fileName || typeof fileName !== 'string' || !base64Data || typeof base64Data !== 'string') {
+      return res.status(400).json({ error: 'fileName and base64Data are required for file upload.' });
+    }
+    const ext = fileName.split('.').pop()?.toLowerCase() || '';
+    if (!ext || !ALLOWED_HUMAN_DELIVERABLE_EXTS.has(ext)) {
+      return res.status(400).json({
+        error: `Unsupported deliverable extension ".${ext}". Allowed: ${Array.from(ALLOWED_HUMAN_DELIVERABLE_EXTS).join(', ')}.`,
+      });
+    }
+    const cleanB64 = stripBase64DataUriPrefix(base64Data);
+    const buf = Buffer.from(cleanB64, 'base64');
+    if (buf.length === 0) return res.status(400).json({ error: 'Uploaded file is empty.' });
+    if (buf.length > MAX_HUMAN_DELIVERABLE_BYTES) return res.status(400).json({ error: 'File exceeds 10 MB deliverable limit.' });
+
+    const invoices = await store.list<InvoiceRecord>('invoices', (i) => i.orderId === order.id);
+    const isPaid = invoices.some((i) => i.status === 'paid_verified') || order.status === 'Verified' || !order.deliverablesLocked;
+    const locked = Boolean(order.deliverablesLocked && !isPaid);
+    const nowIso = new Date().toISOString();
+
+    const del: DeliverableRecord = {
+      id: `DEL-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+      orderId: order.id,
+      clientId: order.clientId,
+      serviceId: order.serviceId,
+      fileName: fileName.replace(/[^a-zA-Z0-9._-]/g, '_'),
+      title: String(title || fileName).slice(0, 140),
+      summary: String(summary || 'Human-crafted production file delivered from Owner Desk.').slice(0, 600),
+      format: ext,
+      fileSize: `${Math.max(1, Math.round(buf.length / 1024))} KB`,
+      base64Data: cleanB64,
+      deliveryNote: deliveryNote || undefined,
+      locked,
+      downloadable: true,
+      createdAt: nowIso,
+    };
+    await store.set('deliverables', del.id, del);
+
+    let updatedOrder = order;
+    if (publishNow) {
+      const linkedJob = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+      const orderUpdates: Partial<OrderRecord> = {
+        state: 'delivered',
+        status: 'Delivered',
+        deliverablesLocked: locked,
+        isClockPaused: false,
+        clockPauseReason: '',
+        updatedAt: nowIso,
+      };
+      orderUpdates.workState = buildOrderWorkStateSummary(
+        { ...order, ...orderUpdates },
+        linkedJob ? { ...linkedJob, state: 'released', activeStage: 8, updatedAt: nowIso } : null
+      );
+      updatedOrder = { ...order, ...orderUpdates };
+      await store.update('orders', order.id, orderUpdates);
+      if (linkedJob) {
+        const nextLogs = [
+          ...(linkedJob.changeLogs || []),
+          {
+            id: `log-${Date.now()}`,
+            timestamp: new Date().toLocaleTimeString(),
+            action: `Uploaded crafted deliverable file ${del.fileName} (${del.fileSize})`,
+            reason: 'Stage 7 Human File Delivery',
+            operator: OWNER_EMAIL,
+          },
+        ].slice(-100);
+        await store.update('jobs', linkedJob.id, {
+          state: 'released',
+          activeStage: 8,
+          changeLogs: nextLogs,
+          summary: `Uploaded file ${del.fileName} to Client Portal.`,
+          updatedAt: nowIso,
+        });
+      }
+    }
+
+    await recordAudit('DELIVERABLE_FILE_UPLOADED', OWNER_EMAIL, `Uploaded deliverable ${del.fileName} for ${order.id}`, order.id);
+    const { base64Data: _omit, ...safeDel } = del;
+    return res.status(201).json({ success: true, deliverable: safeDel, order: updatedOrder });
+  });
+
+  // Human Work Time Tracking & Task Completion (Stage 4)
+  app.post('/api/admin/orders/:id/timesheet', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const minutes = Math.max(1, Math.min(2400, Math.round(Number(req.body?.minutes || 0))));
+    const note = String(req.body?.note || '').trim().slice(0, 400);
+    const taskId = typeof req.body?.taskId === 'string' ? req.body.taskId.trim() : undefined;
+    if (!Number.isFinite(minutes) || minutes <= 0 || !note) {
+      return res.status(400).json({ error: 'Positive minutes and work note are required.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const entry = {
+      id: `TS-${Date.now().toString().slice(-6)}`,
+      date: nowIso.slice(0, 10),
+      minutes,
+      note,
+      taskId,
+      operator: OWNER_EMAIL,
+      approvedByClient: false,
+    };
+    const nextTimesheet = [...(Array.isArray(order.timesheet) ? order.timesheet : []), entry];
+    const jobId = `JOB-${order.id}`;
+    let job = await store.get<FulfilmentJob>('jobs', jobId);
+    if (job) {
+      const nextTasks = Array.isArray(job.executionTasks)
+        ? job.executionTasks.map((t) =>
+            taskId && t.id === taskId ? { ...t, completed: true, status: 'COMPLETED' as const, completedAt: nowIso } : t
+          )
+        : job.executionTasks;
+      const nextLogs = [
+        ...(job.changeLogs || []),
+        {
+          id: `log-${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString(),
+          action: `Logged ${minutes}m human execution: ${note}`,
+          reason: 'Stage 4 Human Timesheet',
+          operator: OWNER_EMAIL,
+        },
+      ].slice(-100);
+      job = {
+        ...job,
+        executionTasks: nextTasks,
+        changeLogs: nextLogs,
+        activeStage: Math.max(job.activeStage || 4, 4),
+        updatedAt: nowIso,
+      };
+      await store.set('jobs', jobId, job);
+    }
+
+    const updates: Partial<OrderRecord> = {
+      timesheet: nextTimesheet,
+      updatedAt: nowIso,
+    };
+    updates.workState = buildOrderWorkStateSummary({ ...order, ...updates }, job);
+    const updatedOrder: OrderRecord = { ...order, ...updates };
+    await store.update('orders', order.id, updates);
+
+    await recordAudit('OWNER_LOG_TIMESHEET', OWNER_EMAIL, `Logged ${minutes}m on ${order.id}: ${note}`, order.id);
+    return res.status(201).json({ success: true, entry, timesheet: nextTimesheet, order: updatedOrder, workState: updates.workState });
+  });
+
+  // Overrun / Scope Extension Change Request (>15% rule)
+  app.post('/api/admin/orders/:id/change-requests', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const hours = Number(req.body?.hours || 0);
+    const price = Number(req.body?.price || 0);
+    const newDueDate = String(req.body?.newDueDate || '').trim().slice(0, 40) || new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    const notes = String(req.body?.notes || '').trim().slice(0, 600);
+    if (!title || hours <= 0 || price < 0) {
+      return res.status(400).json({ error: 'Title and positive additional hours are required.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const cr = {
+      id: `CR-${Date.now().toString().slice(-6)}`,
+      title,
+      hours,
+      price,
+      newDueDate,
+      status: 'pending' as const,
+      notes,
+      createdAt: nowIso,
+    };
+    const nextCrs = [...(Array.isArray(order.changeRequests) ? order.changeRequests : []), cr];
+    const job = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    if (job) {
+      const nextLogs = [
+        ...(job.changeLogs || []),
+        {
+          id: `log-${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString(),
+          action: `Proposed Change Request "${title}" (+${hours}h, +$${price} USD, due ${newDueDate})`,
+          reason: 'Stage 3 Scope >15% Re-Quote Rule',
+          operator: OWNER_EMAIL,
+        },
+      ].slice(-100);
+      await store.update('jobs', job.id, { changeLogs: nextLogs, updatedAt: nowIso });
+    }
+
+    const updates: Partial<OrderRecord> = { changeRequests: nextCrs, updatedAt: nowIso };
+    updates.workState = buildOrderWorkStateSummary({ ...order, ...updates }, job);
+    await store.update('orders', order.id, updates);
+
+    await store.set('messages', `MSG-${Date.now()}`, {
+      id: `MSG-${Date.now()}`,
+      orderId: order.id,
+      clientId: order.clientId,
+      author: 'owner',
+      text: `[Scope Change Request]: ${title} (+${hours}h, +$${price} USD, new target ${newDueDate}). Please Accept or Decline in your Client Portal before extra work begins.${notes ? ` Details: ${notes}` : ''}`,
+      timestamp: nowIso,
+    });
+    await recordAudit('OWNER_PROPOSE_CHANGE_REQUEST', OWNER_EMAIL, `Proposed ${cr.id} on ${order.id}`, order.id);
+
+    return res.status(201).json({ success: true, changeRequest: cr, changeRequests: nextCrs, order: { ...order, ...updates } });
   });
 
   app.get('/api/admin/orders/:id/files/:fileId', adminAuth, async (req: Request, res: Response) => {
@@ -3469,8 +4247,9 @@ Reply concisely and helpfully.`;
     job.qa = result.qa;
     job.updatedAt = new Date().toISOString();
     await store.set('jobs', job.id, job);
+    const updatedOrder = await syncOrderAfterJobRun(order, job);
     await recordAudit('RUN_FULFILMENT_JOB', OWNER_EMAIL, `Ran job ${job.id} -> ${job.state}`, job.id);
-    return res.json({ success: true, job, deliverables: result.deliverables });
+    return res.json({ success: true, job, deliverables: result.deliverables, order: updatedOrder });
   });
 
   app.post('/api/admin/jobs/:id/send-back', adminAuth, async (req: Request, res: Response) => {
@@ -4507,7 +5286,17 @@ Reply concisely and helpfully.`;
 
   app.post('/api/work/ai-draft', adminAuth, async (req: Request, res: Response) => {
     const { orderId, serviceId, serviceName, clientName, intakeDetails, targetJobDescription } = req.body || {};
-    if (!orderId || !intakeDetails) {
+    let effectiveDetails = String(intakeDetails || '').trim();
+    if (!effectiveDetails && orderId) {
+      const ord = await store.get<OrderRecord>('orders', String(orderId));
+      if (ord) {
+        effectiveDetails = [ord.details, Object.keys(ord.intake || {}).length ? JSON.stringify(ord.intake) : '']
+          .filter(Boolean)
+          .join('\n')
+          .trim();
+      }
+    }
+    if (!orderId || !effectiveDetails) {
       return res.status(400).json({ success: false, error: 'orderId and intakeDetails are required' });
     }
     if (!ai) {
@@ -4526,7 +5315,7 @@ Strict rules:
 - Mark clearly at top: "AI DRAFT — REQUIRES OWNER REVIEW".
 
 CLIENT DETAILS:
-${String(intakeDetails).slice(0, 6000)}
+${effectiveDetails.slice(0, 6000)}
 
 ${targetJobDescription ? `TARGET JOB DESCRIPTION:\n${String(targetJobDescription).slice(0, 3000)}` : ''}
 
@@ -4552,7 +5341,7 @@ Return valid JSON:
           serviceId,
           serviceName,
           clientName,
-          inputsRef: String(intakeDetails).slice(0, 80),
+          inputsRef: effectiveDetails.slice(0, 80),
           outputContent: parsed.outputContent || '',
           summary: parsed.summary || 'AI draft generated for owner review.',
           atsKeywordMatchReport: parsed.atsReport,
@@ -4571,13 +5360,23 @@ Return valid JSON:
 
   app.post('/api/intake/triage', adminAuth, async (req: Request, res: Response) => {
     const { orderId, serviceId, serviceName, details } = req.body || {};
-    if (!details) return res.status(400).json({ success: false, error: 'Order details are required' });
+    let effectiveDetails = String(details || '').trim();
+    if (!effectiveDetails && orderId) {
+      const ord = await store.get<OrderRecord>('orders', String(orderId));
+      if (ord) {
+        effectiveDetails = [ord.details, Object.keys(ord.intake || {}).length ? JSON.stringify(ord.intake) : '']
+          .filter(Boolean)
+          .join('\n')
+          .trim();
+      }
+    }
+    if (!effectiveDetails) return res.status(400).json({ success: false, error: 'Order details are required' });
     if (!ai) return res.status(503).json({ success: false, error: 'GEMINI_API_KEY is required for AI intake triage.' });
 
     try {
       const response = await generateWithRetry(ai, {
         model: GEMINI_MODEL,
-        contents: `Triage this M R S order intake objectively. Return JSON: {"isComplete":boolean,"missingFields":string[],"suggestedQuestionToClient":string,"complexity":"basic"|"standard"|"complex"|"urgent","riskFlags":string[],"threeLineSummary":string,"suggestedQuoteUSD":number}\nService: ${serviceName} (${serviceId})\nDetails:\n${String(details).slice(0, 3000)}`,
+        contents: `Triage this M R S order intake objectively. Return JSON: {"isComplete":boolean,"missingFields":string[],"suggestedQuestionToClient":string,"complexity":"basic"|"standard"|"complex"|"urgent","riskFlags":string[],"threeLineSummary":string,"suggestedQuoteUSD":number}\nService: ${serviceName} (${serviceId})\nDetails:\n${effectiveDetails.slice(0, 3000)}`,
         config: { responseMimeType: 'application/json' },
       });
       const parsed = JSON.parse(response.text || '{}');
@@ -4858,6 +5657,7 @@ Return valid JSON:
       job.qa = result.qa;
       job.updatedAt = new Date().toISOString();
       await store.set('jobs', job.id, job);
+      await syncOrderAfterJobRun(order, job);
       jobsProcessedCount++;
     }
 
@@ -5326,20 +6126,23 @@ Owner instruction: ${String(instruction || 'Respond politely and clearly.').slic
     const settings = await getSettings();
     const overdueMarked = await enforceConfirmWindows(store, settings);
 
-    const jobs = await store.list<FulfilmentJob>('jobs', (j) => j.state === 'queued' || j.state === 'waiting_inputs');
     let jobsRan = 0;
-    for (const job of jobs) {
-      const order = await store.get<OrderRecord>('orders', job.orderId);
-      if (order && (order.state === 'in_progress' || !order.deliverablesLocked)) {
-        job.state = 'running';
-        const result = await processOrderJob(order, job, store, ai);
-        for (const del of result.deliverables) {
-          await store.set('deliverables', del.id, del);
+    if (!settings.killSwitch && !settings.fulfilmentPaused) {
+      const jobs = await store.list<FulfilmentJob>('jobs', (j) => j.state === 'queued' || j.state === 'waiting_inputs');
+      for (const job of jobs) {
+        const order = await store.get<OrderRecord>('orders', job.orderId);
+        if (order && (order.state === 'in_progress' || !order.deliverablesLocked)) {
+          job.state = 'running';
+          const result = await processOrderJob(order, job, store, ai);
+          for (const del of result.deliverables) {
+            await store.set('deliverables', del.id, del);
+          }
+          job.qa = result.qa;
+          job.updatedAt = new Date().toISOString();
+          await store.set('jobs', job.id, job);
+          await syncOrderAfterJobRun(order, job);
+          jobsRan++;
         }
-        job.qa = result.qa;
-        job.updatedAt = new Date().toISOString();
-        await store.set('jobs', job.id, job);
-        jobsRan++;
       }
     }
     // Enforce 30-day automatic deletion policy on non-retained client uploads & order files

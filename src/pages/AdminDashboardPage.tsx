@@ -2458,8 +2458,12 @@ export const AdminDashboardPage: React.FC = () => {
             <OrderAiDraftStudio
               order={draftStudioOrder}
               service={
-                services.find((s) => s.id === draftStudioOrder.serviceId) ||
-                services[0]
+                services.find(
+                  (s) =>
+                    s.id === draftStudioOrder.serviceId ||
+                    s.serviceId === draftStudioOrder.serviceId ||
+                    s.slug === draftStudioOrder.serviceId
+                ) || services[0]
               }
               onDeliverCompleted={() => setDraftStudioOrder(null)}
             />
@@ -2480,8 +2484,12 @@ export const AdminDashboardPage: React.FC = () => {
             <WorkCompletionModal
               order={workEngineOrder}
               service={
-                services.find((s) => s.id === workEngineOrder.serviceId) ||
-                services[0]
+                services.find(
+                  (s) =>
+                    s.id === workEngineOrder.serviceId ||
+                    s.serviceId === workEngineOrder.serviceId ||
+                    s.slug === workEngineOrder.serviceId
+                ) || services[0]
               }
               onClose={() => setWorkEngineOrder(null)}
               onDelivered={() => setWorkEngineOrder(null)}

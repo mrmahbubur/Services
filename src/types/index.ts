@@ -212,8 +212,12 @@ export interface OrderRecord {
   missingInputs?: string[];
   infoRequestNote?: string;
   closedAt?: string;
+  deliveryAcceptedAt?: string;
+  accessRevokedConfirmed?: boolean;
+  deliveryFeedbackNote?: string;
   workState?: OrderWorkState;
-  files?: { name: string; url: string; size?: string }[];
+  intake?: Record<string, any>;
+  files?: { name?: string; fileName?: string; fileId?: string; url?: string; size?: string; uploadedAt?: string }[];
 }
 
 export type InvoiceStatus =
@@ -358,7 +362,9 @@ export interface DeliverableRecord {
   unlockedAt?: string;
   downloadUrl?: string;
   fileName?: string;
-  format: 'txt' | 'md' | 'json' | 'pdf' | 'link';
+  format: 'txt' | 'md' | 'json' | 'pdf' | 'docx' | 'html' | 'csv' | 'xlsx' | 'svg' | 'png' | 'zip' | 'link';
+  fileSize?: string;
+  deliveryNote?: DeliveryNote;
   deliveredAt: string;
 }
 

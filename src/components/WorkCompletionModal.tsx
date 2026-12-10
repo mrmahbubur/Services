@@ -13,6 +13,8 @@ import {
   cleanFinalDeliverableText,
   evaluateQualityChecks,
   isClientOwnedDeliverable,
+  normalizeServiceId,
+  getServiceProtocol,
 } from '../services/workEngineService';
 import { BrandLogo } from './BrandLogo';
 import {
@@ -81,13 +83,18 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
 
   const [activeStage, setActiveStage] = useState<number>(1);
 
+  const canonicalServiceId = useMemo(
+    () => normalizeServiceId(service.serviceId || order.serviceId || service.id),
+    [service.serviceId, service.id, order.serviceId]
+  );
+
   // Stage 1: Work Order Data
   const workOrder = useMemo(() => {
     return buildWorkOrder(
       order.orderId,
       order.clientId,
       order.clientName || 'Valued Client',
-      service.id,
+      canonicalServiceId,
       service.name,
       order.details || '',
       order.quoteAmount || service.fixedPriceUSD || 25,
@@ -95,12 +102,21 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
       3,
       isPaidVerified
     );
-  }, [order, service, isPaidVerified]);
+  }, [order, service, canonicalServiceId, isPaidVerified]);
 
   // Stage 2: Input Audit
   const inputAudit = useMemo(() => {
-    return auditInputs(service.id, order.details || '', []);
-  }, [service, order.details]);
+    const uploadedNames = (order.files || [])
+      .map((f) => f.fileName || f.name || f.fileId || '')
+      .filter(Boolean);
+    const enrichedDetails = [
+      order.details || '',
+      order.intake && Object.keys(order.intake).length > 0 ? JSON.stringify(order.intake) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return auditInputs(canonicalServiceId, enrichedDetails, uploadedNames);
+  }, [canonicalServiceId, order.details, order.intake, order.files]);
 
   // Stage 3: Plan & Interactive Execution Tasks
   const basePlan = useMemo(() => {
@@ -110,8 +126,8 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
         ? Math.round(order.timesheet.reduce((acc, t) => acc + (t.minutes || 0), 0) / 60)
         : Math.max(1, Math.round((order.quoteAmount || 50) / 30))) ||
       2;
-    return buildExecutionPlan(service.id, estimatedHours);
-  }, [service, order]);
+    return buildExecutionPlan(canonicalServiceId, estimatedHours);
+  }, [canonicalServiceId, order]);
 
   const [executionTasks, setExecutionTasks] = useState<ExecutionTask[]>(() => basePlan.tasks);
   const plan = useMemo(() => ({ ...basePlan, tasks: executionTasks }), [basePlan, executionTasks]);
@@ -188,14 +204,21 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   const handleRunLiveTriage = async () => {
     setRunningAiTriage(true);
     try {
+      const triageDetails =
+        [
+          order.details || '',
+          order.intake && Object.keys(order.intake).length > 0 ? JSON.stringify(order.intake) : '',
+        ]
+          .filter(Boolean)
+          .join('\n') || `Service: ${service.name}`;
       const res = await fetch('/api/intake/triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orderId: order.orderId,
-          serviceId: service.id,
+          serviceId: canonicalServiceId,
           serviceName: service.name,
-          details: order.details || '',
+          details: triageDetails,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -237,6 +260,9 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       if (res.success && res.job) {
         if (res.job.workingDraft) setOutputContent(res.job.workingDraft);
         if (Array.isArray(res.job.changeLogs)) setChangeLogs(res.job.changeLogs);
+        if (Array.isArray(res.job.executionTasks) && res.job.executionTasks.length > 0) {
+          setExecutionTasks(res.job.executionTasks);
+        }
         if (res.job.universalChecks) setUniversalChecks(res.job.universalChecks);
         if (typeof res.job.activeStage === 'number') setActiveStage(res.job.activeStage);
         if (typeof res.job.checkpointApproved === 'boolean') setCheckpointApproved(res.job.checkpointApproved);
@@ -249,15 +275,22 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   const handleGenerateAiDraft = async () => {
     setRunningAiDraft(true);
     try {
+      const intakeSummary =
+        [
+          order.details || '',
+          order.intake && Object.keys(order.intake).length > 0 ? JSON.stringify(order.intake) : '',
+        ]
+          .filter(Boolean)
+          .join('\n') || `Service: ${service.name}`;
       const res = await fetch('/api/work/ai-draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orderId: order.orderId,
-          serviceId: service.id,
+          serviceId: canonicalServiceId,
           serviceName: service.name,
           clientName: order.clientName || 'Client',
-          intakeDetails: order.details || `Service: ${service.name}`,
+          intakeDetails: intakeSummary,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -273,7 +306,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
         reason: 'Stage 4 live AI execution',
         operator: 'Camellia AI',
       };
-      const evaluatedQc = evaluateQualityChecks(nextDraft, order, service.id);
+      const evaluatedQc = evaluateQualityChecks(nextDraft, order, canonicalServiceId);
       setOutputContent(nextDraft);
       setUniversalChecks(evaluatedQc);
       setChangeLogs((prev) => [...prev, entry]);
@@ -293,7 +326,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   const handleSaveDraftToServer = async () => {
     setSavingWorkState(true);
     try {
-      const evaluatedQc = evaluateQualityChecks(outputContent, order, service.id);
+      const evaluatedQc = evaluateQualityChecks(outputContent, order, canonicalServiceId);
       setUniversalChecks(evaluatedQc);
       const saved = await saveOrderWorkState(order.orderId, {
         workingDraft: outputContent,
@@ -328,7 +361,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   };
 
   // Stage 6: Quality Gate (initialized conservatively as unverified false until checked/scanned)
-  const protocol = SERVICE_PROTOCOLS[service.id];
+  const protocol = getServiceProtocol(canonicalServiceId) || SERVICE_PROTOCOLS[canonicalServiceId];
   const [universalChecks, setUniversalChecks] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     UNIVERSAL_QUALITY_GATE.forEach((item) => {
@@ -348,9 +381,9 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   });
 
   const handleRunAutomatedQcScan = async () => {
-    const nextUniversal = evaluateQualityChecks(outputContent, order, service.id);
+    const nextUniversal = evaluateQualityChecks(outputContent, order, canonicalServiceId);
     const nextService: Record<string, boolean> = { ...serviceChecks };
-    const cleanLen = cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(service.id)).length;
+    const cleanLen = cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(canonicalServiceId)).length;
     if (protocol && cleanLen >= 80) {
       protocol.qualityGateItems.forEach((_, idx) => {
         nextService[`SQ-${idx}`] = true;
@@ -383,8 +416,8 @@ ${order.details || 'Standard catalog scope per Work Order.'}
 
   // Stage 7: Delivery Package (clean final client copy without AI DRAFT banner)
   const cleanFinalBody = useMemo(
-    () => cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(service.id)),
-    [outputContent, service.id]
+    () => cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(canonicalServiceId)),
+    [outputContent, canonicalServiceId]
   );
 
   const deliveryPkg = useMemo(() => {
@@ -429,7 +462,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       `${service.name} Production Deliverable Package`,
       deliveryPkg.twoToThreeLineSummary,
       cleanFinalBody,
-      service.id === 'S-MRS-11' ? 'json' : 'md',
+      canonicalServiceId === 'S-MRS-11' ? 'json' : 'md',
       undefined,
       {
         whatWasDone: deliveryPkg.actionsTakenLog.join('\n'),
@@ -480,7 +513,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
         </div>
 
         <div className="flex items-center gap-2">
-          {isClientOwnedDeliverable(service.id) ? (
+          {isClientOwnedDeliverable(canonicalServiceId) ? (
             <span className="text-[10px] font-mono text-cyan-300 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/30">
               Client Deliverable (Brand-Neutral per Sec 11.3)
             </span>
@@ -1172,7 +1205,7 @@ Tagline: Automate. Deliver. Grow.`;
               <span className="text-emerald-400 font-mono font-bold">2 Free Rounds</span>
             </div>
 
-            {isClientOwnedDeliverable(service.id) && (
+            {isClientOwnedDeliverable(canonicalServiceId) && (
               <div className="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-[11px] leading-relaxed">
                 <strong>Brand Identity Rule (Section 11.3):</strong> Client deliverables belong to the client. The M R S logo, colors, and tagline have been excluded from the client's working assets.
               </div>

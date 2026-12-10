@@ -48,6 +48,7 @@ export const ClientPortalPage: React.FC = () => {
     clientMessages,
     sendMessage,
     approvePreview,
+    submitOrderIntake,
     requestRevision,
     reportProblem,
     showToast,
@@ -84,6 +85,8 @@ export const ClientPortalPage: React.FC = () => {
 
   // Messages form
   const [msgInput, setMsgInput] = useState('');
+  const [intakeReplyDrafts, setIntakeReplyDrafts] = useState<Record<string, string>>({});
+  const [submittingIntakeId, setSubmittingIntakeId] = useState<string | null>(null);
 
   // IPTV credentials reveal toggle
   const [revealedCreds, setRevealedCreds] = useState<Record<string, boolean>>({});
@@ -811,7 +814,7 @@ export const ClientPortalPage: React.FC = () => {
                   )}
 
                   {(order.status === 'NEEDS_INFO' || (order.missingInputs && order.missingInputs.length > 0)) && (
-                    <div className="p-3.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-xs space-y-2">
+                    <div className="p-3.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-xs space-y-2.5">
                       <div className="font-bold text-amber-300 flex items-center justify-between gap-2">
                         <span>{t.orderStates.missingInputsLabel}</span>
                         {order.isClockPaused && (
@@ -828,13 +831,44 @@ export const ClientPortalPage: React.FC = () => {
                       {order.infoRequestNote && (
                         <p className="text-slate-300">{order.infoRequestNote}</p>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('messages')}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition-colors"
-                      >
-                        {t.orderStates.replyInMessages}
-                      </button>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={intakeReplyDrafts[order.orderId] || ''}
+                          onChange={(e) =>
+                            setIntakeReplyDrafts((prev) => ({ ...prev, [order.orderId]: e.target.value }))
+                          }
+                          placeholder="Provide missing details, URLs, or clarification to resume work..."
+                          className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                        />
+                        <button
+                          type="button"
+                          disabled={submittingIntakeId === order.orderId || !(intakeReplyDrafts[order.orderId] || '').trim()}
+                          onClick={async () => {
+                            const val = (intakeReplyDrafts[order.orderId] || '').trim();
+                            if (!val) return;
+                            setSubmittingIntakeId(order.orderId);
+                            try {
+                              const ok = await submitOrderIntake(order.orderId, { clarification: val }, val);
+                              if (ok) {
+                                setIntakeReplyDrafts((prev) => ({ ...prev, [order.orderId]: '' }));
+                              }
+                            } finally {
+                              setSubmittingIntakeId(null);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-[11px] transition-colors shrink-0"
+                        >
+                          {submittingIntakeId === order.orderId ? 'Submitting...' : 'Supply Inputs & Resume'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('messages')}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition-colors shrink-0"
+                        >
+                          {t.orderStates.replyInMessages}
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -1129,6 +1163,14 @@ export const ClientPortalPage: React.FC = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => approvePreview(deliv.orderId)}
+                            className="px-3 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/40 hover:bg-cyan-500/25 text-cyan-300 font-bold text-xs transition-colors"
+                          >
+                            Approve Preview
+                          </button>
+
                           <button
                             onClick={() => setRevisionModalDeliv(deliv)}
                             className={`px-3 py-1.5 rounded-xl border font-semibold text-xs transition-colors ${

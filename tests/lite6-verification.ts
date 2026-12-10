@@ -23,7 +23,17 @@ import {
   validateCorsOriginRequest,
 } from '../server/mrs-core/security/origin.js';
 import { buildContentSecurityPolicy } from '../server/mrs-core/security/vibesec.js';
-import { evaluateDraftQuality, parseAndValidateAtsCvJson } from '../server/mrs-core/fulfilment/engine.js';
+import {
+  evaluateDraftQuality,
+  parseAndValidateAtsCvJson,
+  normalizeServiceId,
+  isClientOwnedService,
+} from '../server/mrs-core/fulfilment/engine.js';
+import {
+  SERVICE_PROTOCOLS,
+  normalizeServiceId as normalizeUiServiceId,
+  isClientOwnedDeliverable,
+} from '../src/services/workEngineService';
 import { INITIAL_SERVICES } from '../src/data/servicesData.js';
 import { GUIDE_TEMPLATES, getGuideForService } from '../src/data/guidesData.js';
 
@@ -1420,7 +1430,114 @@ async function run() {
     }
     console.log('  [PASS] 16. ATS JSON + QA checks, 5 MB/ext upload validation, 30-day retention purge, & bidirectional guide mapping');
 
-    console.log('\nALL 16 VERIFICATION TESTS PASSED (16/16).');
+    // -----------------------------------------------------------------------
+    // TEST 17: Full A-to-Z Real Work Engine Lifecycle & Canonical Parity
+    // -----------------------------------------------------------------------
+    // 1. All 16 catalog services have normalized IDs, matching UI protocols, and matching client-owned parity
+    for (const svc of INITIAL_SERVICES) {
+      const canonical = normalizeServiceId(svc.slug);
+      assert.equal(canonical, svc.serviceId, `Slug ${svc.slug} must normalize to ${svc.serviceId}`);
+      assert.equal(normalizeUiServiceId(svc.slug), svc.serviceId);
+      assert.ok(SERVICE_PROTOCOLS[svc.serviceId], `SERVICE_PROTOCOLS must contain ${svc.serviceId}`);
+      assert.equal(
+        isClientOwnedService(svc.serviceId),
+        isClientOwnedDeliverable(svc.slug),
+        `Backend & frontend client-owned check must agree for ${svc.serviceId}`
+      );
+    }
+
+    // 2. Create order on S-GRV-03 (Custom-Domain Email & Identity), upload attachment, pause NEEDS_INFO, then resume via /intake
+    const a2zOrder = await createOrder({ email: 'a2z@example.com', name: 'A2Z Client', serviceId: 'S-GRV-03' });
+    const attachRes = await api(
+      'POST',
+      `/api/orders/${a2zOrder.order.id}/files`,
+      {
+        field: 'dns_export',
+        fileName: 'zone_records.txt',
+        base64Data: Buffer.from('MX 10 mail.example.org\nTXT "v=spf1 ~all"').toString('base64'),
+      },
+      a2zOrder.token
+    );
+    assert.equal(attachRes.status, 200);
+
+    const reqInfoRes = await api(
+      'POST',
+      `/api/admin/orders/${a2zOrder.order.id}/needs-info`,
+      { missingFields: ['Primary Mailbox Provider'], note: 'Confirm Google Workspace vs Zoho Mail.' },
+      adminToken
+    );
+    assert.equal(reqInfoRes.status, 200);
+    assert.equal(reqInfoRes.data.order.isClockPaused, true);
+    assert.equal(reqInfoRes.data.order.status, 'NEEDS_INFO');
+
+    const resumeIntakeRes = await api(
+      'POST',
+      `/api/orders/${a2zOrder.order.id}/intake`,
+      { intake: { domain: 'example.com', provider: 'Google Workspace' }, note: 'Use Google Workspace MX.' },
+      a2zOrder.token
+    );
+    assert.equal(resumeIntakeRes.status, 200);
+    assert.equal(resumeIntakeRes.data.order.state, 'in_progress');
+    assert.equal(resumeIntakeRes.data.order.isClockPaused, false);
+    assert.deepEqual(resumeIntakeRes.data.order.missingInputs, []);
+
+    // 3. Execute work engine -> populates executionTasks, audits uploaded txt attachment, updates workState counters
+    const execA2ZRes = await api('POST', `/api/admin/orders/${a2zOrder.order.id}/execute-engine`, {}, adminToken);
+    assert.equal(execA2ZRes.status, 200);
+    assert.ok(Array.isArray(execA2ZRes.data.job.executionTasks) && execA2ZRes.data.job.executionTasks.length >= 3);
+    assert.ok(execA2ZRes.data.workState.totalTasks >= 3);
+    assert.ok(execA2ZRes.data.job.qa.some((q: any) => q.id === 'attachments_audited' && q.passed === true));
+
+    // 4. Client approves Stage 5 preview checkpoint
+    const approveRes = await api('POST', `/api/orders/${a2zOrder.order.id}/approve-preview`, {}, a2zOrder.token);
+    assert.equal(approveRes.status, 200);
+    assert.equal(approveRes.data.workState.checkpointApproved, true);
+    assert.ok(approveRes.data.workState.activeStage >= 6);
+
+    // 5. Intermediate review draft gets superseded when final clean Stage 7 deliverable is published
+    await store.set('deliverables', 'DEL-DRAFT-TMP', {
+      id: 'DEL-DRAFT-TMP',
+      orderId: a2zOrder.order.id,
+      clientId: a2zOrder.order.clientId,
+      serviceId: 'S-GRV-03',
+      fileName: `${a2zOrder.order.id}_Draft_v1.md`,
+      title: 'Custom-Domain Setup Draft (Owner Review Required)',
+      format: 'md',
+      fileSize: '1 KB',
+      base64Data: Buffer.from('AI DRAFT — REQUIRES OWNER REVIEW\n\nTemporary draft', 'utf8').toString('base64'),
+      locked: true,
+      downloadable: true,
+      createdAt: new Date().toISOString(),
+    });
+    const cleanPubRes = await api(
+      'POST',
+      `/api/admin/orders/${a2zOrder.order.id}/deliverables`,
+      {
+        title: 'Custom-Domain DNS & Identity Blueprint',
+        summary: 'Verified client-owned DNS records & handoff guide.',
+        content: 'AI DRAFT — REQUIRES OWNER REVIEW\n\n# DNS Configuration\nConfigure SPF and DMARC for example.com.',
+        format: 'md',
+      },
+      adminToken
+    );
+    assert.equal(cleanPubRes.status, 201);
+    assert.equal(await store.get('deliverables', 'DEL-DRAFT-TMP'), null, 'Owner Review draft must be superseded on final release');
+    assert.equal(cleanPubRes.data.order.state, 'delivered');
+    assert.equal(cleanPubRes.data.order.workState.activeStage, 8);
+
+    // 6. Kill-switch guard blocks execute-engine cleanly with HTTP 409, then restores cleanly
+    await api('PUT', '/api/admin/fulfilment-settings', { fulfilmentPaused: true }, adminToken);
+    const blockedExecRes = await api('POST', `/api/admin/orders/${a2zOrder.order.id}/execute-engine`, {}, adminToken);
+    assert.equal(blockedExecRes.status, 409);
+    await api('PUT', '/api/admin/fulfilment-settings', { fulfilmentPaused: false }, adminToken);
+
+    const closeA2ZRes = await api('POST', `/api/admin/orders/${a2zOrder.order.id}/close`, {}, adminToken);
+    assert.equal(closeA2ZRes.status, 200);
+    assert.equal(closeA2ZRes.data.state, 'closed');
+
+    console.log('  [PASS] 17. End-to-end A-to-Z Work Engine lifecycle, ID normalization, intake resume, preview approval & draft supersession');
+
+    console.log('\nALL 17 VERIFICATION TESTS PASSED (17/17).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));
