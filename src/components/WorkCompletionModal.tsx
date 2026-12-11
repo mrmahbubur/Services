@@ -17,6 +17,7 @@ import {
   getServiceProtocol,
 } from '../services/workEngineService';
 import { BrandLogo } from './BrandLogo';
+import { MarkdownPreview } from './MarkdownPreview';
 import {
   ShieldAlert,
   CheckCircle2,
@@ -31,6 +32,11 @@ import {
   FileCheck,
   RefreshCw,
   Save,
+  Clock,
+  Play,
+  Pause,
+  Upload,
+  PlusCircle,
 } from 'lucide-react';
 
 interface WorkCompletionModalProps {
@@ -50,6 +56,9 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
     allInvoices,
     allPayments,
     deliverOrder,
+    uploadDeliverableFile,
+    logOrderTimesheet,
+    proposeChangeRequest,
     updateOrderStatus,
     holdOrder,
     markOrderNeedsInfo,
@@ -155,8 +164,54 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   const [runningEngineJob, setRunningEngineJob] = useState(false);
   const [savingWorkState, setSavingWorkState] = useState(false);
 
+  // Stage 2: Custom NEEDS_INFO state
+  const [customMissingField, setCustomMissingField] = useState('');
+  const [customInfoNote, setCustomInfoNote] = useState('');
+
+  // Stage 3: Change Request (>15% scope overrun) state
+  const [showCrForm, setShowCrForm] = useState(false);
+  const [crTitle, setCrTitle] = useState('');
+  const [crHours, setCrHours] = useState('2');
+  const [crPrice, setCrPrice] = useState('40');
+  const [crNewDueDate, setCrNewDueDate] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  const [crNotes, setCrNotes] = useState('');
+  const [submittingCr, setSubmittingCr] = useState(false);
+
+  // Stage 4: Human Work Session Timer & Timesheet Logger
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerSeconds, setTimerSeconds] = useState(0);
+  const [manualMinutes, setManualMinutes] = useState('30');
+  const [workSessionNote, setWorkSessionNote] = useState('');
+  const [workSessionTaskId, setWorkSessionTaskId] = useState('');
+  const [loggingTimesheet, setLoggingTimesheet] = useState(false);
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
+
+  const trackedMinutes = useMemo(() => {
+    if (Array.isArray(order.timesheet) && order.timesheet.length > 0) {
+      return order.timesheet.reduce((acc, entry) => acc + Number(entry.minutes || 0), 0);
+    }
+    return Number(order.workState?.trackedMinutes || 0);
+  }, [order.timesheet, order.workState?.trackedMinutes]);
+
   // Stage 5: Checkpoint Preview
   const [checkpointApproved, setCheckpointApproved] = useState<boolean>(false);
+
+  // Stage 7: Editable Delivery Note & Binary File Upload
+  const [customWhatWasDone, setCustomWhatWasDone] = useState('');
+  const [customHowToUse, setCustomHowToUse] = useState('');
+  const [customKnownLimits, setCustomKnownLimits] = useState('');
+  const [customNextSteps, setCustomNextSteps] = useState('');
+  const [uploadFileTitle, setUploadFileTitle] = useState('');
+  const [uploadFileName, setUploadFileName] = useState('');
+  const [uploadBase64, setUploadBase64] = useState('');
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   // Stage 8: Revision and Close
   const [revisionCount, setRevisionCount] = useState<number>(order.revisionsUsed || 0);
@@ -437,7 +492,126 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   };
 
   const handleSetNeedsInfo = async () => {
-    await markOrderNeedsInfo(order.orderId, inputAudit.missingInputs);
+    const combinedMissing = [
+      ...inputAudit.missingInputs,
+      ...(customMissingField.trim() ? [customMissingField.trim()] : []),
+    ];
+    const ok = await markOrderNeedsInfo(
+      order.orderId,
+      combinedMissing.length > 0 ? combinedMissing : ['Clarification on project scope / assets'],
+      customInfoNote.trim() || undefined
+    );
+    if (ok) {
+      setCustomMissingField('');
+      setCustomInfoNote('');
+    }
+  };
+
+  const handleLogTimesheet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const timerMins = timerSeconds > 0 ? Math.max(1, Math.ceil(timerSeconds / 60)) : 0;
+    const mins = timerMins > 0 ? timerMins : Math.max(1, Math.round(Number(manualMinutes) || 0));
+    if (!mins || !workSessionNote.trim()) {
+      showToast('Timesheet Entry Incomplete', 'Enter positive minutes (or stop timer) and a work note.', 'warning');
+      return;
+    }
+    setLoggingTimesheet(true);
+    try {
+      const ok = await logOrderTimesheet(order.orderId, mins, workSessionNote.trim(), workSessionTaskId || undefined);
+      if (ok) {
+        if (workSessionTaskId) {
+          setExecutionTasks((prev) =>
+            prev.map((t) => (t.id === workSessionTaskId ? { ...t, completed: true, status: 'COMPLETED' } : t))
+          );
+        }
+        setTimerRunning(false);
+        setTimerSeconds(0);
+        setWorkSessionNote('');
+        setWorkSessionTaskId('');
+      }
+    } finally {
+      setLoggingTimesheet(false);
+    }
+  };
+
+  const handleProposeChangeRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const hours = Number(crHours);
+    const price = Number(crPrice);
+    if (!crTitle.trim() || !Number.isFinite(hours) || hours <= 0 || !Number.isFinite(price) || price < 0) {
+      showToast('Change Request Incomplete', 'Title, positive extra hours, and non-negative price are required.', 'warning');
+      return;
+    }
+    setSubmittingCr(true);
+    try {
+      const ok = await proposeChangeRequest(order.orderId, {
+        title: crTitle.trim(),
+        hours,
+        price,
+        newDueDate: crNewDueDate,
+        notes: crNotes.trim() || undefined,
+      });
+      if (ok) {
+        setShowCrForm(false);
+        setCrTitle('');
+        setCrNotes('');
+      }
+    } finally {
+      setSubmittingCr(false);
+    }
+  };
+
+  const handlePickDeliverableFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('File Too Large', 'Deliverable files must be 10 MB or smaller.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setUploadFileName(file.name);
+        if (!uploadFileTitle) {
+          setUploadFileTitle(`${service.name} — ${file.name}`);
+        }
+        setUploadBase64(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUploadCraftedFile = async () => {
+    if (!uploadFileName || !uploadBase64) {
+      showToast('No File Selected', 'Choose a finished file (.pdf, .docx, .xlsx, .csv, .png, .svg, .zip, etc.) first.', 'warning');
+      return;
+    }
+    setUploadingFile(true);
+    try {
+      const ok = await uploadDeliverableFile(order.orderId, {
+        title: uploadFileTitle.trim() || `${service.name} Deliverable File`,
+        summary: deliveryPkg.twoToThreeLineSummary,
+        fileName: uploadFileName,
+        base64Data: uploadBase64,
+        deliveryNote: {
+          whatWasDone: customWhatWasDone.trim() || deliveryPkg.actionsTakenLog.join('\n'),
+          howToUse: customHowToUse.trim() || deliveryPkg.clientToDo,
+          whatsIncluded: `${uploadFileName}, ${deliveryPkg.files.map((f) => f.filename).join(', ')}`,
+          knownLimits: customKnownLimits.trim() || undefined,
+          nextSteps: customNextSteps.trim() || deliveryPkg.revisionPolicy,
+        },
+        publishNow: true,
+      });
+      if (ok) {
+        setUploadFileName('');
+        setUploadFileTitle('');
+        setUploadBase64('');
+        setActiveStage(8);
+        if (onDelivered) onDelivered();
+      }
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   const handleFinalDeliver = async () => {
@@ -465,10 +639,11 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       canonicalServiceId === 'S-MRS-11' ? 'json' : 'md',
       undefined,
       {
-        whatWasDone: deliveryPkg.actionsTakenLog.join('\n'),
-        howToUse: deliveryPkg.clientToDo,
+        whatWasDone: customWhatWasDone.trim() || deliveryPkg.actionsTakenLog.join('\n'),
+        howToUse: customHowToUse.trim() || deliveryPkg.clientToDo,
         whatsIncluded: deliveryPkg.files.map((f) => f.filename).join(', '),
-        nextSteps: deliveryPkg.revisionPolicy,
+        knownLimits: customKnownLimits.trim() || undefined,
+        nextSteps: customNextSteps.trim() || deliveryPkg.revisionPolicy,
       }
     );
     if (!delivered) return;
@@ -703,6 +878,37 @@ ${order.details || 'Standard catalog scope per Work Order.'}
                 <span>Input audit passed. Required specifications and details verified complete.</span>
               </div>
             )}
+
+            {/* Owner Custom Question / Missing Input Escalation */}
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-300">
+                Request Additional Client Input / Clarification (NEEDS_INFO)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={customMissingField}
+                  onChange={(e) => setCustomMissingField(e.target.value)}
+                  placeholder="Missing item (e.g. Staging SSH host or raw CSV)..."
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+                <input
+                  type="text"
+                  value={customInfoNote}
+                  onChange={(e) => setCustomInfoNote(e.target.value)}
+                  placeholder="Exact question for client..."
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleSetNeedsInfo}
+                disabled={!customMissingField.trim() && !customInfoNote.trim() && !inputAudit.needsInfo}
+                className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-40 border border-amber-500/30 text-amber-300 font-bold text-[11px]"
+              >
+                Send Custom Info Request & Pause Clock
+              </button>
+            </div>
           </div>
 
           <div className="flex justify-between pt-2">
@@ -736,9 +942,19 @@ ${order.details || 'Standard catalog scope per Work Order.'}
                 Decision order: DIRECT first → TOOL-ASSISTED → GUIDED → TEAM HANDOFF last.
               </p>
             </div>
-            <span className="text-[11px] font-mono text-cyan-400 shrink-0">
-              Estimated: {plan.totalEstimatedMinutes}m / Quoted: {plan.quotedMinutes}m
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-mono text-cyan-400">
+                Tracked: {trackedMinutes}m · Est: {plan.totalEstimatedMinutes}m / Quoted: {plan.quotedMinutes}m
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowCrForm((v) => !v)}
+                className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-bold text-[10px] flex items-center gap-1"
+              >
+                <PlusCircle className="w-3 h-3" />
+                <span>Scope Change (+15%)</span>
+              </button>
+            </div>
           </div>
 
           {/* Execution Mode Banner (7A.1) */}
@@ -767,9 +983,99 @@ ${order.details || 'Standard catalog scope per Work Order.'}
           </div>
 
           {plan.exceedsThreshold && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{plan.requoteNotice}</span>
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{plan.requoteNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCrForm(true)}
+                className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-[10px]"
+              >
+                Propose Change Request
+              </button>
+            </div>
+          )}
+
+          {showCrForm && (
+            <form onSubmit={handleProposeChangeRequest} className="p-3.5 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2.5">
+              <div className="font-bold text-amber-300 text-xs">Propose Formal Change Request (Section 7.0 &gt;15% Overrun)</div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={crTitle}
+                  onChange={(e) => setCrTitle(e.target.value)}
+                  placeholder="Scope addition title..."
+                  className="sm:col-span-2 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  min={0.5}
+                  step={0.5}
+                  required
+                  value={crHours}
+                  onChange={(e) => setCrHours(e.target.value)}
+                  placeholder="+Hours"
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={crPrice}
+                  onChange={(e) => setCrPrice(e.target.value)}
+                  placeholder="+$ USD"
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="date"
+                  value={crNewDueDate}
+                  onChange={(e) => setCrNewDueDate(e.target.value)}
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                />
+                <input
+                  type="text"
+                  value={crNotes}
+                  onChange={(e) => setCrNotes(e.target.value)}
+                  placeholder="Justification for client..."
+                  className="sm:col-span-2 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setShowCrForm(false)} className="px-3 py-1 rounded-lg border border-slate-700 text-slate-300 text-xs">
+                  Cancel
+                </button>
+                <button type="submit" disabled={submittingCr} className="px-3.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+                  {submittingCr ? 'Sending...' : 'Send Change Request to Client'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {Array.isArray(order.changeRequests) && order.changeRequests.length > 0 && (
+            <div className="space-y-1.5">
+              {order.changeRequests.map((cr) => (
+                <div key={cr.id} className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div>
+                    <span className="font-bold text-white">{cr.title}</span>
+                    <span className="text-slate-400 ml-2 font-mono">+{cr.hours}h · +${cr.price} USD · Due {cr.newDueDate}</span>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                    cr.status === 'accepted'
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      : cr.status === 'declined'
+                      ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  }`}>
+                    {cr.status.toUpperCase()}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
 
@@ -922,6 +1228,86 @@ ${order.details || 'Standard catalog scope per Work Order.'}
             </form>
           </div>
 
+          {/* Human Work Session Timer & Server Timesheet Logger */}
+          <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 font-semibold text-xs flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Human Work Session Timer &amp; Timesheet ({trackedMinutes}m logged)</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-cyan-300 font-bold">
+                  {String(Math.floor(timerSeconds / 60)).padStart(2, '0')}:
+                  {String(timerSeconds % 60).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTimerRunning((r) => !r)}
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 ${
+                    timerRunning
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
+                  }`}
+                >
+                  {timerRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  <span>{timerRunning ? 'Pause Timer' : 'Start Session'}</span>
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleLogTimesheet} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input
+                type="number"
+                min={1}
+                max={2400}
+                value={timerSeconds > 0 ? Math.max(1, Math.ceil(timerSeconds / 60)) : manualMinutes}
+                onChange={(e) => {
+                  setTimerSeconds(0);
+                  setManualMinutes(e.target.value);
+                }}
+                placeholder="Mins"
+                className="sm:col-span-2 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-mono text-white"
+              />
+              <select
+                value={workSessionTaskId}
+                onChange={(e) => setWorkSessionTaskId(e.target.value)}
+                className="sm:col-span-3 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white"
+              >
+                <option value="">General Work</option>
+                {executionTasks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    #{t.orderIndex} {t.title}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={workSessionNote}
+                onChange={(e) => setWorkSessionNote(e.target.value)}
+                placeholder="Describe human work completed this session..."
+                className="sm:col-span-5 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white"
+              />
+              <button
+                type="submit"
+                disabled={loggingTimesheet || !workSessionNote.trim()}
+                className="sm:col-span-2 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold text-xs"
+              >
+                {loggingTimesheet ? 'Saving...' : 'Log Time'}
+              </button>
+            </form>
+
+            {Array.isArray(order.timesheet) && order.timesheet.length > 0 && (
+              <div className="space-y-1 max-h-28 overflow-y-auto font-mono text-[10px]">
+                {order.timesheet.map((ts) => (
+                  <div key={ts.id} className="px-2.5 py-1 rounded bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2">
+                    <span className="text-slate-300 truncate">{ts.date} · {ts.note}</span>
+                    <span className="text-emerald-400 font-bold shrink-0">{ts.minutes}m</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-between pt-2">
             <button
               onClick={() => navigateStage(3)}
@@ -953,12 +1339,10 @@ ${order.details || 'Standard catalog scope per Work Order.'}
 
           <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-3 text-xs">
             <p className="text-slate-300 leading-relaxed">
-              For tasks over 3 hours or with custom architectural decisions, Camellia sends a progress sample for client approval.
+              Formatted publication preview of the current working deliverable for review before final QA gate.
             </p>
 
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 font-mono text-[11px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-wrap">
-              {outputContent.slice(0, 450)}
-            </div>
+            <MarkdownPreview markdown={outputContent} isDark={true} maxHeightClass="max-h-64" />
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
               <span>Checkpoint Status:</span>
@@ -1200,9 +1584,78 @@ Tagline: Automate. Deliver. Grow.`;
               <p className="text-slate-300 text-xs mt-0.5">{deliveryPkg.clientToDo}</p>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
-              <span><strong>Revision Policy:</strong> {deliveryPkg.revisionPolicy}</span>
-              <span className="text-emerald-400 font-mono font-bold">2 Free Rounds</span>
+            {/* Editable Section 7A.5 Delivery Note Fields */}
+            <div className="space-y-2 pt-2 border-t border-slate-800">
+              <div className="text-slate-400 text-[10px] uppercase font-mono">
+                Customize Section 7A.5 Delivery Note (Optional — defaults used if blank):
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <textarea
+                  rows={2}
+                  value={customWhatWasDone}
+                  onChange={(e) => setCustomWhatWasDone(e.target.value)}
+                  placeholder={deliveryPkg.actionsTakenLog.join(' | ')}
+                  className="bg-slate-900 border border-slate-800 rounded-lg p-2 text-[11px] text-white"
+                />
+                <textarea
+                  rows={2}
+                  value={customHowToUse}
+                  onChange={(e) => setCustomHowToUse(e.target.value)}
+                  placeholder={`How to use: ${deliveryPkg.clientToDo}`}
+                  className="bg-slate-900 border border-slate-800 rounded-lg p-2 text-[11px] text-white"
+                />
+                <input
+                  type="text"
+                  value={customKnownLimits}
+                  onChange={(e) => setCustomKnownLimits(e.target.value)}
+                  placeholder="Known limits / assumptions (if any)..."
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                />
+                <input
+                  type="text"
+                  value={customNextSteps}
+                  onChange={(e) => setCustomNextSteps(e.target.value)}
+                  placeholder={`Next steps: ${deliveryPkg.revisionPolicy}`}
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px] text-white"
+                />
+              </div>
+            </div>
+
+            {/* Direct Human Crafted Binary File Upload */}
+            <div className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-cyan-300 font-bold text-xs flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Crafted Human File (.pdf, .docx, .xlsx, .csv, .svg, .png, .zip)</span>
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono">Up to 10 MB</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <input
+                  type="text"
+                  value={uploadFileTitle}
+                  onChange={(e) => setUploadFileTitle(e.target.value)}
+                  placeholder="Deliverable title..."
+                  className="sm:col-span-5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+                <label className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-700 bg-slate-950 hover:border-cyan-500 text-slate-300 text-[11px] cursor-pointer truncate text-center">
+                  <span>{uploadFileName || 'Choose File...'}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.doc,.xlsx,.csv,.json,.html,.md,.txt,.svg,.png,.jpg,.jpeg,.zip"
+                    onChange={handlePickDeliverableFile}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!uploadBase64 || uploadingFile}
+                  onClick={handleUploadCraftedFile}
+                  className="sm:col-span-3 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 font-bold text-xs"
+                >
+                  {uploadingFile ? 'Uploading...' : 'Upload & Deliver'}
+                </button>
+              </div>
             </div>
 
             {isClientOwnedDeliverable(canonicalServiceId) && (
@@ -1224,7 +1677,7 @@ Tagline: Automate. Deliver. Grow.`;
               className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20"
             >
               <Send className="w-4 h-4" />
-              <span>Deliver to Client Portal (Status → DELIVERED)</span>
+              <span>Deliver Multi-Format Package (Status → DELIVERED)</span>
             </button>
           </div>
         </div>
@@ -1266,6 +1719,20 @@ Tagline: Automate. Deliver. Grow.`;
                 </button>
               </div>
             </div>
+
+            {order.deliveryAcceptedAt && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 space-y-1">
+                <div className="font-bold">
+                  ✓ Client Accepted Final Delivery ({new Date(order.deliveryAcceptedAt).toLocaleString()})
+                </div>
+                {order.accessRevokedConfirmed && (
+                  <div className="text-[11px]">Temporary access revocation confirmed by client.</div>
+                )}
+                {order.deliveryFeedbackNote && (
+                  <div className="text-[11px] text-slate-300">Note: {order.deliveryFeedbackNote}</div>
+                )}
+              </div>
+            )}
 
             <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300">
               <span>Retention Protocol: Sensitive client inputs archived after 30 days of closure.</span>

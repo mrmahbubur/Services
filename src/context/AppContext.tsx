@@ -21,6 +21,7 @@ import {
   IPTVSupportTicket,
   ExpenseRecord,
   TrustTier,
+  DeliveryNote,
 } from '../types';
 import {
   AutomationRule,
@@ -143,10 +144,29 @@ interface AppContextType {
     title: string,
     summary: string,
     content: string,
-    format?: 'txt' | 'md' | 'json' | 'pdf' | 'link',
+    format?: DeliverableRecord['format'],
     downloadUrl?: string,
-    deliveryNote?: { whatWasDone: string; howToUse: string; whatsIncluded: string; nextSteps: string }
+    deliveryNote?: DeliveryNote
   ) => Promise<boolean>;
+  uploadDeliverableFile: (
+    orderId: string,
+    payload: {
+      title?: string;
+      summary?: string;
+      fileName: string;
+      base64Data: string;
+      deliveryNote?: DeliveryNote;
+      publishNow?: boolean;
+    }
+  ) => Promise<boolean>;
+  logOrderTimesheet: (orderId: string, minutes: number, note: string, taskId?: string) => Promise<boolean>;
+  proposeChangeRequest: (
+    orderId: string,
+    payload: { title: string; hours: number; price: number; newDueDate?: string; notes?: string }
+  ) => Promise<boolean>;
+  decideChangeRequest: (orderId: string, crId: string, decision: 'accepted' | 'declined') => Promise<boolean>;
+  confirmGuidedTask: (orderId: string, taskId: string, evidenceNote?: string) => Promise<boolean>;
+  acceptOrderDelivery: (orderId: string, accessRevokedConfirmed: boolean, feedbackNote?: string) => Promise<boolean>;
   createClientAccount: (payload: { name: string; email: string; whatsapp?: string; country?: string; trustTier?: TrustTier; pin?: string }) => Promise<{ client: ClientRecord; plainPin: string }>;
   resetClientPin: (clientId: string, customPin?: string) => Promise<string>;
   updateClientTrustTier: (clientId: string, tier: TrustTier) => Promise<void>;
@@ -257,6 +277,11 @@ function adaptServerOrder(o: any): OrderRecord {
     isClockPaused: Boolean(o.isClockPaused),
     clockPauseReason: o.clockPauseReason || undefined,
     closedAt: o.closedAt || undefined,
+    timesheet: Array.isArray(o.timesheet) ? o.timesheet : undefined,
+    changeRequests: Array.isArray(o.changeRequests) ? o.changeRequests : undefined,
+    deliveryAcceptedAt: o.deliveryAcceptedAt || undefined,
+    accessRevokedConfirmed: typeof o.accessRevokedConfirmed === 'boolean' ? o.accessRevokedConfirmed : undefined,
+    deliveryFeedbackNote: o.deliveryFeedbackNote || undefined,
     workState: o.workState || undefined,
     intake: o.intake || undefined,
     createdAt: o.createdAt,
@@ -344,6 +369,8 @@ function adaptServerDeliverable(d: any): DeliverableRecord {
     previewWatermark: d.locked ? `PREVIEW — UNPAID — ${d.orderId}` : undefined,
     fileName: d.fileName,
     format: (d.format as DeliverableRecord['format']) || 'md',
+    fileSize: d.fileSize || undefined,
+    deliveryNote: d.deliveryNote || undefined,
     deliveredAt: d.createdAt,
     unlockedAt: d.locked ? undefined : d.createdAt,
   };
@@ -1484,9 +1511,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     title: string,
     summary: string,
     content: string,
-    format: 'txt' | 'md' | 'json' | 'pdf' | 'link' = 'md',
+    format: DeliverableRecord['format'] = 'md',
     downloadUrl?: string,
-    deliveryNote?: { whatWasDone: string; howToUse: string; whatsIncluded: string; nextSteps: string }
+    deliveryNote?: DeliveryNote
   ): Promise<boolean> => {
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/deliverables`, {
@@ -1516,6 +1543,204 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return true;
     } catch (err: any) {
       showToast('Network Error', err?.message || `Could not publish deliverable for ${orderId}.`, 'error');
+      return false;
+    }
+  };
+
+  const uploadDeliverableFile = async (
+    orderId: string,
+    payload: {
+      title?: string;
+      summary?: string;
+      fileName: string;
+      base64Data: string;
+      deliveryNote?: DeliveryNote;
+      publishNow?: boolean;
+    }
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/deliverables/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('File Upload Failed', data.error || `Could not upload deliverable file (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updatedOrder = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updatedOrder : o)));
+      }
+      if (data.deliverable) {
+        const adaptedDeliverable = adaptServerDeliverable(data.deliverable);
+        setAllDeliverables((prev) => [adaptedDeliverable, ...prev.filter((d) => d.id !== adaptedDeliverable.id)]);
+      }
+      showToast(
+        'Crafted File Delivered',
+        `${payload.fileName} uploaded (${data.deliverable?.fileSize || 'ready'}) & attached to order ${orderId}.`,
+        'success'
+      );
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not upload file for ${orderId}.`, 'error');
+      return false;
+    }
+  };
+
+  const logOrderTimesheet = async (
+    orderId: string,
+    minutes: number,
+    note: string,
+    taskId?: string
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/timesheet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ minutes, note, taskId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Timesheet Failed', data.error || `Could not log session time (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast('Work Time Logged', `Logged ${minutes}m: ${note}`, 'success');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not log timesheet for ${orderId}.`, 'error');
+      return false;
+    }
+  };
+
+  const proposeChangeRequest = async (
+    orderId: string,
+    payload: { title: string; hours: number; price: number; newDueDate?: string; notes?: string }
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/change-requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Change Request Failed', data.error || `Could not propose change request (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast('Scope Change Proposed', `${payload.title} (+${payload.hours}h, +$${payload.price}) sent to Client Portal.`, 'info');
+      await refreshAdminData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not send change request for ${orderId}.`, 'error');
+      return false;
+    }
+  };
+
+  const decideChangeRequest = async (
+    orderId: string,
+    crId: string,
+    decision: 'accepted' | 'declined'
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/change-requests/${crId}/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Decision Failed', data.error || `Could not record change request decision (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast(
+        decision === 'accepted' ? 'Change Request Accepted' : 'Change Request Declined',
+        decision === 'accepted' ? 'Order quote & invoice updated on server.' : 'Owner desk notified of your decision.',
+        decision === 'accepted' ? 'success' : 'info'
+      );
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not update change request.', 'error');
+      return false;
+    }
+  };
+
+  const confirmGuidedTask = async (
+    orderId: string,
+    taskId: string,
+    evidenceNote?: string
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/tasks/${taskId}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evidenceNote }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Confirmation Failed', data.error || `Could not confirm guided step (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast('Guided Step Confirmed', 'Owner desk synced with your completed action.', 'success');
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not confirm guided task.', 'error');
+      return false;
+    }
+  };
+
+  const acceptOrderDelivery = async (
+    orderId: string,
+    accessRevokedConfirmed: boolean,
+    feedbackNote?: string
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/accept-delivery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessRevokedConfirmed, feedbackNote }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Acceptance Failed', data.error || `Could not accept final delivery (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.order) {
+        const updated = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updated : o)));
+      }
+      showToast(
+        'Delivery Accepted',
+        accessRevokedConfirmed
+          ? 'Final delivery signed off & temporary access revocation logged.'
+          : 'Final delivery signed off.',
+        'success'
+      );
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Could not confirm delivery acceptance.', 'error');
       return false;
     }
   };
@@ -1936,6 +2161,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         rejectPayment,
         updateOrderStatus,
         deliverOrder,
+        uploadDeliverableFile,
+        logOrderTimesheet,
+        proposeChangeRequest,
+        decideChangeRequest,
+        confirmGuidedTask,
+        acceptOrderDelivery,
         createClientAccount,
         resetClientPin,
         updateClientTrustTier,

@@ -28,6 +28,7 @@ import {
   parseAndValidateAtsCvJson,
   normalizeServiceId,
   isClientOwnedService,
+  analyzeTabularDataIntegrity,
 } from '../server/mrs-core/fulfilment/engine.js';
 import {
   SERVICE_PROTOCOLS,
@@ -1537,7 +1538,172 @@ async function run() {
 
     console.log('  [PASS] 17. End-to-end A-to-Z Work Engine lifecycle, ID normalization, intake resume, preview approval & draft supersession');
 
-    console.log('\nALL 17 VERIFICATION TESTS PASSED (17/17).');
+    // -----------------------------------------------------------------------
+    // TEST 18: Real Human Work Engine & Multi-Format Exports (.pdf/.docx/.html/.csv/.zip)
+    // -----------------------------------------------------------------------
+    // 1. S-MRS-11 deterministic CSV/JSON data integrity auditor
+    const integrity = analyzeTabularDataIntegrity(
+      'email,name,plan\nalice@example.com,Alice,pro\nalice@example.com,Alice,pro\nbob@example.com, ,free'
+    );
+    assert.equal(integrity.totalRows, 3);
+    assert.ok(integrity.duplicateRows >= 1, 'Data integrity auditor must detect duplicate rows');
+    assert.ok(integrity.blankCells >= 1, 'Data integrity auditor must detect whitespace/missing cells');
+
+    // 2. Paid S-GRV-03 client-owned order -> execute engine, timesheet, CR, guided confirm, multi-format download, binary upload, Stage 8 acceptance
+    const hwOrder = await createOrder({ email: 'humanwork@example.com', name: 'Human Work Client', serviceId: 'S-GRV-03' });
+    await store.update('invoices', hwOrder.invoice.invoiceId, { status: 'paid_verified', totalPaid: hwOrder.invoice.amountUSD, amountDue: 0 });
+    await store.update('orders', hwOrder.order.id, { deliverablesLocked: false, state: 'in_progress', status: 'In progress' });
+
+    const hwExec = await api('POST', `/api/admin/orders/${hwOrder.order.id}/execute-engine`, {}, adminToken);
+    assert.equal(hwExec.status, 200);
+    const guidedTask = hwExec.data.job.executionTasks.find((t: any) => t.mode === 'GUIDED');
+    assert.ok(guidedTask, 'S-GRV-03 must generate at least one Mode 2 GUIDED task');
+    assert.ok(Array.isArray(guidedTask.clientGuidanceSteps) && guidedTask.clientGuidanceSteps.length > 0);
+
+    // Timesheet logging updates trackedMinutes and completes selected task
+    const firstDirectTask = hwExec.data.job.executionTasks.find((t: any) => t.mode !== 'GUIDED');
+    const tsRes = await api(
+      'POST',
+      `/api/admin/orders/${hwOrder.order.id}/timesheet`,
+      { minutes: 45, note: 'Verified SPF, DKIM, DMARC records & domain ownership proof.', taskId: firstDirectTask?.id },
+      adminToken
+    );
+    assert.equal(tsRes.status, 201);
+    assert.ok(tsRes.data.workState.trackedMinutes >= 45);
+
+    // Change request proposal & client acceptance updates order quote + invoice
+    const crRes = await api(
+      'POST',
+      `/api/admin/orders/${hwOrder.order.id}/change-requests`,
+      { title: 'Add BIMI SVG Logo DNS Setup', hours: 2, price: 40, newDueDate: '2026-12-30', notes: 'Extra SVG tiny-ps conversion.' },
+      adminToken
+    );
+    assert.equal(crRes.status, 201);
+    const crId = crRes.data.changeRequest.id;
+    const prevQuote = Number(hwOrder.order.quoteAmount || 0);
+    const crDecide = await api(
+      'POST',
+      `/api/orders/${hwOrder.order.id}/change-requests/${crId}/decide`,
+      { decision: 'accepted' },
+      hwOrder.token
+    );
+    assert.equal(crDecide.status, 200);
+    assert.equal(Number(crDecide.data.order.quoteAmount), prevQuote + 40);
+
+    // Client confirms Mode 2 guided task
+    const guidedConfirm = await api(
+      'POST',
+      `/api/orders/${hwOrder.order.id}/tasks/${guidedTask.id}/confirm`,
+      { evidenceNote: 'Added CNAME & TXT records in Cloudflare.' },
+      hwOrder.token
+    );
+    assert.equal(guidedConfirm.status, 200);
+    const confirmedTask = guidedConfirm.data.tasks.find((t: any) => t.id === guidedTask.id);
+    assert.equal(confirmedTask.status, 'COMPLETED (client action confirmed)');
+
+    // Admin publishes deliverable with Markdown heading & table + Section 7A.5 deliveryNote
+    const mdBody = [
+      '# Custom Domain DNS Blueprint',
+      '',
+      'All records verified for production roll-out.',
+      '',
+      '| Record Type | Host | Value |',
+      '| --- | --- | --- |',
+      '| TXT | @ | v=spf1 include:_spf.google.com ~all |',
+      '| TXT | _dmarc | v=DMARC1; p=quarantine |',
+    ].join('\n');
+    const pubHwRes = await api(
+      'POST',
+      `/api/admin/orders/${hwOrder.order.id}/deliverables`,
+      {
+        title: 'Custom Domain Blueprint',
+        summary: 'Production DNS and BIMI configuration pack.',
+        content: mdBody,
+        format: 'md',
+        deliveryNote: {
+          whatWasDone: 'Audited DNS zone and drafted SPF/DMARC records.',
+          howToUse: 'Copy TXT values into your DNS registrar.',
+          whatsIncluded: 'Markdown, PDF, DOCX, HTML, CSV, and ZIP bundle.',
+          nextSteps: 'Verify propagation after 15 minutes.',
+        },
+      },
+      adminToken
+    );
+    assert.equal(pubHwRes.status, 201);
+    const hwDelivId = pubHwRes.data.deliverable.id as string;
+
+    // Preview endpoint renders semantic HTML without <pre> raw markdown dumps and respects Section 11.3 Brand Neutrality
+    const prevRes = await api('GET', `/api/deliverables/${hwDelivId}/preview`, undefined, hwOrder.token);
+    assert.equal(prevRes.status, 200);
+    assert.equal(prevRes.data.isTextBased, true);
+    assert.ok(prevRes.data.htmlFragment.includes('<table'), 'Preview must render structured HTML table');
+    assert.ok(!prevRes.data.htmlDocument.includes('Automate. Deliver. Grow.'), 'Client-owned S-GRV-03 deliverable must omit M R S tagline (Sec 11.3)');
+
+    // Binary PDF, DOCX, HTML, CSV, and ZIP bundle downloads
+    const dlBinary = async (fmt: string) => {
+      const r = await fetch(`${baseUrl}/api/deliverables/${hwDelivId}/download?format=${fmt}`, {
+        headers: { Authorization: `Bearer ${hwOrder.token}` },
+      });
+      assert.equal(r.status, 200, `Download format=${fmt} must return 200`);
+      return Buffer.from(await r.arrayBuffer());
+    };
+    const pdfBuf = await dlBinary('pdf');
+    assert.equal(pdfBuf.subarray(0, 8).toString('latin1'), '%PDF-1.4', 'PDF download must emit valid PDF 1.4 header');
+    assert.ok(pdfBuf.toString('latin1').includes('%%EOF'), 'PDF download must contain EOF trailer');
+
+    const docxBuf = await dlBinary('docx');
+    assert.equal(docxBuf.subarray(0, 2).toString('latin1'), 'PK', 'DOCX download must emit valid ZIP/OpenXML header');
+    assert.ok(docxBuf.toString('latin1').includes('word/document.xml'), 'DOCX archive must contain word/document.xml');
+
+    const htmlBuf = await dlBinary('html');
+    const htmlStr = htmlBuf.toString('utf8');
+    assert.ok(htmlStr.includes('<table') && !htmlStr.includes('Automate. Deliver. Grow.'), 'HTML export must render semantic table cleanly & stay brand-neutral');
+
+    const csvBuf = await dlBinary('csv');
+    assert.ok(csvBuf.toString('utf8').includes('"Record Type","Host","Value"'), 'CSV export must extract Markdown table rows');
+
+    const zipBuf = await dlBinary('zip');
+    assert.equal(zipBuf.subarray(0, 2).toString('latin1'), 'PK', 'ZIP bundle must emit valid PKZIP header');
+    assert.ok(zipBuf.toString('latin1').includes('Completion_Report.txt'), 'ZIP bundle must include Section 7A.5 Completion Report');
+
+    // Direct human binary PNG upload + byte-exact download
+    const rawPngB64 = await makeUniqueReceiptPng(999);
+    const cleanPngB64 = rawPngB64.replace(/^data:image\/png;base64,/, '');
+    const uploadRes = await api(
+      'POST',
+      `/api/admin/orders/${hwOrder.order.id}/deliverables/upload`,
+      {
+        title: 'BIMI Verified Badge PNG',
+        summary: 'Human-crafted logo export.',
+        fileName: 'bimi_badge.png',
+        base64Data: rawPngB64,
+        publishNow: true,
+      },
+      adminToken
+    );
+    assert.equal(uploadRes.status, 201);
+    const uploadedId = uploadRes.data.deliverable.id as string;
+    const dlPngRes = await fetch(`${baseUrl}/api/deliverables/${uploadedId}/download`, {
+      headers: { Authorization: `Bearer ${hwOrder.token}` },
+    });
+    assert.equal(dlPngRes.status, 200);
+    const dlPngBuf = Buffer.from(await dlPngRes.arrayBuffer());
+    assert.equal(dlPngBuf.toString('base64'), cleanPngB64, 'Downloaded uploaded binary file must match byte-for-byte');
+
+    // Stage 8 client delivery acceptance & temporary access revocation
+    const acceptRes = await api(
+      'POST',
+      `/api/orders/${hwOrder.order.id}/accept-delivery`,
+      { accessRevokedConfirmed: true, feedbackNote: 'All DNS checks and files verified!' },
+      hwOrder.token
+    );
+    assert.equal(acceptRes.status, 200);
+    assert.ok(acceptRes.data.order.deliveryAcceptedAt);
+    assert.equal(acceptRes.data.order.accessRevokedConfirmed, true);
+
+    console.log('  [PASS] 18. Real Human Work Engine: PDF/DOCX/HTML/CSV/ZIP exports, timesheet, CRs, guided tasks, binary upload & delivery sign-off');
+
+    console.log('\nALL 18 VERIFICATION TESTS PASSED (18/18).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

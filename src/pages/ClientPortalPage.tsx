@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { InvoicePrintModal } from '../components/InvoicePrintModal';
 import { ServiceWorkspace } from '../components/ServiceWorkspace';
+import { MarkdownPreview } from '../components/MarkdownPreview';
 import { InvoiceRecord, OrderRecord, OrderStatus } from '../types';
 import { CamelliaAvatar } from '../services/camelliaService';
 
@@ -49,6 +50,9 @@ export const ClientPortalPage: React.FC = () => {
     sendMessage,
     approvePreview,
     submitOrderIntake,
+    confirmGuidedTask,
+    decideChangeRequest,
+    acceptOrderDelivery,
     requestRevision,
     reportProblem,
     showToast,
@@ -87,6 +91,14 @@ export const ClientPortalPage: React.FC = () => {
   const [msgInput, setMsgInput] = useState('');
   const [intakeReplyDrafts, setIntakeReplyDrafts] = useState<Record<string, string>>({});
   const [submittingIntakeId, setSubmittingIntakeId] = useState<string | null>(null);
+  const [guidedEvidenceDrafts, setGuidedEvidenceDrafts] = useState<Record<string, string>>({});
+  const [confirmingGuidedId, setConfirmingGuidedId] = useState<string | null>(null);
+  const [decidingCrId, setDecidingCrId] = useState<string | null>(null);
+  const [acceptAccessChecks, setAcceptAccessChecks] = useState<Record<string, boolean>>({});
+  const [acceptFeedbackDrafts, setAcceptFeedbackDrafts] = useState<Record<string, string>>({});
+  const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
+  const [loadedPreviews, setLoadedPreviews] = useState<Record<string, string>>({});
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
 
   // IPTV credentials reveal toggle
   const [revealedCreds, setRevealedCreds] = useState<Record<string, boolean>>({});
@@ -232,7 +244,7 @@ export const ClientPortalPage: React.FC = () => {
     _content: string,
     filename: string,
     deliverableId?: string,
-    formatOverride?: 'md' | 'html' | 'json' | 'txt'
+    formatOverride?: 'pdf' | 'docx' | 'md' | 'html' | 'csv' | 'json' | 'txt' | 'zip'
   ) => {
     if (!deliverableId) {
       showToast('Download Unavailable', 'No authoritative server deliverable ID found.', 'error');
@@ -255,13 +267,32 @@ export const ClientPortalPage: React.FC = () => {
       const link = document.createElement('a');
       link.href = url;
       const baseName = filename.replace(/\.[^.]+$/, '') || deliverableId;
-      link.download = formatOverride ? `${baseName}.${formatOverride}` : filename;
+      link.download =
+        formatOverride === 'zip'
+          ? `${baseName}_Bundle.zip`
+          : formatOverride
+          ? `${baseName}.${formatOverride}`
+          : filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (e: any) {
       showToast('Download Error', e?.message || 'Network error retrieving deliverable.', 'error');
+    }
+  };
+
+  const loadFormattedPreview = async (deliverableId: string) => {
+    setLoadingPreviewId(deliverableId);
+    try {
+      const res = await fetch(`/api/deliverables/${deliverableId}/preview`);
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (data.rawPreview) {
+        setLoadedPreviews((prev) => ({ ...prev, [deliverableId]: String(data.rawPreview) }));
+      }
+    } finally {
+      setLoadingPreviewId(null);
     }
   };
 
@@ -879,6 +910,116 @@ export const ClientPortalPage: React.FC = () => {
                     {order.details}
                   </p>
 
+                  {/* Interactive Mode 2 Guided Client Setup Tasks */}
+                  {Array.isArray(order.workState?.executionTasks) &&
+                    order.workState.executionTasks.some((task) => task.mode === 'GUIDED' && !task.completed) && (
+                      <div className="p-3.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 text-xs space-y-2.5">
+                        <div className="font-bold text-cyan-300">Guided Client Actions Required (Mode 2)</div>
+                        {order.workState.executionTasks
+                          .filter((task) => task.mode === 'GUIDED' && !task.completed)
+                          .map((task) => (
+                            <div key={task.id} className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                              <div className="font-semibold text-white">{task.title}</div>
+                              {Array.isArray(task.clientGuidanceSteps) && task.clientGuidanceSteps.length > 0 && (
+                                <ul className="list-disc pl-5 text-[11px] text-slate-300 space-y-0.5">
+                                  {task.clientGuidanceSteps.map((step, sIdx) => (
+                                    <li key={sIdx}>{step}</li>
+                                  ))}
+                                </ul>
+                              )}
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="text"
+                                  value={guidedEvidenceDrafts[task.id] || ''}
+                                  onChange={(e) =>
+                                    setGuidedEvidenceDrafts((prev) => ({ ...prev, [task.id]: e.target.value }))
+                                  }
+                                  placeholder="Confirmation note (e.g. DNS CNAME added / Gravatar email verified)..."
+                                  className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-white"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={confirmingGuidedId === task.id}
+                                  onClick={async () => {
+                                    setConfirmingGuidedId(task.id);
+                                    try {
+                                      await confirmGuidedTask(order.orderId, task.id, guidedEvidenceDrafts[task.id]);
+                                    } finally {
+                                      setConfirmingGuidedId(null);
+                                    }
+                                  }}
+                                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0"
+                                >
+                                  {confirmingGuidedId === task.id ? 'Confirming...' : 'Confirm Step Completed'}
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                  {/* Scope Change Requests (>15% overrun approvals) */}
+                  {Array.isArray(order.changeRequests) && order.changeRequests.length > 0 && (
+                    <div className="space-y-2">
+                      {order.changeRequests.map((cr) => (
+                        <div
+                          key={cr.id}
+                          className={`p-3.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                            cr.status === 'pending'
+                              ? 'border-amber-500/40 bg-amber-500/10'
+                              : cr.status === 'accepted'
+                              ? 'border-emerald-500/30 bg-emerald-500/10'
+                              : 'border-slate-700 bg-slate-900/40'
+                          }`}
+                        >
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-inherit">
+                              Scope Change Request: {cr.title}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-400">
+                              +{cr.hours}h · +${cr.price} USD · New due date: {cr.newDueDate} · Status: {cr.status.toUpperCase()}
+                            </div>
+                            {cr.notes && <div className="text-[11px] text-slate-300">{cr.notes}</div>}
+                          </div>
+                          {cr.status === 'pending' && (
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={decidingCrId === cr.id}
+                                onClick={async () => {
+                                  setDecidingCrId(cr.id);
+                                  try {
+                                    await decideChangeRequest(order.orderId, cr.id, 'accepted');
+                                  } finally {
+                                    setDecidingCrId(null);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                              >
+                                Accept (+${cr.price})
+                              </button>
+                              <button
+                                type="button"
+                                disabled={decidingCrId === cr.id}
+                                onClick={async () => {
+                                  setDecidingCrId(cr.id);
+                                  try {
+                                    await decideChangeRequest(order.orderId, cr.id, 'declined');
+                                  } finally {
+                                    setDecidingCrId(null);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 font-bold text-xs"
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Visual Status Stepper */}
                   <div className="py-2">
                     <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-2">
@@ -933,6 +1074,75 @@ export const ClientPortalPage: React.FC = () => {
 
                     </div>
                   </div>
+
+                  {/* Stage 8 Delivery Acceptance & Temporary Access Revocation */}
+                  {order.status === 'Delivered' && (
+                    <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                      order.deliveryAcceptedAt
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                        : isDark
+                        ? 'border-cyan-500/35 bg-cyan-500/10 text-slate-200'
+                        : 'border-cyan-300 bg-cyan-50 text-slate-900'
+                    }`}>
+                      {order.deliveryAcceptedAt ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold">
+                            ✓ Final Delivery Accepted ({new Date(order.deliveryAcceptedAt).toLocaleString()})
+                          </span>
+                          {order.accessRevokedConfirmed && (
+                            <span className="text-[11px] font-mono">Temporary access revocation confirmed</span>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="font-bold text-cyan-400">
+                            Stage 8: Confirm Final Delivery &amp; Temporary Access Revocation
+                          </div>
+                          <label className="flex items-center gap-2 text-[11px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={acceptAccessChecks[order.orderId] ?? true}
+                              onChange={(e) =>
+                                setAcceptAccessChecks((prev) => ({ ...prev, [order.orderId]: e.target.checked }))
+                              }
+                              className="rounded text-cyan-500"
+                            />
+                            <span>I confirm temporary credentials/access shared for this project have been revoked or rotated.</span>
+                          </label>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={acceptFeedbackDrafts[order.orderId] || ''}
+                              onChange={(e) =>
+                                setAcceptFeedbackDrafts((prev) => ({ ...prev, [order.orderId]: e.target.value }))
+                              }
+                              placeholder="Optional satisfaction note..."
+                              className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white"
+                            />
+                            <button
+                              type="button"
+                              disabled={acceptingOrderId === order.orderId}
+                              onClick={async () => {
+                                setAcceptingOrderId(order.orderId);
+                                try {
+                                  await acceptOrderDelivery(
+                                    order.orderId,
+                                    acceptAccessChecks[order.orderId] ?? true,
+                                    acceptFeedbackDrafts[order.orderId]
+                                  );
+                                } finally {
+                                  setAcceptingOrderId(null);
+                                }
+                              }}
+                              className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0"
+                            >
+                              {acceptingOrderId === order.orderId ? 'Confirming...' : 'Accept Final Delivery'}
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Order actions */}
                   <div className="flex items-center justify-between pt-2 text-xs">
@@ -1099,7 +1309,21 @@ export const ClientPortalPage: React.FC = () => {
                               className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>Download Final (.{deliv.format})</span>
+                              <span>.{deliv.format}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.pdf`, deliv.id, 'pdf')}
+                              className="px-2.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-mono text-[11px]"
+                            >
+                              .pdf
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.docx`, deliv.id, 'docx')}
+                              className="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-cyan-300 font-mono text-[11px]"
+                            >
+                              .docx
                             </button>
                             <button
                               type="button"
@@ -1110,10 +1334,31 @@ export const ClientPortalPage: React.FC = () => {
                             </button>
                             <button
                               type="button"
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.csv`, deliv.id, 'csv')}
+                              className="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-cyan-300 font-mono text-[11px]"
+                            >
+                              .csv
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => downloadDeliverable(deliv.content, `${deliv.title.replace(/\s+/g, '_')}.json`, deliv.id, 'json')}
                               className="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-cyan-300 font-mono text-[11px]"
                             >
                               .json
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDeliverable(deliv.content, `${deliv.orderId}_Deliverable`, deliv.id, 'zip')}
+                              className="px-2.5 py-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 font-mono font-bold text-[11px]"
+                            >
+                              .zip Bundle
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => loadFormattedPreview(deliv.id)}
+                              className="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                            >
+                              {loadingPreviewId === deliv.id ? 'Loading...' : 'Full Preview'}
                             </button>
                             <button
                               type="button"
@@ -1137,8 +1382,30 @@ export const ClientPortalPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Preview Box with Watermark */}
-                    <div className="relative p-4 rounded-xl bg-slate-950 font-mono text-xs text-slate-300 border border-slate-800 overflow-hidden">
+                    {/* Section 7A.5 Delivery Note Summary */}
+                    {deliv.deliveryNote && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 text-[11px]">
+                        <div>
+                          <span className="text-cyan-400 font-bold block uppercase font-mono text-[10px]">What Was Done</span>
+                          <p className="text-slate-300 whitespace-pre-wrap mt-0.5">{deliv.deliveryNote.whatWasDone}</p>
+                        </div>
+                        <div>
+                          <span className="text-cyan-400 font-bold block uppercase font-mono text-[10px]">How To Use</span>
+                          <p className="text-slate-300 mt-0.5">{deliv.deliveryNote.howToUse}</p>
+                        </div>
+                        <div>
+                          <span className="text-cyan-400 font-bold block uppercase font-mono text-[10px]">Files Included</span>
+                          <p className="text-slate-300 font-mono mt-0.5">{deliv.deliveryNote.whatsIncluded}</p>
+                        </div>
+                        <div>
+                          <span className="text-cyan-400 font-bold block uppercase font-mono text-[10px]">Next Steps</span>
+                          <p className="text-slate-300 mt-0.5">{deliv.deliveryNote.nextSteps}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Formatted Preview Box with Watermark */}
+                    <div className="relative rounded-xl overflow-hidden">
                       {isLocked && (
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-10">
                           <div className="text-rose-500/20 text-xl sm:text-2xl font-black uppercase tracking-widest transform -rotate-12 border-4 border-rose-500/20 p-4 rounded-2xl">
@@ -1147,8 +1414,12 @@ export const ClientPortalPage: React.FC = () => {
                         </div>
                       )}
 
-                      <div className={`whitespace-pre-wrap max-h-56 overflow-y-auto ${isLocked ? 'blur-[0.5px]' : ''}`}>
-                        {deliv.content}
+                      <div className={isLocked ? 'blur-[0.5px]' : ''}>
+                        <MarkdownPreview
+                          markdown={loadedPreviews[deliv.id] || deliv.content}
+                          isDark={isDark}
+                          maxHeightClass="max-h-72"
+                        />
                       </div>
                     </div>
 

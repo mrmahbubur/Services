@@ -31,6 +31,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { InvoicePrintModal } from './InvoicePrintModal';
+import { MarkdownPreview } from './MarkdownPreview';
 
 interface ServiceWorkspaceProps {
   onOpenNewOrder?: () => void;
@@ -58,6 +59,9 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     updateOrderStatus,
     approvePreview,
     submitOrderIntake,
+    confirmGuidedTask,
+    decideChangeRequest,
+    acceptOrderDelivery,
   } = useApp();
 
   const isDark = theme === 'dark';
@@ -105,6 +109,16 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
 
   // Invoice modal
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
+
+  // Interactive Guided Steps, Change Requests, Delivery Preview & Acceptance state
+  const [guidedEvidence, setGuidedEvidence] = useState<Record<string, string>>({});
+  const [confirmingTaskId, setConfirmingTaskId] = useState<string | null>(null);
+  const [decidingCrId, setDecidingCrId] = useState<string | null>(null);
+  const [previewingDelivId, setPreviewingDelivId] = useState<string | null>(null);
+  const [previewRawMarkdown, setPreviewRawMarkdown] = useState<Record<string, string>>({});
+  const [accessRevokedCheck, setAccessRevokedCheck] = useState(true);
+  const [acceptFeedback, setAcceptFeedback] = useState('');
+  const [acceptingDelivery, setAcceptingDelivery] = useState(false);
 
   // Active service object (supports id, serviceId, or slug)
   const activeService =
@@ -253,7 +267,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
   const handleDownloadRealDeliverable = async (
     deliverableId: string,
     fileName: string,
-    format?: 'md' | 'html' | 'json' | 'txt'
+    format?: 'pdf' | 'docx' | 'md' | 'html' | 'csv' | 'json' | 'txt' | 'zip'
   ) => {
     try {
       const qs = format ? `?format=${format}` : '';
@@ -272,7 +286,12 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
       const link = document.createElement('a');
       link.href = url;
       const baseName = fileName.replace(/\.[^.]+$/, '') || deliverableId;
-      link.download = format ? `${baseName}.${format}` : fileName;
+      link.download =
+        format === 'zip'
+          ? `${activeOrder?.orderId || deliverableId}_Deliverable_Bundle.zip`
+          : format
+          ? `${baseName}.${format}`
+          : fileName;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -281,6 +300,23 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     } catch (e: any) {
       showToast('Download Error', e?.message || 'Network error retrieving deliverable.', 'error');
     }
+  };
+
+  const handleTogglePreview = async (deliverableId: string) => {
+    if (previewingDelivId === deliverableId) {
+      setPreviewingDelivId(null);
+      return;
+    }
+    setPreviewingDelivId(deliverableId);
+    if (previewRawMarkdown[deliverableId]) return;
+    try {
+      const res = await fetch(`/api/deliverables/${deliverableId}/preview`);
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (data.rawPreview) {
+        setPreviewRawMarkdown((prev) => ({ ...prev, [deliverableId]: String(data.rawPreview) }));
+      }
+    } catch {}
   };
 
   // Filtered services in left sidebar
@@ -657,6 +693,102 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                           {submittingMissingInput ? 'Resuming...' : 'Submit & Resume'}
                         </button>
                       </div>
+                    </div>
+                  )}
+
+                  {/* Interactive Mode 2 Guided Client Steps */}
+                  {activeOrder && Array.isArray(activeOrder.workState?.executionTasks) && activeOrder.workState.executionTasks.some((t) => t.mode === 'GUIDED' && !t.completed) && (
+                    <div className="p-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 text-[11px] space-y-2">
+                      <div className="font-bold text-cyan-300">Guided Client Setup Steps (Mode 2)</div>
+                      {activeOrder.workState.executionTasks
+                        .filter((t) => t.mode === 'GUIDED' && !t.completed)
+                        .map((task) => (
+                          <div key={task.id} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1.5">
+                            <div className="font-semibold text-white">{task.title}</div>
+                            {Array.isArray(task.clientGuidanceSteps) && task.clientGuidanceSteps.length > 0 && (
+                              <ul className="list-disc pl-4 text-[10px] text-slate-300 space-y-0.5">
+                                {task.clientGuidanceSteps.map((s, idx) => (
+                                  <li key={idx}>{s}</li>
+                                ))}
+                              </ul>
+                            )}
+                            <div className="flex gap-1.5 pt-1">
+                              <input
+                                type="text"
+                                value={guidedEvidence[task.id] || ''}
+                                onChange={(e) => setGuidedEvidence((prev) => ({ ...prev, [task.id]: e.target.value }))}
+                                placeholder="Paste confirmation note or verification handle..."
+                                className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[10px] text-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={confirmingTaskId === task.id}
+                                onClick={async () => {
+                                  setConfirmingTaskId(task.id);
+                                  try {
+                                    await confirmGuidedTask(activeOrder.orderId, task.id, guidedEvidence[task.id]);
+                                  } finally {
+                                    setConfirmingTaskId(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] shrink-0"
+                              >
+                                {confirmingTaskId === task.id ? 'Confirming...' : 'Confirm Completed'}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {/* Pending Scope Change Requests */}
+                  {activeOrder && Array.isArray(activeOrder.changeRequests) && activeOrder.changeRequests.some((cr) => cr.status === 'pending') && (
+                    <div className="p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[11px] space-y-2">
+                      <div className="font-bold text-amber-300">Scope Change Request Pending Your Approval</div>
+                      {activeOrder.changeRequests
+                        .filter((cr) => cr.status === 'pending')
+                        .map((cr) => (
+                          <div key={cr.id} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="font-semibold text-white">{cr.title}</div>
+                              <div className="text-[10px] text-slate-300 font-mono">
+                                +{cr.hours}h · +${cr.price} USD · Due {cr.newDueDate}
+                              </div>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                disabled={decidingCrId === cr.id}
+                                onClick={async () => {
+                                  setDecidingCrId(cr.id);
+                                  try {
+                                    await decideChangeRequest(activeOrder.orderId, cr.id, 'accepted');
+                                  } finally {
+                                    setDecidingCrId(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px]"
+                              >
+                                Accept (+${cr.price})
+                              </button>
+                              <button
+                                type="button"
+                                disabled={decidingCrId === cr.id}
+                                onClick={async () => {
+                                  setDecidingCrId(cr.id);
+                                  try {
+                                    await decideChangeRequest(activeOrder.orderId, cr.id, 'declined');
+                                  } finally {
+                                    setDecidingCrId(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 font-bold text-[10px]"
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                     </div>
                   )}
                 </div>
@@ -1060,41 +1192,138 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                           )}
                         </div>
                       ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel)}
-                            className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] flex items-center gap-1"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>.{deliv.format || 'md'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'html')}
-                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
-                          >
-                            .html
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'json')}
-                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
-                          >
-                            .json
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'txt')}
-                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
-                          >
-                            .txt
-                          </button>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel)}
+                              className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] flex items-center gap-1"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>.{deliv.format || 'md'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'pdf')}
+                              className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-mono text-[10px]"
+                            >
+                              .pdf
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'docx')}
+                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
+                            >
+                              .docx
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'html')}
+                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
+                            >
+                              .html
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'csv')}
+                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
+                            >
+                              .csv
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'zip')}
+                              className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 font-mono text-[10px] font-bold"
+                            >
+                              .zip Bundle
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePreview(deliv.id)}
+                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px]"
+                            >
+                              {previewingDelivId === deliv.id ? 'Hide Preview' : 'Preview'}
+                            </button>
+                          </div>
+
+                          {previewingDelivId === deliv.id && (
+                            <div className="space-y-2 pt-1">
+                              <MarkdownPreview
+                                markdown={previewRawMarkdown[deliv.id] || deliv.content}
+                                isDark={isDark}
+                                maxHeightClass="max-h-56"
+                              />
+                              {deliv.deliveryNote && (
+                                <div className="p-2 rounded-lg bg-slate-900/70 border border-slate-800 text-[10px] text-slate-300 space-y-1">
+                                  <div><strong className="text-cyan-400">How to use:</strong> {deliv.deliveryNote.howToUse}</div>
+                                  <div><strong className="text-cyan-400">Next steps:</strong> {deliv.deliveryNote.nextSteps}</div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
                   );
                 })}
+
+                {/* Stage 8 Delivery Acceptance & Access Revocation Confirmation */}
+                {activeOrder.status === 'Delivered' && (
+                  <div className={`p-3 rounded-xl border text-[11px] space-y-2 ${
+                    activeOrder.deliveryAcceptedAt
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : isDark
+                      ? 'bg-[#111B2E] border-cyan-500/30 text-slate-200'
+                      : 'bg-cyan-50 border-cyan-200 text-slate-900'
+                  }`}>
+                    {activeOrder.deliveryAcceptedAt ? (
+                      <div className="space-y-0.5">
+                        <div className="font-bold">✓ Final Delivery Accepted</div>
+                        <div className="text-[10px] opacity-80">
+                          Signed off {new Date(activeOrder.deliveryAcceptedAt).toLocaleDateString()}
+                          {activeOrder.accessRevokedConfirmed ? ' · Temporary access revocation confirmed' : ''}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="font-bold text-cyan-400">Stage 8: Confirm Final Delivery</div>
+                        <label className="flex items-start gap-2 text-[10px] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={accessRevokedCheck}
+                            onChange={(e) => setAccessRevokedCheck(e.target.checked)}
+                            className="mt-0.5 rounded text-cyan-500"
+                          />
+                          <span>I confirm temporary credentials/access shared during work have been rotated or revoked.</span>
+                        </label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={acceptFeedback}
+                            onChange={(e) => setAcceptFeedback(e.target.value)}
+                            placeholder="Optional sign-off note..."
+                            className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[10px] text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={acceptingDelivery}
+                            onClick={async () => {
+                              setAcceptingDelivery(true);
+                              try {
+                                await acceptOrderDelivery(activeOrder.orderId, accessRevokedCheck, acceptFeedback);
+                              } finally {
+                                setAcceptingDelivery(false);
+                              }
+                            }}
+                            className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] shrink-0"
+                          >
+                            {acceptingDelivery ? 'Saving...' : 'Accept Delivery'}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
