@@ -167,6 +167,10 @@ interface AppContextType {
   decideChangeRequest: (orderId: string, crId: string, decision: 'accepted' | 'declined') => Promise<boolean>;
   confirmGuidedTask: (orderId: string, taskId: string, evidenceNote?: string) => Promise<boolean>;
   acceptOrderDelivery: (orderId: string, accessRevokedConfirmed: boolean, feedbackNote?: string) => Promise<boolean>;
+  uploadOrderFile: (
+    orderId: string,
+    payload: { fileName: string; base64Data: string; field?: string; retainAfter30Days?: boolean }
+  ) => Promise<boolean>;
   createClientAccount: (payload: { name: string; email: string; whatsapp?: string; country?: string; trustTier?: TrustTier; pin?: string }) => Promise<{ client: ClientRecord; plainPin: string }>;
   resetClientPin: (clientId: string, customPin?: string) => Promise<string>;
   updateClientTrustTier: (clientId: string, tier: TrustTier) => Promise<void>;
@@ -1745,6 +1749,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const uploadOrderFile = async (
+    orderId: string,
+    payload: { fileName: string; base64Data: string; field?: string; retainAfter30Days?: boolean }
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/files`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('File Upload Failed', data.error || `Could not upload file (${res.status}).`, 'error');
+        return false;
+      }
+      if (data.file) {
+        setAllOrders((prev) =>
+          prev.map((o) =>
+            o.orderId === orderId
+              ? { ...o, files: [...(o.files || []), data.file] }
+              : o
+          )
+        );
+      }
+      showToast('File Attached', `${payload.fileName} uploaded to order ${orderId}.`, 'success');
+      await refreshPortalData();
+      return true;
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not upload file to ${orderId}.`, 'error');
+      return false;
+    }
+  };
+
   const createClientAccount = async (payload: {
     name: string;
     email: string;
@@ -2167,6 +2204,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         decideChangeRequest,
         confirmGuidedTask,
         acceptOrderDelivery,
+        uploadOrderFile,
         createClientAccount,
         resetClientPin,
         updateClientTrustTier,

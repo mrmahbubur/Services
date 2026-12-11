@@ -47,12 +47,13 @@ interface WorkCompletionModalProps {
 }
 
 export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
-  order,
+  order: initialOrder,
   service,
   onClose,
   onDelivered,
 }) => {
   const {
+    allOrders,
     allInvoices,
     allPayments,
     deliverOrder,
@@ -67,6 +68,11 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
     executeOrderWorkEngine,
     showToast,
   } = useApp();
+
+  const order = useMemo(
+    () => allOrders.find((o) => o.orderId === initialOrder.orderId) || initialOrder,
+    [allOrders, initialOrder]
+  );
 
   // Find associated invoice & payments to strictly verify PAID_VERIFIED status
   const invoice = allInvoices.find((i) => i.orderId === order.orderId || i.invoiceId === order.orderId);
@@ -581,6 +587,27 @@ ${order.details || 'Standard catalog scope per Work Order.'}
     reader.readAsDataURL(file);
   };
 
+  const handleDownloadClientAttachment = async (fileId: string, fileName: string) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${order.orderId}/files/${fileId}`);
+      if (!res.ok) {
+        showToast('Download Failed', 'Could not retrieve client attachment from server.', 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || fileId;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      showToast('Download Error', err?.message || 'Failed to download attachment.', 'error');
+    }
+  };
+
   const handleUploadCraftedFile = async () => {
     if (!uploadFileName || !uploadBase64) {
       showToast('No File Selected', 'Choose a finished file (.pdf, .docx, .xlsx, .csv, .png, .svg, .zip, etc.) first.', 'warning');
@@ -826,7 +853,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       {/* STAGE 2: INPUT AUDIT */}
       {activeStage === 2 && (
         <div className="space-y-4 bg-slate-900/40 p-4 rounded-2xl border border-slate-800">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-heading font-bold text-sm text-white flex items-center gap-2">
               <FileCheck className="w-4 h-4 text-cyan-400" />
               Stage 2: Input Audit & Completeness Check
@@ -843,6 +870,38 @@ ${order.details || 'Standard catalog scope per Work Order.'}
                 <span>{runningAiTriage ? 'Running AI Triage...' : 'Run Live Gemini Intake Triage'}</span>
               </button>
             </div>
+          </div>
+
+          <div className="space-y-3">
+            {Array.isArray(order.files) && order.files.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+                <div className="text-[10px] uppercase font-mono text-slate-400 font-bold">
+                  Client Uploaded Files ({order.files.length})
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {order.files.map((f, fIdx) => {
+                    const fName = f.fileName || f.name || f.fileId || `Attachment-${fIdx + 1}`;
+                    return (
+                      <button
+                        key={f.fileId || `${fName}-${fIdx}`}
+                        type="button"
+                        onClick={() => {
+                          if (f.fileId) {
+                            void handleDownloadClientAttachment(f.fileId, fName);
+                          } else {
+                            showToast('Metadata Only', `${fName} has no binary file stored.`, 'info');
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 font-mono text-[11px] flex items-center gap-1.5"
+                      >
+                        <FileText className="w-3 h-3 shrink-0" />
+                        <span>{fName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {aiTriageResult && (
               <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 space-y-1">
@@ -1691,7 +1750,7 @@ Tagline: Automate. Deliver. Grow.`;
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               Stage 8: Revision Management & Order Closure
             </h3>
-            <span className="text-[11px] font-mono text-emerald-400">Status: DELIVERED</span>
+            <span className="text-[11px] font-mono text-emerald-400">Status: {order.status}</span>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-3 text-xs">
@@ -1740,13 +1799,24 @@ Tagline: Automate. Deliver. Grow.`;
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              onClick={handleCloseOrder}
-              className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Close Order (Status → CLOSED)</span>
-            </button>
+            {order.status !== 'CLOSED' && order.status !== 'Completed' ? (
+              <button
+                onClick={handleCloseOrder}
+                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Close Order (Status → CLOSED)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <span>Order Closed · Done</span>
+              </button>
+            )}
           </div>
         </div>
       )}

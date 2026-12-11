@@ -2492,7 +2492,6 @@ export const AdminDashboardPage: React.FC = () => {
                 ) || services[0]
               }
               onClose={() => setWorkEngineOrder(null)}
-              onDelivered={() => setWorkEngineOrder(null)}
             />
           </div>
         </div>

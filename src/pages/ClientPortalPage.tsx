@@ -26,6 +26,7 @@ import {
   EyeOff,
   Sparkles,
   Layers,
+  UploadCloud,
 } from 'lucide-react';
 import { InvoicePrintModal } from '../components/InvoicePrintModal';
 import { ServiceWorkspace } from '../components/ServiceWorkspace';
@@ -53,6 +54,7 @@ export const ClientPortalPage: React.FC = () => {
     confirmGuidedTask,
     decideChangeRequest,
     acceptOrderDelivery,
+    uploadOrderFile,
     requestRevision,
     reportProblem,
     showToast,
@@ -99,6 +101,61 @@ export const ClientPortalPage: React.FC = () => {
   const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
   const [loadedPreviews, setLoadedPreviews] = useState<Record<string, string>>({});
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const [uploadingOrderFileId, setUploadingOrderFileId] = useState<string | null>(null);
+
+  const handleClientOrderFileUpload = (orderId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('File Too Large', 'Uploaded brief/reference files must be 5 MB or smaller.', 'error');
+      return;
+    }
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const allowed = new Set(['pdf', 'docx', 'doc', 'txt', 'md', 'csv', 'json', 'png', 'jpg', 'jpeg', 'zip']);
+    if (!allowed.has(ext)) {
+      showToast('Unsupported File Type', 'Allowed: PDF, DOCX, DOC, TXT, MD, CSV, JSON, PNG, JPG, ZIP.', 'warning');
+      return;
+    }
+    setUploadingOrderFileId(orderId);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        if (typeof reader.result === 'string') {
+          await uploadOrderFile(orderId, {
+            fileName: file.name,
+            base64Data: reader.result,
+            field: 'client_portal_upload',
+          });
+        }
+      } finally {
+        setUploadingOrderFileId(null);
+      }
+    };
+    reader.onerror = () => setUploadingOrderFileId(null);
+    reader.readAsDataURL(file);
+  };
+
+  const handleDownloadClientOrderFile = async (orderId: string, fileId: string, fileName: string) => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/files/${fileId}`);
+      if (!res.ok) {
+        showToast('Download Failed', 'Could not retrieve file from server.', 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || fileId;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      showToast('Download Error', err?.message || 'Failed to download file.', 'error');
+    }
+  };
 
   // IPTV credentials reveal toggle
   const [revealedCreds, setRevealedCreds] = useState<Record<string, boolean>>({});
@@ -910,6 +967,58 @@ export const ClientPortalPage: React.FC = () => {
                     {order.details}
                   </p>
 
+                  {/* Order Reference Files & Upload Attachment */}
+                  <div className={`p-3 rounded-xl border text-xs space-y-2 ${
+                    isDark ? 'border-slate-800/80 bg-slate-900/40' : 'border-slate-200 bg-slate-50'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-inherit flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Reference Files &amp; Attachments ({order.files?.length || 0})</span>
+                      </span>
+                      <label className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer flex items-center gap-1.5 transition-colors ${
+                        uploadingOrderFileId === order.orderId
+                          ? 'opacity-50 pointer-events-none border-slate-700 text-slate-400'
+                          : 'border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400'
+                      }`}>
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        <span>{uploadingOrderFileId === order.orderId ? 'Uploading...' : 'Attach File (<= 5 MB)'}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.docx,.doc,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.zip"
+                          onChange={(e) => handleClientOrderFileUpload(order.orderId, e)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {Array.isArray(order.files) && order.files.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {order.files.map((f, fIdx) => {
+                          const fName = f.fileName || f.name || f.fileId || `File-${fIdx + 1}`;
+                          return (
+                            <button
+                              key={f.fileId || `${fName}-${fIdx}`}
+                              type="button"
+                              onClick={() => {
+                                if (f.fileId) {
+                                  void handleDownloadClientOrderFile(order.orderId, f.fileId, fName);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg border font-mono text-[11px] flex items-center gap-1.5 ${
+                                isDark
+                                  ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-cyan-300'
+                                  : 'bg-white border-slate-300 text-slate-700 hover:text-cyan-700'
+                              }`}
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>{fName}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Interactive Mode 2 Guided Client Setup Tasks */}
                   {Array.isArray(order.workState?.executionTasks) &&
                     order.workState.executionTasks.some((task) => task.mode === 'GUIDED' && !task.completed) && (
@@ -1017,6 +1126,35 @@ export const ClientPortalPage: React.FC = () => {
                           )}
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {/* Work Timesheet Log */}
+                  {((order.timesheet?.length ?? 0) > 0 || (order.workState?.trackedMinutes ?? 0) > 0) && (
+                    <div className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                      isDark ? 'border-slate-800/80 bg-slate-900/40' : 'border-slate-200 bg-slate-50'
+                    }`}>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-inherit flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Logged Work Sessions</span>
+                        </span>
+                        <span className="font-mono text-[11px] font-bold text-emerald-400">
+                          {order.workState?.trackedMinutes ||
+                            order.timesheet?.reduce((sum, ts) => sum + Number(ts.minutes || 0), 0) ||
+                            0}m logged
+                        </span>
+                      </div>
+                      {Array.isArray(order.timesheet) && order.timesheet.length > 0 && (
+                        <div className="space-y-1 max-h-28 overflow-y-auto font-mono text-[11px]">
+                          {order.timesheet.map((ts) => (
+                            <div key={ts.id} className="flex items-center justify-between gap-2 text-slate-400">
+                              <span className="truncate">{ts.date} · {ts.note}</span>
+                              <span className="text-cyan-400 font-bold shrink-0">{ts.minutes}m</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 

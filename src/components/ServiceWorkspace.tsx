@@ -62,6 +62,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     confirmGuidedTask,
     decideChangeRequest,
     acceptOrderDelivery,
+    uploadOrderFile,
   } = useApp();
 
   const isDark = theme === 'dark';
@@ -119,6 +120,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
   const [accessRevokedCheck, setAccessRevokedCheck] = useState(true);
   const [acceptFeedback, setAcceptFeedback] = useState('');
   const [acceptingDelivery, setAcceptingDelivery] = useState(false);
+  const [uploadingRefFile, setUploadingRefFile] = useState(false);
 
   // Active service object (supports id, serviceId, or slug)
   const activeService =
@@ -317,6 +319,60 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
         setPreviewRawMarkdown((prev) => ({ ...prev, [deliverableId]: String(data.rawPreview) }));
       }
     } catch {}
+  };
+
+  const handleUploadReferenceFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeOrder?.orderId) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('File Too Large', 'Reference attachments must be 5 MB or smaller.', 'error');
+      return;
+    }
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const allowed = new Set(['pdf', 'docx', 'doc', 'txt', 'md', 'csv', 'json', 'png', 'jpg', 'jpeg', 'zip']);
+    if (!allowed.has(ext)) {
+      showToast('Unsupported File Type', 'Allowed: PDF, DOCX, DOC, TXT, MD, CSV, JSON, PNG, JPG, ZIP.', 'warning');
+      return;
+    }
+    setUploadingRefFile(true);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        if (typeof reader.result === 'string') {
+          await uploadOrderFile(activeOrder.orderId, {
+            fileName: file.name,
+            base64Data: reader.result,
+            field: activeOrder.status === 'NEEDS_INFO' ? 'needs_info_attachment' : 'workspace_reference',
+          });
+        }
+      } finally {
+        setUploadingRefFile(false);
+      }
+    };
+    reader.onerror = () => setUploadingRefFile(false);
+    reader.readAsDataURL(file);
+  };
+
+  const handleDownloadOrderFile = async (orderId: string, fileId: string, fileName: string) => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/files/${fileId}`);
+      if (!res.ok) {
+        showToast('Download Unavailable', 'Could not download attachment from server.', 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || fileId;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      showToast('Download Error', err?.message || 'Network error retrieving file.', 'error');
+    }
   };
 
   // Filtered services in left sidebar
@@ -741,20 +797,19 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                     </div>
                   )}
 
-                  {/* Pending Scope Change Requests */}
-                  {activeOrder && Array.isArray(activeOrder.changeRequests) && activeOrder.changeRequests.some((cr) => cr.status === 'pending') && (
+                  {/* Scope Change Requests (Pending & History) */}
+                  {activeOrder && Array.isArray(activeOrder.changeRequests) && activeOrder.changeRequests.length > 0 && (
                     <div className="p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[11px] space-y-2">
-                      <div className="font-bold text-amber-300">Scope Change Request Pending Your Approval</div>
-                      {activeOrder.changeRequests
-                        .filter((cr) => cr.status === 'pending')
-                        .map((cr) => (
-                          <div key={cr.id} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <div className="font-semibold text-white">{cr.title}</div>
-                              <div className="text-[10px] text-slate-300 font-mono">
-                                +{cr.hours}h · +${cr.price} USD · Due {cr.newDueDate}
-                              </div>
+                      <div className="font-bold text-amber-300">Scope Change Requests ({activeOrder.changeRequests.length})</div>
+                      {activeOrder.changeRequests.map((cr) => (
+                        <div key={cr.id} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-white">{cr.title}</div>
+                            <div className="text-[10px] text-slate-300 font-mono">
+                              +{cr.hours}h · +${cr.price} USD · Due {cr.newDueDate}
                             </div>
+                          </div>
+                          {cr.status === 'pending' ? (
                             <div className="flex gap-1.5">
                               <button
                                 type="button"
@@ -787,8 +842,100 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                 Decline
                               </button>
                             </div>
-                          </div>
-                        ))}
+                          ) : (
+                            <span className={`px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase ${
+                              cr.status === 'accepted'
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                            }`}>
+                              {cr.status}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Order Reference Brief Files & Upload (<= 5 MB) */}
+                  {activeOrder && (
+                    <div className={`p-2.5 rounded-xl border text-[11px] space-y-2 ${
+                      isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
+                    }`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-inherit flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>Order Reference Files ({activeOrder.files?.length || 0})</span>
+                        </span>
+                        <label className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer flex items-center gap-1 transition-colors ${
+                          uploadingRefFile
+                            ? 'opacity-50 pointer-events-none border-slate-700 text-slate-400'
+                            : 'border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400'
+                        }`}>
+                          <UploadCloud className="w-3 h-3" />
+                          <span>{uploadingRefFile ? 'Uploading...' : 'Attach File (<=5MB)'}</span>
+                          <input
+                            type="file"
+                            accept=".pdf,.docx,.doc,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.zip"
+                            onChange={handleUploadReferenceFile}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                      {Array.isArray(activeOrder.files) && activeOrder.files.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeOrder.files.map((f, fIdx) => {
+                            const fName = f.fileName || f.name || f.fileId || `File-${fIdx + 1}`;
+                            return (
+                              <button
+                                key={f.fileId || `${fName}-${fIdx}`}
+                                type="button"
+                                onClick={() => {
+                                  if (f.fileId) {
+                                    void handleDownloadOrderFile(activeOrder.orderId, f.fileId, fName);
+                                  }
+                                }}
+                                className={`px-2 py-0.5 rounded border font-mono text-[10px] flex items-center gap-1 ${
+                                  isDark
+                                    ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-cyan-300'
+                                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:text-cyan-700'
+                                }`}
+                              >
+                                <Download className="w-2.5 h-2.5" />
+                                <span className="truncate max-w-[160px]">{fName}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Logged Work & Timesheet Summary */}
+                  {activeOrder && ((activeOrder.workState?.trackedMinutes || 0) > 0 || (activeOrder.timesheet?.length || 0) > 0) && (
+                    <div className={`p-2.5 rounded-xl border text-[11px] space-y-1.5 ${
+                      isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
+                    }`}>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-inherit flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Logged Work Sessions</span>
+                        </span>
+                        <span className="font-mono text-[10px] font-bold text-emerald-400">
+                          {activeOrder.workState?.trackedMinutes ||
+                            activeOrder.timesheet?.reduce((sum, ts) => sum + Number(ts.minutes || 0), 0) ||
+                            0}m tracked
+                        </span>
+                      </div>
+                      {Array.isArray(activeOrder.timesheet) && activeOrder.timesheet.length > 0 && (
+                        <div className="space-y-1 max-h-24 overflow-y-auto font-mono text-[10px]">
+                          {activeOrder.timesheet.slice(-4).map((ts) => (
+                            <div key={ts.id} className="flex items-center justify-between gap-2 text-slate-400">
+                              <span className="truncate">{ts.date} · {ts.note}</span>
+                              <span className="text-cyan-400 shrink-0">{ts.minutes}m</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
