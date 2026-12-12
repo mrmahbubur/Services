@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ChevronDown, ChevronUp, HelpCircle, Bot, ArrowRight } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { CamelliaAvatar } from '../services/camelliaService';
 import { CATALOG_LAST_UPDATED_ISO, CATALOG_LAST_UPDATED_DISPLAY } from '../data/siteMetadata';
 
@@ -55,97 +54,170 @@ const FAQ_DATA: FAQItem[] = [
 ];
 
 export const FAQPage: React.FC = () => {
-  const { theme, openConcierge } = useApp();
-  const isDark = theme === 'dark';
+  const { openConcierge } = useApp();
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
-  const [openIndexes, setOpenIndexes] = useState<Record<number, boolean>>({ 0: true, 2: true });
+  const categories = ['All', 'Client ID & Portal', 'Payments', 'IPTV & Tech', 'General'];
+
+  const filteredFaq = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return FAQ_DATA.filter((item) => {
+      if (selectedCategory !== 'All' && item.category !== selectedCategory) return false;
+      if (!q) return true;
+      return (
+        item.question.toLowerCase().includes(q) ||
+        item.answer.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q)
+      );
+    });
+  }, [searchQuery, selectedCategory]);
 
   const toggleAccordion = (idx: number) => {
-    setOpenIndexes((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    setOpenIndex((prev) => (prev === idx ? null : idx));
   };
 
   return (
-    <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-10 ${isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'}`}>
-      
-      {/* Title */}
-      <div className="text-center space-y-2">
-        <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-wider block">
-          Knowledge Base & Operational Answers
-        </span>
-        <h1 className="font-heading font-extrabold text-2xl sm:text-4xl tracking-tight">
-          Frequently Asked Questions
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-400">
-          Clear answers regarding client onboarding, payment verification, and service delivery.
-        </p>
-        <p className="text-[11px] font-mono text-slate-500">
-          Last updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
-        </p>
-      </div>
+    <div className="mrs-container py-10 sm:py-14 space-y-8">
+      <div className="max-w-3xl mx-auto space-y-8">
+        {/* Title */}
+        <header className="space-y-2.5 text-center">
+          <span className="text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF] block">
+            Knowledge Base & Operational Answers
+          </span>
+          <h1 className="font-heading font-bold text-3xl sm:text-4xl tracking-tight text-[#0F172A] dark:text-[#E8EEF7]">
+            Frequently Asked Questions
+          </h1>
+          <p className="text-base text-[#475569] dark:text-[#9AA7BD]">
+            Clear answers regarding client onboarding, payment verification, and service delivery.
+          </p>
+          <p className="text-xs text-[#475569] dark:text-[#9AA7BD]">
+            Last updated: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time>
+          </p>
+        </header>
 
-      {/* Accordion List */}
-      <div className="space-y-3">
-        {FAQ_DATA.map((item, idx) => {
-          const isOpen = openIndexes[idx];
-          return (
-            <div
-              key={idx}
-              className={`rounded-2xl border overflow-hidden transition-all duration-150 ${
-                isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
-              }`}
-            >
-              <button
-                type="button"
-                aria-expanded={Boolean(isOpen)}
-                onClick={() => toggleAccordion(idx)}
-                className="w-full p-5 text-left flex items-center justify-between gap-4 font-heading font-bold text-sm"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 uppercase">
-                    {item.category}
-                  </span>
-                  <span className="text-inherit">{item.question}</span>
-                </div>
-                {isOpen ? (
-                  <ChevronUp className="w-4 h-4 text-cyan-400 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
-                )}
-              </button>
+        {/* Search & Category Filter */}
+        <div className="space-y-3">
+          <div className="relative">
+            <Search
+              className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#475569] dark:text-[#9AA7BD]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setOpenIndex(0);
+              }}
+              placeholder="Search questions (e.g. bKash, PIN, Binance, IPTV)..."
+              aria-label="Search frequently asked questions"
+              className="mrs-control w-full min-h-[48px] pl-10 pr-4 text-sm border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] text-[#0F172A] dark:text-[#E8EEF7]"
+            />
+          </div>
 
-              {isOpen && (
-                <div className={`px-5 pb-5 pt-2 text-xs leading-relaxed border-t ${
-                  isDark ? 'text-slate-300 border-slate-800/40' : 'text-slate-700 border-slate-200'
-                }`}>
-                  {item.answer}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Bottom Advisor Strip */}
-      <div className={`p-6 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs ${
-        isDark ? 'bg-pink-500/10 border-pink-500/30' : 'bg-pink-50 border-pink-200'
-      }`}>
-        <div className="flex items-center gap-3">
-          <CamelliaAvatar size={36} />
-          <div>
-            <h4 className={`font-bold ${isDark ? 'text-pink-300' : 'text-pink-800'}`}>Have a question not listed here?</h4>
-            <p className={`mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Consult Camellia · M R S AI Assistant, or book a strategy call.</p>
+          <div className="flex flex-wrap gap-2">
+            {categories.map((cat) => {
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setOpenIndex(0);
+                  }}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-[10px] border text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] border-transparent font-semibold'
+                      : 'bg-[#FFFFFF] dark:bg-[#111827] border-[#E2E8F0] dark:border-[#1F2A3D] text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <button
-          onClick={() => openConcierge()}
-          className="px-5 py-2.5 rounded-xl bg-pink-500 hover:bg-pink-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors shadow-sm min-h-[44px]"
-        >
-          <CamelliaAvatar size={16} />
-          <span>Ask Camellia</span>
-        </button>
-      </div>
+        {/* Accordion List (Only one open at a time) */}
+        {filteredFaq.length === 0 ? (
+          <div className="mrs-card p-8 text-center space-y-3">
+            <p className="text-base font-semibold text-[#0F172A] dark:text-[#E8EEF7]">
+              No matching questions found
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCategory('All');
+              }}
+              className="mrs-btn px-5 border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-sm font-semibold"
+            >
+              Show All Questions
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredFaq.map((item, idx) => {
+              const isOpen = openIndex === idx;
+              return (
+                <div key={item.question} className="mrs-card overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleAccordion(idx)}
+                    className="w-full p-5 min-h-[56px] text-left flex items-center justify-between gap-4 font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7] cursor-pointer"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 min-w-0">
+                      <span className="self-start text-xs font-medium px-2.5 py-0.5 rounded-full bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-[#0E7C86] dark:text-[#2CC4CF] border border-[#0E7C86]/25 dark:border-[#2CC4CF]/25 shrink-0">
+                        {item.category}
+                      </span>
+                      <span>{item.question}</span>
+                    </div>
+                    {isOpen ? (
+                      <ChevronUp className="w-5 h-5 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 text-[#475569] dark:text-[#9AA7BD] shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
 
+                  {isOpen && (
+                    <div className="px-5 pb-5 pt-3 text-sm sm:text-base leading-relaxed text-[#475569] dark:text-[#9AA7BD] border-t border-[#E2E8F0] dark:border-[#1F2A3D]">
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Bottom Advisor Strip (Camellia Violet) */}
+        <div className="mrs-card p-6 border-[#6D4AE8]/30 dark:border-[#A78BFA]/30 bg-[#6D4AE8]/[0.06] dark:bg-[#A78BFA]/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <CamelliaAvatar size={40} />
+            <div>
+              <h2 className="font-heading font-bold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+                Have a question not listed here?
+              </h2>
+              <p className="text-sm text-[#475569] dark:text-[#9AA7BD] mt-0.5">
+                Ask Camellia · M R S AI Assistant for instant catalog or onboarding help.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openConcierge()}
+            className="mrs-btn px-5 bg-[#6D4AE8] hover:bg-[#5B3BD4] dark:bg-[#A78BFA] dark:hover:bg-[#B8A2FC] text-white dark:text-[#0A0F1A] font-semibold text-sm flex items-center gap-2 shrink-0 w-full sm:w-auto justify-center"
+          >
+            <CamelliaAvatar size={18} />
+            <span>Ask Camellia</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

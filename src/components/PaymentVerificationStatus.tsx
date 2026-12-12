@@ -32,14 +32,12 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
   payment,
   onRefresh,
   onEditPayment,
-  isDark = true,
 }) => {
   const { t, showToast, refreshPortalData } = useApp();
   const [liveData, setLiveData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [manualReviewSubmitted, setManualReviewSubmitted] = useState(false);
 
-  // Second proof upload state (Lite 6 §3 score 55-79 retry band)
   const [secondProofFileName, setSecondProofFileName] = useState('');
   const [secondProofBase64, setSecondProofBase64] = useState<string | null>(null);
   const [secondProofError, setSecondProofError] = useState<string | null>(null);
@@ -204,22 +202,22 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
   ];
 
   return (
-    <div className="space-y-4 py-1">
-      <div className="mrs-card p-4 sm:p-5 space-y-4">
-        {/* Header with Client-Safe Status Badge & Refresh */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3">
+    <div className="space-y-4">
+      <div className="mrs-card p-5 space-y-4">
+        {/* Header with Status Badge & Refresh */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-line)] pb-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[10px] bg-[#22D3EE]/10 border border-[#22D3EE]/30 text-[var(--color-accent)] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[12px] bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/15 border border-[#0E7C86]/25 dark:border-[#2CC4CF]/30 text-[#0E7C86] dark:text-[#2CC4CF] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-heading font-bold text-base text-[var(--color-text)]">
+                <h3 className="font-heading font-bold text-base text-[var(--color-ink)]">
                   Payment Status
                 </h3>
                 <Badge tone={badgeTone} label={clientStatusLabel} />
               </div>
-              <p className="text-xs text-[var(--color-muted)] font-mono mt-0.5 truncate">
+              <p className="text-xs text-[var(--color-ink-2)] font-mono mt-0.5 truncate tabular-nums">
                 {displayTrx} · {displayAmount}
               </p>
             </div>
@@ -229,33 +227,33 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
             type="button"
             onClick={fetchLiveStatus}
             disabled={loading}
-            className="mrs-control min-h-[44px] px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 border border-[var(--color-border)] bg-[var(--color-elevated)] text-[var(--color-text)] hover:border-[var(--color-accent)] self-start sm:self-auto shrink-0"
+            className="mrs-control min-h-[44px] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] self-start sm:self-auto shrink-0 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[var(--color-accent)] ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[#0E7C86] dark:text-[#2CC4CF] ${loading ? 'animate-spin' : ''}`} />
             <span>{loading ? 'Refreshing...' : 'Refresh Status'}</span>
           </button>
         </div>
 
-        {/* Clean 4-Step Progress Stepper */}
+        {/* 4-Step Verification Progress Stepper */}
         <StatusStepper steps={stepperSteps} />
 
-        {/* Verified Receipt & Exact-Month Activation Summary (No secrets, only mask & dispatch note) */}
+        {/* Verified Receipt & Activation Summary */}
         {isVerified && (
-          <div className="p-4 rounded-[10px] border border-[#34D399]/35 bg-[#34D399]/10 text-sm space-y-2">
-            <div className="font-bold flex items-center gap-2 text-[var(--color-success)]">
+          <div className="p-4 rounded-[12px] border border-[#15803D]/30 dark:border-[#34D399]/35 bg-[#15803D]/10 dark:bg-[#34D399]/10 text-sm space-y-2">
+            <div className="font-bold flex items-center gap-2 text-[#15803D] dark:text-[#34D399]">
               <Unlock className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Payment Verified & Deliverables Unlocked</span>
+              <span>Payment Verified &amp; Deliverables Unlocked</span>
             </div>
             {(liveSub?.activationCodeMask || liveSub?.monthsPaid) && (
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--color-text)]">
-                <Key className="w-3.5 h-3.5 text-[var(--color-success)]" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--color-ink)]">
+                <Key className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" aria-hidden="true" />
                 <span>
                   {liveSub.monthsPaid ? `${liveSub.monthsPaid}-Month Activation Code` : 'Activation Code'}:{' '}
                   <strong>{liveSub.activationCodeMask || 'Issued'}</strong>
                 </span>
               </div>
             )}
-            <p className="text-xs text-[var(--color-muted)]">
+            <p className="text-xs text-[var(--color-ink-2)]">
               {liveSub?.emailDispatchStatus === 'sent'
                 ? `Confirmation and activation details were sent to ${invoice?.clientEmail || order.clientEmail}.`
                 : `Your receipt is saved in your Client Portal for ${invoice?.clientEmail || order.clientEmail}.`}
@@ -265,11 +263,11 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
 
         {/* Checking Notice */}
         {!isVerified && !isRejected && !needsSecondProof && (
-          <div className="p-4 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-elevated)] text-sm flex items-start gap-2.5">
-            <Clock className="w-4 h-4 text-[var(--color-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="p-4 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-sm flex items-start gap-2.5">
+            <Clock className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-semibold text-[var(--color-text)]">Checking your payment</p>
-              <p className="text-xs text-[var(--color-muted)]">
+              <p className="font-semibold text-[var(--color-ink)]">Checking your payment</p>
+              <p className="text-xs text-[var(--color-ink-2)] leading-relaxed">
                 {liveSub?.clientMessage ||
                   'Your payment claim and receipt are under verification. Deliverables and activation codes unlock automatically once confirmed.'}
               </p>
@@ -277,13 +275,13 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
           </div>
         )}
 
-        {/* Second Proof Request Form (Score 55-79 retry band — no internal score shown) */}
+        {/* Second Proof Request Form */}
         {needsSecondProof && (
           <form
             onSubmit={handleSubmitSecondProof}
-            className="p-4 rounded-[10px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 space-y-3"
+            className="p-4 rounded-[12px] border border-[#F5A524]/40 bg-[#F5A524]/10 space-y-3"
           >
-            <div className="flex items-start gap-2 text-sm text-[var(--color-warning)] font-semibold">
+            <div className="flex items-start gap-2 text-sm text-[#B45309] dark:text-[#F5B544] font-semibold">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 {liveSub?.secondProofPrompt ||
@@ -291,8 +289,8 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
               </span>
             </div>
 
-            <label className="mrs-control w-full min-h-[48px] px-3.5 py-2.5 border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] flex items-center justify-center gap-2 cursor-pointer text-xs font-mono">
-              <Upload className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
+            <label className="mrs-control w-full min-h-[48px] px-3.5 py-2.5 border border-dashed border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-center gap-2 cursor-pointer text-xs font-mono text-[var(--color-ink)]">
+              <Upload className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" />
               <span className="truncate">
                 {secondProofFileName || 'Choose second proof screenshot or PDF (max 5 MB)'}
               </span>
@@ -314,7 +312,7 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
             <button
               type="submit"
               disabled={!secondProofBase64 || uploadingSecondProof}
-              className="mrs-control w-full min-h-[44px] px-4 py-2 bg-[#22D3EE] hover:bg-[#06B6D4] disabled:opacity-50 text-[#0B1220] font-bold text-xs flex items-center justify-center gap-2"
+              className="mrs-btn-primary w-full min-h-[48px] px-4 py-2 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Upload className="w-4 h-4" />
               <span>{uploadingSecondProof ? 'Uploading & Re-checking...' : 'Submit Additional Proof'}</span>
@@ -322,50 +320,50 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
           </form>
         )}
 
-        {/* Generic Correction Message ONLY on Rejected (Lite 6 §8: never show failed check, score, or anomaly) */}
+        {/* Generic Correction Message on Rejected */}
         {isRejected && (
-          <div className="p-4 rounded-[10px] border border-[#FB7185]/40 bg-[#FB7185]/10 text-sm space-y-2">
+          <div className="p-4 rounded-[12px] border border-[#B91C1C]/35 dark:border-[#FB7185]/40 bg-[#B91C1C]/10 dark:bg-[#FB7185]/10 text-sm space-y-2">
             <div className="font-bold flex items-center gap-2 text-[var(--color-danger)]">
               <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t.paymentStatus.needsCorrection}</span>
             </div>
-            <p className="text-xs text-[var(--color-text)] leading-relaxed">
-              We could not verify this submission automatically. Please verify your Transaction ID, exact amount, and receipt screenshot match the selected payment method, then try again or request owner review.
+            <p className="text-xs text-[var(--color-ink)] leading-relaxed">
+              We could not verify this submission automatically. Please check that your Transaction ID, exact amount, and receipt screenshot match the selected payment method, then resubmit or request owner review.
             </p>
           </div>
         )}
 
-        {/* Official Receiver Protection Notice */}
-        <div className="p-3.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-elevated)] text-xs flex items-start gap-2.5 leading-relaxed text-[var(--color-muted)]">
-          <Lock className="w-4 h-4 shrink-0 text-[var(--color-accent)] mt-0.5" aria-hidden="true" />
+        {/* Security Notice */}
+        <div className="p-3.5 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-xs flex items-start gap-2.5 leading-relaxed text-[var(--color-ink-2)]">
+          <Lock className="w-4 h-4 shrink-0 text-[#0E7C86] dark:text-[#2CC4CF] mt-0.5" aria-hidden="true" />
           <span>
-            <strong className="text-[var(--color-text)]">Security Notice:</strong> Pay only to the official receiver accounts displayed on this page. We never change payment numbers by chat or email.
+            <strong className="text-[var(--color-ink)]">Security Notice:</strong> Pay only to the official receiver accounts displayed on this page. We never change payment numbers by chat or email.
           </span>
         </div>
 
         {/* Manual Review Escalation */}
         {manualReviewSubmitted || liveSub?.manualReviewRequested ? (
-          <div className="p-3.5 rounded-[10px] border border-[#22D3EE]/35 bg-[#22D3EE]/10 text-xs space-y-1">
-            <div className="font-bold flex items-center gap-1.5 text-[var(--color-accent)]">
+          <div className="p-3.5 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-xs space-y-1">
+            <div className="font-bold flex items-center gap-1.5 text-[#0E7C86] dark:text-[#2CC4CF]">
               <ShieldCheck className="w-4 h-4" />
               <span>Queued for Owner Review</span>
             </div>
-            <p className="text-[var(--color-muted)]">
+            <p className="text-[var(--color-ink-2)]">
               Your submission has been forwarded to the owner desk for confirmation.
             </p>
           </div>
         ) : (
           !isVerified && (
-            <div className="p-3.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-elevated)] text-xs space-y-2">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="font-semibold text-[var(--color-text)]">
+            <div className="p-3.5 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-xs space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <span className="font-semibold text-[var(--color-ink)]">
                   Need direct owner confirmation?
                 </span>
                 <button
                   type="button"
                   disabled={requestingReview || (!payment?.id && !payment?.paymentId && !liveSub?.id)}
                   onClick={handleRequestManualReview}
-                  className="mrs-control min-h-[44px] px-3.5 py-2 bg-[#F59E0B] hover:opacity-90 disabled:opacity-50 text-[#0B1220] font-bold text-xs self-start sm:self-auto"
+                  className="mrs-control min-h-[44px] px-4 py-2 bg-[#F5A524] hover:opacity-90 disabled:opacity-50 text-[#0F172A] font-semibold text-xs self-start sm:self-auto cursor-pointer"
                 >
                   {requestingReview ? 'Queueing...' : 'Request Owner Review'}
                 </button>
@@ -381,14 +379,14 @@ export const PaymentVerificationStatus: React.FC<PaymentVerificationStatusProps>
             <button
               type="button"
               onClick={onEditPayment}
-              className="mrs-control min-h-[44px] px-4 py-2 border border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-elevated)] text-xs font-semibold"
+              className="mrs-btn min-h-[48px] px-4 py-2 border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] hover:opacity-90 text-sm font-semibold cursor-pointer"
             >
               Update Details / Resubmit Proof
             </button>
           )}
           <Link
             to="/portal"
-            className="mrs-control min-h-[44px] flex-1 px-4 py-2 bg-[#22D3EE] hover:bg-[#06B6D4] text-[#0B1220] font-bold text-xs flex items-center justify-center gap-2"
+            className="mrs-btn-primary min-h-[48px] flex-1 px-5 py-2 text-sm flex items-center justify-center gap-2"
           >
             <span>Open Client Portal</span>
             <ArrowRight className="w-4 h-4" />

@@ -39,29 +39,20 @@ const RouteLoadingFallback: React.FC = () => (
 );
 
 const ToastNotification: React.FC = () => {
-  const { toast, theme } = useApp();
-  const isDark = theme === 'dark';
+  const { toast } = useApp();
   if (!toast) return null;
 
   return (
-    <div className="fixed inset-x-4 bottom-20 sm:inset-x-auto sm:bottom-5 sm:right-20 z-50 pointer-events-none">
+    <div className="fixed inset-x-4 bottom-24 lg:inset-x-auto lg:bottom-6 lg:right-24 z-50 pointer-events-none">
       <div
-        className={`mrs-card pointer-events-auto p-4 flex items-center gap-3 text-xs sm:max-w-sm ml-auto ${
-          isDark
-            ? toast.type === 'success'
-              ? 'border-[#34D399]/50 text-[#34D399]'
-              : toast.type === 'error'
-              ? 'border-[#FB7185]/50 text-[#FB7185]'
-              : toast.type === 'warning'
-              ? 'border-[#F59E0B]/50 text-[#F59E0B]'
-              : 'border-[#22D3EE]/50 text-[#22D3EE]'
-            : toast.type === 'success'
-            ? 'border-[#047857]/40 text-[#047857]'
+        className={`mrs-card pointer-events-auto p-4 flex items-center gap-3 text-sm sm:max-w-sm ml-auto ${
+          toast.type === 'success'
+            ? 'border-[#15803D]/40 dark:border-[#34D399]/40 text-[#15803D] dark:text-[#34D399]'
             : toast.type === 'error'
-            ? 'border-[#BE123C]/40 text-[#BE123C]'
+            ? 'border-[#B91C1C]/40 dark:border-[#FB7185]/40 text-[#B91C1C] dark:text-[#FB7185]'
             : toast.type === 'warning'
-            ? 'border-[#B45309]/40 text-[#B45309]'
-            : 'border-[#0E7490]/40 text-[#0E7490]'
+            ? 'border-[#B45309]/40 dark:border-[#F59E0B]/40 text-[#B45309] dark:text-[#F59E0B]'
+            : 'border-[#0E7C86]/40 dark:border-[#2CC4CF]/40 text-[#0E7C86] dark:text-[#2CC4CF]'
         }`}
       >
         {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 shrink-0" />}
@@ -70,8 +61,8 @@ const ToastNotification: React.FC = () => {
         {toast.type === 'info' && <Info className="w-5 h-5 shrink-0" />}
 
         <div className="min-w-0">
-          <div className="font-bold text-sm text-[var(--color-text)]">{toast.title}</div>
-          <div className="mt-0.5 break-words text-[var(--color-muted)]">{toast.message}</div>
+          <div className="font-semibold text-sm text-[#0F172A] dark:text-[#E8EEF7]">{toast.title}</div>
+          <div className="mt-0.5 break-words text-xs text-[#475569] dark:text-[#9AA7BD]">{toast.message}</div>
         </div>
       </div>
     </div>
@@ -79,41 +70,34 @@ const ToastNotification: React.FC = () => {
 };
 
 const OutOfOfficeBanner: React.FC = () => {
-  const { settings, theme } = useApp();
-  const isDark = theme === 'dark';
+  const { settings } = useApp();
   if (!settings.outOfOffice?.active) return null;
 
   return (
-    <div
-      className={`border-b px-4 py-1.5 text-xs text-center flex items-center justify-center gap-2 ${
-        isDark
-          ? 'bg-[#22D3EE]/10 border-[#22D3EE]/30 text-[#22D3EE]'
-          : 'bg-[#EEF2F9] border-[#CBD5E1] text-[#0E7490]'
-      }`}
-    >
-      <Info className="w-3.5 h-3.5 shrink-0" />
+    <div className="border-b border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF] px-4 py-2 text-xs sm:text-sm text-center flex items-center justify-center gap-2">
+      <Info className="w-4 h-4 shrink-0" />
       <span>
-        {settings.outOfOffice?.note || (settings as any).outOfOfficeNotice || 'Operations notice: Owner desk is currently handling active queues. New orders will be triaged within 24 hours.'}
+        {settings.outOfOffice?.note ||
+          (settings as any).outOfOfficeNotice ||
+          'Operations notice: Owner desk is currently handling active queues. New orders will be triaged within 24 hours.'}
       </span>
     </div>
   );
 };
 
 const AppRoutes: React.FC = () => {
-  const { theme } = useApp();
   const location = useLocation();
-  const isDark = theme === 'dark';
 
   useEffect(() => {
     trackPageView(location.pathname + location.search);
   }, [location.pathname, location.search]);
 
   return (
-    <div className={`min-h-screen flex flex-col transition-colors ${isDark ? 'bg-[#0B1220] text-[#E6EDF7]' : 'bg-[#F6F8FC] text-[#0B1220]'}`}>
+    <div className="min-h-screen flex flex-col transition-colors bg-[#F6F8FA] text-[#0F172A] dark:bg-[#0A0F1A] dark:text-[#E8EEF7]">
       <RouteSeoManager />
       <OutOfOfficeBanner />
       <Navbar />
-      <main className="flex-1 pb-16 md:pb-0">
+      <main className="flex-1 pb-24 lg:pb-8">
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/" element={<HomePage />} />

@@ -302,6 +302,7 @@ export interface PaymentRecord {
   proofFileName?: string;
   proofHash?: string;
   status: PaymentStatus;
+  clientStatusLabel?: string;
   autoCheckResult?: PaymentAutoCheckResult;
   verifiedBy?: string;
   verifiedAt?: string;
@@ -322,6 +323,7 @@ export interface SubscriptionRecord {
   clientId: string;
   clientName?: string;
   clientEmail?: string;
+  orderId?: string;
   serviceId?: string; // S-IPTV-01-1M etc.
   plan: '1-month' | '2-month' | '6-month' | '12-month';
   startDate: string;

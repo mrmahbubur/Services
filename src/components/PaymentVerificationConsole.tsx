@@ -558,34 +558,34 @@ export const PaymentVerificationConsole: React.FC = () => {
     : [];
 
   return (
-    <div className={`p-6 rounded-2xl border space-y-6 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'}`}>
+    <div className="p-4 sm:p-6 rounded-2xl border space-y-6 bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 shadow-sm">
       {/* Top Header & Emergency Kill Switch Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800/60">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-cyan-400" />
-            <h2 className="font-heading font-extrabold text-xl text-inherit">Payment Verification Console</h2>
-            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+          <div className="flex items-center gap-2 flex-wrap">
+            <ShieldCheck className="w-6 h-6 text-[#0E7C86] dark:text-[#2CC4CF]" />
+            <h2 className="font-heading font-extrabold text-xl text-slate-900 dark:text-slate-100">Payment Verification Console</h2>
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
               V2 Authoritative
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
             Deterministic server decision engine: claim verification against verified Section 5B mobile banking, USD wallet, and Binance Pay records.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {Object.keys(bridgeStatuses).length > 0 && (
-            <span className="hidden xl:inline-flex text-[10px] font-mono px-2.5 py-1 rounded-lg bg-slate-800/60 border border-slate-700 text-slate-300">
+            <span className="hidden xl:inline-flex text-[10px] font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
               Bridges tracked: {Object.keys(bridgeStatuses).length}
             </span>
           )}
           <button
             onClick={() => handleUpdateSettings({ killSwitch: !settings.killSwitch })}
-            className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-2 border transition-colors ${
+            className={`px-3.5 min-h-[44px] rounded-xl font-bold text-xs flex items-center gap-2 border transition-colors ${
               settings.killSwitch
-                ? 'bg-rose-500/20 text-rose-400 border-rose-500/50'
-                : 'bg-slate-800/60 text-slate-300 border-slate-700 hover:border-slate-500'
+                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/50'
+                : 'bg-slate-100 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
             }`}
           >
             <Lock className="w-3.5 h-3.5" />
@@ -595,8 +595,9 @@ export const PaymentVerificationConsole: React.FC = () => {
           <button
             onClick={fetchQueue}
             disabled={loading}
-            className="p-2 rounded-xl border border-slate-700 hover:border-cyan-500/50 text-slate-300 hover:text-cyan-400 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-slate-700 dark:text-slate-300 hover:text-[#0E7C86] dark:hover:text-[#2CC4CF] transition-colors"
             title="Refresh Queue"
+            aria-label="Refresh Queue"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -604,55 +605,27 @@ export const PaymentVerificationConsole: React.FC = () => {
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/40 pb-2">
-        <button
-          onClick={() => setActiveSubTab('queue')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-            activeSubTab === 'queue' ? 'bg-cyan-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          Queue &amp; Ingestion ({counts.needsAction + counts.awaitingLedger})
-        </button>
-        <button
-          onClick={() => setActiveSubTab('statement_import')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-            activeSubTab === 'statement_import' ? 'bg-cyan-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          Statement Import
-        </button>
-        <button
-          onClick={() => setActiveSubTab('manual_ledger')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-            activeSubTab === 'manual_ledger' ? 'bg-cyan-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          Manual Ledger ({ledgerEntries.length})
-        </button>
-        <button
-          onClick={() => setActiveSubTab('orphans')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-            activeSubTab === 'orphans' ? 'bg-cyan-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          Orphan Payments ({ledgerEntries.filter((e) => e.status === 'unmatched').length})
-        </button>
-        <button
-          onClick={() => setActiveSubTab('registry')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-            activeSubTab === 'registry' ? 'bg-cyan-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          Section 5B Registry
-        </button>
-        <button
-          onClick={() => setActiveSubTab('settings')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-            activeSubTab === 'settings' ? 'bg-cyan-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          Rules &amp; Thresholds
-        </button>
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        {[
+          { id: 'queue', label: `Queue & Ingestion (${counts.needsAction + counts.awaitingLedger})` },
+          { id: 'statement_import', label: 'Statement Import' },
+          { id: 'manual_ledger', label: `Manual Ledger (${ledgerEntries.length})` },
+          { id: 'orphans', label: `Orphan Payments (${ledgerEntries.filter((e) => e.status === 'unmatched').length})` },
+          { id: 'registry', label: 'Section 5B Registry' },
+          { id: 'settings', label: 'Rules & Thresholds' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveSubTab(tab.id as any)}
+            className={`px-3.5 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+              activeSubTab === tab.id
+                ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-slate-950 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* SUB-TAB 1: QUEUE & INGESTION */}
@@ -727,93 +700,168 @@ export const PaymentVerificationConsole: React.FC = () => {
           </div>
 
           {payments.length === 0 ? (
-            <div className="p-12 text-center border rounded-2xl border-dashed border-slate-800 space-y-2">
-              <CheckCircle2 className="w-8 h-8 text-slate-600 mx-auto" />
-              <p className="text-sm font-semibold text-slate-400">Queue is clean</p>
+            <div className="p-10 text-center border rounded-2xl border-dashed border-slate-300 dark:border-slate-800 space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-slate-400 dark:text-slate-600 mx-auto" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-400">Queue is clean</p>
               <p className="text-xs text-slate-500">No payment submissions in this queue filter.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-900/60 text-slate-400 font-mono uppercase text-[10px]">
-                  <tr>
-                    <th className="p-3">Payment ID</th>
-                    <th className="p-3">Invoice &amp; Client</th>
-                    <th className="p-3">Method &amp; TrxID</th>
-                    <th className="p-3">Amount</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Risk</th>
-                    <th className="p-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {payments.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="p-3 font-bold text-cyan-400">{sub.id}</td>
-                      <td className="p-3">
-                        <span className="font-bold text-white block">{sub.invoiceId}</span>
-                        <span className="text-[11px] text-slate-400 font-sans">{sub.clientName || sub.clientId}</span>
-                      </td>
-                      <td className="p-3">
-                        <span className="uppercase text-amber-400 block">{sub.method}</span>
-                        <span className="text-[11px] text-slate-400">{sub.normalizedTrxId}</span>
-                      </td>
-                      <td className="p-3 font-bold text-emerald-400">
-                        {formatMoney(sub.amountMinor, sub.currency)}
-                      </td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+            <>
+              {/* Mobile Card List */}
+              <div className="lg:hidden space-y-3">
+                {payments.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 space-y-3 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{sub.id}</div>
+                        <div className="font-bold text-slate-900 dark:text-white truncate">{sub.invoiceId}</div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400">{sub.clientName || sub.clientId}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                          {formatMoney(sub.amountMinor, sub.currency)}
+                        </div>
+                        <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
                           sub.status === 'verified'
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                             : sub.status === 'matched_exact'
-                            ? 'bg-teal-500/10 text-teal-400 border-teal-500/30'
+                            ? 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-500/30'
                             : sub.status === 'awaiting_ledger'
-                            ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                            ? 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/30'
                             : sub.status === 'rejected'
-                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                            : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                            ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
                         }`}>
                           {sub.status.replace('_', ' ')}
                         </span>
-                      </td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          sub.riskScore > 60
-                            ? 'bg-rose-500/20 text-rose-400'
-                            : sub.riskScore > 30
-                            ? 'bg-amber-500/20 text-amber-400'
-                            : 'bg-slate-800 text-slate-300'
-                        }`}>
-                          {sub.riskScore}/100
-                        </span>
-                      </td>
-                      <td className="p-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {sub.status === 'verified' && (
-                            <button
-                              onClick={() => {
-                                setReverseTargetId(sub.id);
-                                setReverseReason('');
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 font-bold text-[11px]"
-                              title="Reverse verified payment"
-                            >
-                              Reverse
-                            </button>
-                          )}
-                          <button
-                            onClick={() => setSelectedPayment(sub)}
-                            className="px-3 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 border border-cyan-500/30 font-bold text-[11px]"
-                          >
-                            Inspect &amp; Settle
-                          </button>
-                        </div>
-                      </td>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 font-mono text-[11px]">
+                      <div>
+                        <span className="uppercase text-amber-600 dark:text-amber-400 font-bold mr-2">{sub.method}</span>
+                        <span className="text-slate-600 dark:text-slate-400 break-all">{sub.normalizedTrxId}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        sub.riskScore > 60
+                          ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
+                          : sub.riskScore > 30
+                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}>
+                        Risk {sub.riskScore}/100
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {sub.status === 'verified' && (
+                        <button
+                          onClick={() => {
+                            setReverseTargetId(sub.id);
+                            setReverseReason('');
+                          }}
+                          className="px-3 min-h-[44px] rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 font-bold text-xs"
+                        >
+                          Reverse
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setSelectedPayment(sub)}
+                        className="flex-1 sm:flex-initial px-4 min-h-[44px] rounded-xl bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-slate-950 font-bold text-xs"
+                      >
+                        Inspect &amp; Settle
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden lg:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 font-mono uppercase text-[10px]">
+                    <tr>
+                      <th className="p-3">Payment ID</th>
+                      <th className="p-3">Invoice &amp; Client</th>
+                      <th className="p-3">Method &amp; TrxID</th>
+                      <th className="p-3">Amount</th>
+                      <th className="p-3">Status</th>
+                      <th className="p-3">Risk</th>
+                      <th className="p-3 text-right">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 font-mono">
+                    {payments.map((sub) => (
+                      <tr key={sub.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                        <td className="p-3 font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{sub.id}</td>
+                        <td className="p-3">
+                          <span className="font-bold text-slate-900 dark:text-white block">{sub.invoiceId}</span>
+                          <span className="text-[11px] text-slate-600 dark:text-slate-400 font-sans">{sub.clientName || sub.clientId}</span>
+                        </td>
+                        <td className="p-3">
+                          <span className="uppercase text-amber-600 dark:text-amber-400 block">{sub.method}</span>
+                          <span className="text-[11px] text-slate-600 dark:text-slate-400">{sub.normalizedTrxId}</span>
+                        </td>
+                        <td className="p-3 font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatMoney(sub.amountMinor, sub.currency)}
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                            sub.status === 'verified'
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                              : sub.status === 'matched_exact'
+                              ? 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-500/30'
+                              : sub.status === 'awaiting_ledger'
+                              ? 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/30'
+                              : sub.status === 'rejected'
+                              ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
+                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                          }`}>
+                            {sub.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            sub.riskScore > 60
+                              ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
+                              : sub.riskScore > 30
+                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}>
+                            {sub.riskScore}/100
+                          </span>
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {sub.status === 'verified' && (
+                              <button
+                                onClick={() => {
+                                  setReverseTargetId(sub.id);
+                                  setReverseReason('');
+                                }}
+                                className="px-2.5 min-h-[36px] rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 font-bold text-[11px]"
+                                title="Reverse verified payment"
+                              >
+                                Reverse
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setSelectedPayment(sub)}
+                              className="px-3 min-h-[36px] rounded-lg bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-[#0E7C86] dark:text-[#2CC4CF] hover:bg-[#0E7C86]/20 border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 font-bold text-[11px]"
+                            >
+                              Inspect &amp; Settle
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -877,20 +925,52 @@ export const PaymentVerificationConsole: React.FC = () => {
       {/* SUB-TAB 3: MANUAL LEDGER */}
       {activeSubTab === 'manual_ledger' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading font-bold text-sm">Authoritative Ledger Records ({ledgerEntries.length})</h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="font-heading font-bold text-sm text-slate-900 dark:text-white">Authoritative Ledger Records ({ledgerEntries.length})</h3>
             <button
               onClick={() => setShowManualModal(true)}
-              className="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5"
+              className="px-3.5 min-h-[44px] rounded-xl bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5"
             >
               <PlusCircle className="w-3.5 h-3.5" />
               <span>Add Manual Ledger Entry</span>
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-800">
+          {/* Mobile Card List */}
+          <div className="lg:hidden space-y-3">
+            {ledgerEntries.map((l) => (
+              <div
+                key={l.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 space-y-2 text-xs font-mono"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{l.id}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold border ${
+                    l.status === 'consumed'
+                      ? 'bg-[#6D4AE8]/10 text-[#6D4AE8] dark:text-[#A78BFA] border-[#6D4AE8]/30'
+                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                  }`}>
+                    {l.status}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-amber-600 dark:text-amber-400 break-all">{l.trxKey}</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                    {formatMoney(l.amountMinor, l.currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span className="uppercase">{(l.source || 'manual_entry').replace('_', ' ')}</span>
+                  <span>{new Date(l.receivedAt).toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden lg:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-left text-xs font-mono">
-              <thead className="bg-slate-900 text-slate-400 uppercase text-[10px]">
+              <thead className="bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase text-[10px]">
                 <tr>
                   <th className="p-3">Ledger ID</th>
                   <th className="p-3">Source</th>
@@ -900,19 +980,19 @@ export const PaymentVerificationConsole: React.FC = () => {
                   <th className="p-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                 {ledgerEntries.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-800/20">
-                    <td className="p-3 font-bold text-cyan-400">{l.id}</td>
-                    <td className="p-3 uppercase text-[10px] text-slate-300">{(l.source || 'manual_entry').replace('_', ' ')}</td>
-                    <td className="p-3 font-bold text-amber-400">{l.trxKey}</td>
-                    <td className="p-3 font-bold text-emerald-400">{formatMoney(l.amountMinor, l.currency)}</td>
-                    <td className="p-3 text-slate-400 text-[11px]">{new Date(l.receivedAt).toLocaleString()}</td>
+                  <tr key={l.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/20">
+                    <td className="p-3 font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{l.id}</td>
+                    <td className="p-3 uppercase text-[10px] text-slate-700 dark:text-slate-300">{(l.source || 'manual_entry').replace('_', ' ')}</td>
+                    <td className="p-3 font-bold text-amber-600 dark:text-amber-400">{l.trxKey}</td>
+                    <td className="p-3 font-bold text-emerald-600 dark:text-emerald-400">{formatMoney(l.amountMinor, l.currency)}</td>
+                    <td className="p-3 text-slate-500 dark:text-slate-400 text-[11px]">{new Date(l.receivedAt).toLocaleString()}</td>
                     <td className="p-3">
                       <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold border ${
                         l.status === 'consumed'
-                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
-                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                          ? 'bg-[#6D4AE8]/10 text-[#6D4AE8] dark:text-[#A78BFA] border-[#6D4AE8]/30'
+                          : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                       }`}>
                         {l.status}
                       </span>

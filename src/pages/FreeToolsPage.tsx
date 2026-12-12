@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
+import { Link } from 'react-router-dom';
 import {
   FileText,
   Globe,
@@ -9,16 +9,59 @@ import {
   HelpCircle,
   Search,
   AlertCircle,
+  RotateCcw,
+  Copy,
+  Check,
+  Play,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useApp } from '../context/AppContext';
 import { CamelliaAvatar } from '../services/camelliaService';
 import { SponsorSupportPanel } from '../components/SponsorSupportPanel';
 
-export const FreeToolsPage: React.FC = () => {
-  const { theme, showToast } = useApp();
-  const isDark = theme === 'dark';
+type ToolId = 'ats' | 'dns' | 'proofread' | 'quiz';
 
-  const [activeTool, setActiveTool] = useState<'ats' | 'dns' | 'proofread' | 'quiz'>('ats');
+const TOOL_CARDS: Array<{
+  id: ToolId;
+  title: string;
+  description: string;
+  tag: string;
+  icon: React.FC<{ className?: string }>;
+}> = [
+  {
+    id: 'ats',
+    title: 'ATS CV Keyword Checker',
+    description: 'Compare your resume text against a real target job description and uncover missing keywords.',
+    tag: 'Resume & Career',
+    icon: FileText,
+  },
+  {
+    id: 'dns',
+    title: 'Domain & DNS Lookup',
+    description: 'Inspect live A, MX, NS records and HTTPS reachability before migrating or mapping DNS.',
+    tag: 'Web & Mail Setup',
+    icon: Globe,
+  },
+  {
+    id: 'proofread',
+    title: 'Proofreading Sample',
+    description: 'Polish an email, proposal, or documentation excerpt with Camellia while keeping facts intact.',
+    tag: 'Technical Writing',
+    icon: CheckCircle2,
+  },
+  {
+    id: 'quiz',
+    title: 'Service Matchmaker',
+    description: 'Describe your goal in plain language to match directly with the right M R S catalog service.',
+    tag: 'Guided Selection',
+    icon: HelpCircle,
+  },
+];
+
+export const FreeToolsPage: React.FC = () => {
+  const { showToast } = useApp();
+
+  const [activeTool, setActiveTool] = useState<ToolId>('ats');
+  const [copiedResult, setCopiedResult] = useState(false);
 
   // Tool 1: ATS CV Checker State
   const [resumeText, setResumeText] = useState('');
@@ -36,14 +79,13 @@ export const FreeToolsPage: React.FC = () => {
   const [proofResult, setProofResult] = useState<any | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
 
-  // Tool 4: "Which Service Do I Need?"
+  // Tool 4: Service Matchmaker State
   const [goalInput, setGoalInput] = useState('');
   const [quizLoading, setQuizLoading] = useState(false);
   const [quizResult, setQuizResult] = useState<{ serviceId: string; name: string; reason: string } | null>(null);
 
-  // Real Backend ATS Checker
-  const handleRunAtsCheck = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRunAtsCheck = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!resumeText.trim() || !jobDescription.trim()) {
       showToast('Inputs Required', 'Paste both your CV/resume text and the target job description.', 'warning');
       return;
@@ -80,10 +122,12 @@ export const FreeToolsPage: React.FC = () => {
     }
   };
 
-  // Real Node.js Authoritative DNS & HTTPS Checker
-  const handleRunDnsCheck = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!domainInput.trim()) return;
+  const handleRunDnsCheck = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!domainInput.trim()) {
+      showToast('Domain Required', 'Enter a domain name such as example.com.', 'warning');
+      return;
+    }
     setDnsLoading(true);
     setDnsResult(null);
 
@@ -111,10 +155,12 @@ export const FreeToolsPage: React.FC = () => {
     }
   };
 
-  // Real Gemini Proofreading Endpoint
-  const handleRunProofread = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!proofText.trim()) return;
+  const handleRunProofread = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!proofText.trim()) {
+      showToast('Text Required', 'Paste text to proofread first.', 'warning');
+      return;
+    }
     setProofLoading(true);
     setProofResult(null);
 
@@ -144,9 +190,12 @@ export const FreeToolsPage: React.FC = () => {
     }
   };
 
-  // Real Gemini Service Recommender
-  const handleRunQuiz = async () => {
-    if (!goalInput.trim()) return;
+  const handleRunQuiz = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!goalInput.trim()) {
+      showToast('Project Description Required', 'Describe what you want to accomplish.', 'warning');
+      return;
+    }
     setQuizLoading(true);
     setQuizResult(null);
 
@@ -173,160 +222,452 @@ export const FreeToolsPage: React.FC = () => {
     }
   };
 
+  const handleResetActiveTool = () => {
+    setCopiedResult(false);
+    if (activeTool === 'ats') {
+      setResumeText('');
+      setJobDescription('');
+      setAtsResult(null);
+    } else if (activeTool === 'dns') {
+      setDomainInput('');
+      setDnsResult(null);
+    } else if (activeTool === 'proofread') {
+      setProofText('');
+      setProofResult(null);
+    } else {
+      setGoalInput('');
+      setQuizResult(null);
+    }
+  };
+
+  const getCopyableResultText = (): string => {
+    if (activeTool === 'ats' && atsResult) {
+      return [
+        `ATS Keyword Score: ${atsResult.score}/100 (${atsResult.matchedCount}/${atsResult.totalJdKeywords} terms)`,
+        `Matched: ${(atsResult.matchedKeywords || []).join(', ') || 'None'}`,
+        `Missing: ${(atsResult.missingKeywords || []).join(', ') || 'None'}`,
+        atsResult.aiAdvice ? `\nAdvice:\n${atsResult.aiAdvice}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    if (activeTool === 'dns' && dnsResult) {
+      return [
+        `Domain: ${dnsResult.domain}`,
+        `A Records: ${(dnsResult.aRecords || []).join(', ') || 'None'}`,
+        `MX Records: ${(dnsResult.mxRecords || []).map((m: any) => `${m.priority} ${m.exchange}`).join(', ') || 'None'}`,
+        `HTTPS: ${dnsResult.httpsReachable ? `Reachable (HTTP ${dnsResult.httpStatus})` : 'Unreachable'}`,
+        dnsResult.issues?.length ? `Issues:\n- ${dnsResult.issues.join('\n- ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    if (activeTool === 'proofread' && proofResult) {
+      return [
+        proofResult.correctedText || '',
+        proofResult.clarityNotes?.length ? `\nNotes:\n- ${proofResult.clarityNotes.join('\n- ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    if (activeTool === 'quiz' && quizResult) {
+      return `Recommended: ${quizResult.name} (${quizResult.serviceId})\n${quizResult.reason}`;
+    }
+    return '';
+  };
+
+  const handleCopyResult = async () => {
+    const text = getCopyableResultText();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedResult(true);
+      showToast('Copied', 'Tool output copied to clipboard.', 'success');
+      setTimeout(() => setCopiedResult(false), 2000);
+    } catch {
+      showToast('Copy Failed', 'Could not access clipboard.', 'error');
+    }
+  };
+
+  const hasResult = Boolean(
+    (activeTool === 'ats' && atsResult) ||
+      (activeTool === 'dns' && dnsResult) ||
+      (activeTool === 'proofread' && proofResult) ||
+      (activeTool === 'quiz' && quizResult)
+  );
+
+  const isRunning = atsLoading || dnsLoading || proofLoading || quizLoading;
+
+  const currentToolMeta = TOOL_CARDS.find((c) => c.id === activeTool)!;
+
   return (
-    <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-8 ${isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'}`}>
-      <div className="text-center space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-pink-500/30 bg-pink-500/10 text-pink-400 text-xs font-semibold">
+    <div className="mrs-container py-10 sm:py-14 space-y-8">
+      {/* Header */}
+      <header className="space-y-3 max-w-2xl">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#6D4AE8]/25 dark:border-[#A78BFA]/30 bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/10 text-[#6D4AE8] dark:text-[#A78BFA] text-xs font-medium">
           <CamelliaAvatar size={18} />
-          <span>Powered by Camellia · AI Assistant · Live Utilities</span>
+          <span>Live server utilities · No signup required</span>
         </div>
-        <h1 className="font-heading font-extrabold text-3xl sm:text-4xl tracking-tight">
-          M R S Free Tools Hub
+        <h1 className="font-heading font-bold text-3xl sm:text-4xl tracking-tight text-[#0F172A] dark:text-[#E8EEF7]">
+          Free Tools Hub
         </h1>
-        <p className="text-sm text-slate-400 max-w-2xl mx-auto">
-          Live server utilities with zero signup required. Check CV keyword overlap, query real DNS & HTTPS records, run AI proofreading, or match your project to a service.
+        <p className="text-base text-[#475569] dark:text-[#9AA7BD]">
+          Check CV keyword overlap, inspect live DNS and HTTPS records, run AI proofreading, or match your project to the right M R S service.
         </p>
-      </div>
+      </header>
 
-      {/* Tool Selector Tabs */}
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <button
-          onClick={() => setActiveTool('ats')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[40px] ${
-            activeTool === 'ats'
-              ? 'bg-pink-500 text-slate-950 shadow-md'
-              : isDark
-              ? 'border border-slate-700 text-slate-400 hover:text-white'
-              : 'border border-slate-300 bg-white text-slate-700 hover:text-slate-950'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>ATS CV Checker</span>
-        </button>
-        <button
-          onClick={() => setActiveTool('dns')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[40px] ${
-            activeTool === 'dns'
-              ? 'bg-pink-500 text-slate-950 shadow-md'
-              : isDark
-              ? 'border border-slate-700 text-slate-400 hover:text-white'
-              : 'border border-slate-300 bg-white text-slate-700 hover:text-slate-950'
-          }`}
-        >
-          <Globe className="w-3.5 h-3.5" />
-          <span>Domain & DNS Lookup</span>
-        </button>
-        <button
-          onClick={() => setActiveTool('proofread')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[40px] ${
-            activeTool === 'proofread'
-              ? 'bg-pink-500 text-slate-950 shadow-md'
-              : isDark
-              ? 'border border-slate-700 text-slate-400 hover:text-white'
-              : 'border border-slate-300 bg-white text-slate-700 hover:text-slate-950'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Proofreading Sample</span>
-        </button>
-        <button
-          onClick={() => setActiveTool('quiz')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 min-h-[40px] ${
-            activeTool === 'quiz'
-              ? 'bg-pink-500 text-slate-950 shadow-md'
-              : isDark
-              ? 'border border-slate-700 text-slate-400 hover:text-white'
-              : 'border border-slate-300 bg-white text-slate-700 hover:text-slate-950'
-          }`}
-        >
-          <HelpCircle className="w-3.5 h-3.5" />
-          <span>Which Service Do I Need?</span>
-        </button>
-      </div>
+      {/* Tool Cards in a 1 / 2 / 3 Column Grid */}
+      <section aria-label="Select a free tool" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {TOOL_CARDS.map((tool) => {
+          const Icon = tool.icon;
+          const isActive = activeTool === tool.id;
+          return (
+            <button
+              key={tool.id}
+              type="button"
+              onClick={() => {
+                setActiveTool(tool.id);
+                setCopiedResult(false);
+              }}
+              aria-pressed={isActive}
+              className={`mrs-card p-5 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer ${
+                isActive
+                  ? 'border-[#0E7C86] dark:border-[#2CC4CF] ring-1 ring-[#0E7C86]/30 dark:ring-[#2CC4CF]/30 bg-[#0E7C86]/[0.04] dark:bg-[#2CC4CF]/[0.06]'
+                  : 'hover:border-[#0E7C86]/50 dark:hover:border-[#2CC4CF]/50'
+              }`}
+            >
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    className={`w-10 h-10 rounded-[12px] flex items-center justify-center border ${
+                      isActive
+                        ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] border-transparent'
+                        : 'bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF] border-[#E2E8F0] dark:border-[#1F2A3D]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-[#EEF2F6] dark:bg-[#172033] text-[#475569] dark:text-[#9AA7BD] border border-[#E2E8F0] dark:border-[#1F2A3D]">
+                    {tool.tag}
+                  </span>
+                </div>
+                <h2 className="font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+                  {tool.title}
+                </h2>
+                <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed">
+                  {tool.description}
+                </p>
+              </div>
+              <div className="text-xs font-semibold text-[#0E7C86] dark:text-[#2CC4CF] inline-flex items-center gap-1.5">
+                <span>{isActive ? 'Active tool' : 'Open tool'}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </div>
+            </button>
+          );
+        })}
+      </section>
 
-      {/* TOOL 1: ATS CV CHECKER */}
-      {activeTool === 'ats' && (
-        <div className={`p-6 rounded-2xl border space-y-6 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'}`}>
-          <div>
-            <h2 className="font-heading font-bold text-lg">ATS CV & Keyword Overlap Checker</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Runs deterministic keyword extraction against the real target job description plus optional Gemini AI analysis.
-            </p>
+      {/* Slim Sponsored Strip (<= 80px height, labeled Sponsored) */}
+      <SponsorSupportPanel placement="free_tools" slimStrip />
+
+      {/* Active Tool Workspace: Input Panel + Result Panel (stacked on mobile, side-by-side on desktop) */}
+      <section aria-label={currentToolMeta.title} className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        {/* LEFT: Input Panel */}
+        <div className="mrs-card p-5 sm:p-6 space-y-5">
+          <div className="space-y-1 border-b border-[#E2E8F0] dark:border-[#1F2A3D] pb-4">
+            <span className="text-xs font-medium text-[#0E7C86] dark:text-[#2CC4CF]">Input</span>
+            <h2 className="font-heading font-bold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
+              {currentToolMeta.title}
+            </h2>
+            <p className="text-sm text-[#475569] dark:text-[#9AA7BD]">{currentToolMeta.description}</p>
           </div>
 
-          <form onSubmit={handleRunAtsCheck} className="space-y-4 text-xs">
-            <div>
-              <label className={`font-semibold block mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>Paste Resume Content *</label>
-              <textarea
-                rows={5}
-                required
-                value={resumeText}
-                onChange={(e) => setResumeText(e.target.value)}
-                placeholder="Paste your resume text here..."
-                className={`w-full p-3 rounded-xl border font-mono focus:outline-none focus:ring-1 focus:ring-pink-500 ${
-                  isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-                }`}
-              />
-            </div>
-
-            <div>
-              <label className={`font-semibold block mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>Target Job Description *</label>
-              <textarea
-                rows={4}
-                required
-                value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
-                placeholder="Paste target job description here to compare real keyword overlap..."
-                className={`w-full p-3 rounded-xl border font-mono focus:outline-none focus:ring-1 focus:ring-pink-500 ${
-                  isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-                }`}
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={atsLoading || !resumeText.trim() || !jobDescription.trim()}
-              className="px-5 py-2.5 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-40 text-slate-950 font-bold flex items-center gap-2 min-h-[44px]"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>{atsLoading ? 'Analyzing Keywords on Server...' : 'Run Live ATS Check'}</span>
-            </button>
-          </form>
-
-          {atsResult && (
-            <div className="p-5 rounded-xl border border-pink-500/30 bg-pink-500/5 space-y-4 font-mono text-xs">
-              <div className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b ${
-                isDark ? 'border-slate-800' : 'border-pink-200'
-              }`}>
-                <span className="text-slate-500">ATS Keyword Overlap ({atsResult.matchedCount}/{atsResult.totalJdKeywords} terms):</span>
-                <span className="font-bold text-lg text-pink-500">{atsResult.score} / 100</span>
+          {activeTool === 'ats' && (
+            <form onSubmit={handleRunAtsCheck} className="space-y-4">
+              <div>
+                <label htmlFor="ats-resume" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Resume / CV Text *
+                </label>
+                <textarea
+                  id="ats-resume"
+                  rows={5}
+                  required
+                  value={resumeText}
+                  onChange={(e) => setResumeText(e.target.value)}
+                  placeholder="Paste your plain resume text here..."
+                  className="mrs-control w-full p-3.5 text-sm border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] placeholder:text-[#475569] dark:placeholder:text-[#9AA7BD]"
+                />
               </div>
 
               <div>
-                <span className="text-slate-500 block mb-1">Matched Keywords:</span>
+                <label htmlFor="ats-jd" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Target Job Description *
+                </label>
+                <textarea
+                  id="ats-jd"
+                  rows={4}
+                  required
+                  value={jobDescription}
+                  onChange={(e) => setJobDescription(e.target.value)}
+                  placeholder="Paste the job description to measure real keyword overlap..."
+                  className="mrs-control w-full p-3.5 text-sm border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] placeholder:text-[#475569] dark:placeholder:text-[#9AA7BD]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={atsLoading || !resumeText.trim() || !jobDescription.trim()}
+                  className="mrs-btn-primary px-5 flex-1 sm:flex-none inline-flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                >
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                  <span>{atsLoading ? 'Running...' : 'Run'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetActiveTool}
+                  className="mrs-btn px-4 border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {activeTool === 'dns' && (
+            <form onSubmit={handleRunDnsCheck} className="space-y-4">
+              <div>
+                <label htmlFor="dns-domain" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Domain Name *
+                </label>
+                <input
+                  id="dns-domain"
+                  type="text"
+                  required
+                  value={domainInput}
+                  onChange={(e) => setDomainInput(e.target.value)}
+                  placeholder="e.g. google.com or yourcompany.com"
+                  className="mrs-control w-full min-h-[48px] px-3.5 py-2.5 text-sm font-mono border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7]"
+                />
+                <p className="text-xs text-[#475569] dark:text-[#9AA7BD] mt-1.5">
+                  Queries live A, MX, NS, SPF/DMARC TXT records and checks HTTPS reachability from the server.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={dnsLoading || !domainInput.trim()}
+                  className="mrs-btn-primary px-5 flex-1 sm:flex-none inline-flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                >
+                  <Search className="w-4 h-4" aria-hidden="true" />
+                  <span>{dnsLoading ? 'Running...' : 'Run'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetActiveTool}
+                  className="mrs-btn px-4 border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {activeTool === 'proofread' && (
+            <form onSubmit={handleRunProofread} className="space-y-4">
+              <div>
+                <label htmlFor="proof-text" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Draft Text to Proofread *
+                </label>
+                <textarea
+                  id="proof-text"
+                  rows={6}
+                  required
+                  value={proofText}
+                  onChange={(e) => setProofText(e.target.value)}
+                  placeholder="Paste technical writing, an email draft, or a proposal..."
+                  className="mrs-control w-full p-3.5 text-sm border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={proofLoading || !proofText.trim()}
+                  className="mrs-btn-primary px-5 flex-1 sm:flex-none inline-flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                >
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                  <span>{proofLoading ? 'Running...' : 'Run'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetActiveTool}
+                  className="mrs-btn px-4 border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {activeTool === 'quiz' && (
+            <form onSubmit={handleRunQuiz} className="space-y-4">
+              <div className="space-y-2">
+                <span className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7]">
+                  Quick examples
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    'I need an ATS-safe resume rewrite for senior engineering roles',
+                    'I need help setting up an IPTV VIP Pass subscription',
+                    'Fix Windows/Android driver errors or system performance issues',
+                    'Automate spreadsheet pipelines and repetitive workflows with AI',
+                  ].map((preset, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setGoalInput(preset);
+                        setQuizResult(null);
+                      }}
+                      className={`p-3 rounded-[12px] border text-left text-xs transition-colors min-h-[44px] ${
+                        goalInput === preset
+                          ? 'border-[#0E7C86] dark:border-[#2CC4CF] bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-[#0F172A] dark:text-[#E8EEF7] font-semibold'
+                          : 'border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="quiz-goal" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Describe Your Project Goal *
+                </label>
+                <textarea
+                  id="quiz-goal"
+                  rows={4}
+                  required
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  placeholder="Or describe your requirements in your own words..."
+                  className="mrs-control w-full p-3.5 text-sm border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={quizLoading || !goalInput.trim()}
+                  className="mrs-btn-primary px-5 flex-1 sm:flex-none inline-flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>{quizLoading ? 'Running...' : 'Run'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetActiveTool}
+                  className="mrs-btn px-4 border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* RIGHT: Result Panel */}
+        <div className="mrs-card p-5 sm:p-6 space-y-5">
+          <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D] pb-4">
+            <div>
+              <span className="text-xs font-medium text-[#0E7C86] dark:text-[#2CC4CF]">Output</span>
+              <h2 className="font-heading font-bold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
+                Result Panel
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyResult}
+              disabled={!hasResult}
+              className="mrs-btn px-4 border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45"
+            >
+              {copiedResult ? (
+                <Check className="w-4 h-4 text-[#15803D] dark:text-[#34D399]" aria-hidden="true" />
+              ) : (
+                <Copy className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{copiedResult ? 'Copied' : 'Copy result'}</span>
+            </button>
+          </div>
+
+          {!hasResult && !isRunning && (
+            <div className="py-12 px-4 text-center space-y-2 border border-dashed border-[#E2E8F0] dark:border-[#1F2A3D] rounded-[12px]">
+              <p className="text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7]">
+                Ready to evaluate your input
+              </p>
+              <p className="text-sm text-[#475569] dark:text-[#9AA7BD] max-w-sm mx-auto">
+                Fill in the form on the left and press Run to inspect live server results here.
+              </p>
+            </div>
+          )}
+
+          {isRunning && (
+            <div className="py-12 px-4 text-center space-y-2 border border-dashed border-[#E2E8F0] dark:border-[#1F2A3D] rounded-[12px]">
+              <p className="text-sm font-semibold text-[#0E7C86] dark:text-[#2CC4CF]">
+                Running live server check...
+              </p>
+              <p className="text-xs text-[#475569] dark:text-[#9AA7BD]">
+                This usually finishes in 1–3 seconds.
+              </p>
+            </div>
+          )}
+
+          {/* ATS Result */}
+          {activeTool === 'ats' && atsResult && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+                <span className="text-sm text-[#475569] dark:text-[#9AA7BD]">
+                  ATS Keyword Overlap ({atsResult.matchedCount}/{atsResult.totalJdKeywords} terms)
+                </span>
+                <span className="font-heading font-bold text-2xl text-[#0E7C86] dark:text-[#2CC4CF] tabular-nums">
+                  {atsResult.score} / 100
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold text-[#0F172A] dark:text-[#E8EEF7] block">Matched keywords</span>
                 <div className="flex flex-wrap gap-1.5">
                   {atsResult.matchedKeywords.length > 0 ? (
                     atsResult.matchedKeywords.map((k: string, i: number) => (
-                      <span key={i} className={`px-2 py-0.5 rounded border ${
-                        isDark ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      }`}>
+                      <span
+                        key={i}
+                        className="px-2.5 py-1 rounded-[10px] border text-xs bg-[#15803D]/10 dark:bg-[#34D399]/10 text-[#15803D] dark:text-[#34D399] border-[#15803D]/30 dark:border-[#34D399]/30"
+                      >
                         ✓ {k}
                       </span>
                     ))
                   ) : (
-                    <span className="text-slate-500">No overlapping JD terms found.</span>
+                    <span className="text-sm text-[#475569] dark:text-[#9AA7BD]">No overlapping JD terms found.</span>
                   )}
                 </div>
               </div>
 
               {atsResult.missingKeywords?.length > 0 && (
-                <div>
-                  <span className="text-slate-500 block mb-1">Missing JD Keywords:</span>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold text-[#0F172A] dark:text-[#E8EEF7] block">Missing job description keywords</span>
                   <div className="flex flex-wrap gap-1.5">
                     {atsResult.missingKeywords.map((k: string, i: number) => (
-                      <span key={i} className={`px-2 py-0.5 rounded border ${
-                        isDark ? 'bg-amber-500/10 text-amber-300 border-amber-500/20' : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}>
+                      <span
+                        key={i}
+                        className="px-2.5 py-1 rounded-[10px] border text-xs bg-[#F5A524]/15 text-[#B45309] dark:text-[#F5B544] border-[#F5A524]/40"
+                      >
                         {k}
                       </span>
                     ))}
@@ -335,283 +676,161 @@ export const FreeToolsPage: React.FC = () => {
               )}
 
               {atsResult.aiAdvice && (
-                <div className={`space-y-1 pt-2 border-t font-sans ${isDark ? 'border-slate-800' : 'border-pink-200'}`}>
-                  <span className="text-slate-500 block text-[11px] font-semibold">AI Analysis:</span>
-                  <p className={`text-xs whitespace-pre-wrap leading-relaxed ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{atsResult.aiAdvice}</p>
+                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1F2A3D] space-y-1">
+                  <span className="text-xs font-semibold text-[#6D4AE8] dark:text-[#A78BFA] block">Camellia AI Analysis</span>
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed text-[#0F172A] dark:text-[#E8EEF7]">
+                    {atsResult.aiAdvice}
+                  </p>
                 </div>
               )}
 
-              <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans ${
-                isDark ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-cyan-300 bg-cyan-50'
-              }`}>
+              <div className="p-4 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/[0.06] dark:bg-[#2CC4CF]/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-cyan-500 block">Need a complete rewrite?</span>
-                  <span className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{atsResult.targetServiceName}</span>
-                  <p className="text-xs text-slate-500">Permanent ID: {atsResult.targetServiceId}</p>
+                  <span className="text-xs font-semibold text-[#0E7C86] dark:text-[#2CC4CF] block">Need a complete rewrite?</span>
+                  <span className="font-heading font-bold text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                    {atsResult.targetServiceName}
+                  </span>
                 </div>
                 <Link
                   to={`/request/${atsResult.targetServiceId}`}
-                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto"
+                  className="mrs-btn-primary px-4 text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
                 >
                   <span>Request Full Rewrite</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
           )}
-        </div>
-      )}
 
-      {/* TOOL 2: DOMAIN & DNS LOOKUP */}
-      {activeTool === 'dns' && (
-        <div className={`p-6 rounded-2xl border space-y-6 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'}`}>
-          <div>
-            <h2 className="font-heading font-bold text-lg">Live Domain & DNS Resolver</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Queries live A, MX, NS, SPF, DMARC records and checks live HTTPS reachability on the server.
-            </p>
-          </div>
-
-          <form onSubmit={handleRunDnsCheck} className="flex flex-col sm:flex-row gap-2 text-xs">
-            <input
-              type="text"
-              required
-              value={domainInput}
-              onChange={(e) => setDomainInput(e.target.value)}
-              placeholder="e.g. google.com or yourcompany.com"
-              className={`flex-1 p-3 rounded-xl border font-mono focus:outline-none focus:ring-1 focus:ring-pink-500 ${
-                isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              }`}
-            />
-            <button
-              type="submit"
-              disabled={dnsLoading || !domainInput.trim()}
-              className="px-5 py-3 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-40 text-slate-950 font-bold flex items-center justify-center gap-1.5 min-h-[44px]"
-            >
-              <Search className="w-4 h-4" />
-              <span>{dnsLoading ? 'Querying...' : 'Lookup'}</span>
-            </button>
-          </form>
-
-          {dnsResult && (
-            <div className="p-5 rounded-xl border border-cyan-500/30 bg-cyan-500/5 space-y-3 font-mono text-xs">
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="text-slate-500">Target Host:</span>
-                <span className={`font-bold break-all ${isDark ? 'text-white' : 'text-slate-900'}`}>{dnsResult.domain}</span>
-              </div>
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="text-slate-500 shrink-0">IPv4 (A) Records:</span>
-                <span className="text-emerald-500 text-left sm:text-right break-all min-w-0">
-                  {dnsResult.aRecords?.length ? dnsResult.aRecords.join(', ') : 'None found'}
-                </span>
-              </div>
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="text-slate-500 shrink-0">MX Mail Records:</span>
-                <span className={`text-left sm:text-right break-all min-w-0 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                  {dnsResult.mxRecords?.length ? dnsResult.mxRecords.map((m: any) => `${m.priority} ${m.exchange}`).join(', ') : 'None found'}
-                </span>
-              </div>
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="text-slate-500">HTTPS Reachable:</span>
-                <span className={dnsResult.httpsReachable ? 'text-emerald-500 font-bold' : 'text-rose-500 font-bold'}>
-                  {dnsResult.httpsReachable ? `Yes (HTTP ${dnsResult.httpStatus})` : 'Unreachable / Timeout'}
-                </span>
+          {/* DNS Result */}
+          {activeTool === 'dns' && dnsResult && (
+            <div className="space-y-4">
+              <div className="space-y-2.5 text-sm">
+                <div className="flex flex-wrap justify-between gap-2 py-2 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+                  <span className="text-[#475569] dark:text-[#9AA7BD]">Target Host</span>
+                  <span className="font-mono font-semibold break-all text-[#0F172A] dark:text-[#E8EEF7]">{dnsResult.domain}</span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 py-2 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+                  <span className="text-[#475569] dark:text-[#9AA7BD]">IPv4 (A) Records</span>
+                  <span className="font-mono text-[#15803D] dark:text-[#34D399] break-all">
+                    {dnsResult.aRecords?.length ? dnsResult.aRecords.join(', ') : 'None found'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 py-2 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+                  <span className="text-[#475569] dark:text-[#9AA7BD]">MX Mail Records</span>
+                  <span className="font-mono text-[#0F172A] dark:text-[#E8EEF7] break-all">
+                    {dnsResult.mxRecords?.length
+                      ? dnsResult.mxRecords.map((m: any) => `${m.priority} ${m.exchange}`).join(', ')
+                      : 'None found'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 py-2">
+                  <span className="text-[#475569] dark:text-[#9AA7BD]">HTTPS Reachable</span>
+                  <span className={`font-semibold ${dnsResult.httpsReachable ? 'text-[#15803D] dark:text-[#34D399]' : 'text-[#B91C1C] dark:text-[#FB7185]'}`}>
+                    {dnsResult.httpsReachable ? `Yes (HTTP ${dnsResult.httpStatus})` : 'Unreachable / Timeout'}
+                  </span>
+                </div>
               </div>
 
               {dnsResult.issues?.length > 0 && (
-                <div className={`p-3 rounded-lg border space-y-1 font-sans ${
-                  isDark ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'
-                }`}>
-                  <div className={`font-bold flex items-center gap-1.5 ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    <span>Detected Configuration Issues</span>
+                <div className="p-3.5 rounded-[12px] border border-[#F5A524]/40 bg-[#F5A524]/15 space-y-1">
+                  <div className="font-semibold text-sm flex items-center gap-1.5 text-[#B45309] dark:text-[#F5B544]">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Detected configuration issues</span>
                   </div>
                   {dnsResult.issues.map((iss: string, i: number) => (
-                    <p key={i} className={`text-[11px] ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>• {iss}</p>
+                    <p key={i} className="text-xs text-[#0F172A] dark:text-[#E8EEF7]">• {iss}</p>
                   ))}
                 </div>
               )}
 
-              <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans mt-3 ${
-                isDark ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-cyan-300 bg-cyan-50'
-              }`}>
+              <div className="p-4 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/[0.06] dark:bg-[#2CC4CF]/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-cyan-500 block">Need DNS / Domain Setup?</span>
-                  <span className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{dnsResult.targetServiceName}</span>
-                  <p className="text-xs text-slate-500">Permanent ID: {dnsResult.targetServiceId}</p>
+                  <span className="text-xs font-semibold text-[#0E7C86] dark:text-[#2CC4CF] block">Need DNS or domain setup?</span>
+                  <span className="font-heading font-bold text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                    {dnsResult.targetServiceName}
+                  </span>
                 </div>
                 <Link
                   to={`/request/${dnsResult.targetServiceId}`}
-                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto"
+                  className="mrs-btn-primary px-4 text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
                 >
                   <span>Order DNS Setup</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
           )}
-        </div>
-      )}
 
-      {/* TOOL 3: PROOFREADING SAMPLE */}
-      {activeTool === 'proofread' && (
-        <div className={`p-6 rounded-2xl border space-y-6 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'}`}>
-          <div>
-            <h2 className="font-heading font-bold text-lg">Live AI Proofreading & Style Check</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Runs Camellia · AI assistant editing on your text via Gemini while preserving all numbers and URLs.
-            </p>
-          </div>
-
-          <form onSubmit={handleRunProofread} className="space-y-3 text-xs">
-            <textarea
-              rows={4}
-              required
-              value={proofText}
-              onChange={(e) => setProofText(e.target.value)}
-              placeholder="Paste technical text, email draft, or proposal..."
-              className={`w-full p-3 rounded-xl border font-sans focus:outline-none focus:ring-1 focus:ring-pink-500 ${
-                isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              }`}
-            />
-            <button
-              type="submit"
-              disabled={proofLoading || !proofText.trim()}
-              className="px-5 py-2.5 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-40 text-slate-950 font-bold flex items-center gap-1.5 min-h-[44px]"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{proofLoading ? 'Editing on Server...' : 'Proofread Text'}</span>
-            </button>
-          </form>
-
-          {proofResult && (
-            <div className="p-4 rounded-xl border border-pink-500/30 bg-pink-500/5 space-y-3 font-sans text-xs">
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-slate-500">Word Count Evaluated:</span>
-                <span className="font-bold text-pink-500">{proofResult.wordCount} words</span>
+          {/* Proofread Result */}
+          {activeTool === 'proofread' && proofResult && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-sm pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+                <span className="text-[#475569] dark:text-[#9AA7BD]">Word count evaluated</span>
+                <span className="font-semibold text-[#6D4AE8] dark:text-[#A78BFA] tabular-nums">
+                  {proofResult.wordCount} words
+                </span>
               </div>
-              <div>
-                <span className={`font-bold block mb-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>Polished Output:</span>
-                <div className={`p-3 rounded-xl border whitespace-pre-wrap ${
-                  isDark ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
-                }`}>
+
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold text-[#0F172A] dark:text-[#E8EEF7] block">Polished output</span>
+                <div className="p-4 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] text-sm whitespace-pre-wrap text-[#0F172A] dark:text-[#E8EEF7] leading-relaxed">
                   {proofResult.correctedText}
                 </div>
               </div>
+
               {proofResult.clarityNotes?.length > 0 && (
-                <div className="space-y-1">
-                  <span className={`font-bold block ${isDark ? 'text-white' : 'text-slate-900'}`}>Editorial Notes:</span>
-                  {proofResult.clarityNotes.map((s: string, i: number) => (
-                    <p key={i} className={`text-[11px] ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>• {s}</p>
-                  ))}
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold text-[#0F172A] dark:text-[#E8EEF7] block">Editorial notes</span>
+                  <ul className="space-y-1 text-sm text-[#475569] dark:text-[#9AA7BD]">
+                    {proofResult.clarityNotes.map((s: string, i: number) => (
+                      <li key={i}>• {s}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
-              <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans ${
-                isDark ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-cyan-300 bg-cyan-50'
-              }`}>
+              <div className="p-4 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/[0.06] dark:bg-[#2CC4CF]/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-cyan-500 block">Full Document Proofreading</span>
-                  <span className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{proofResult.targetServiceName}</span>
-                  <p className="text-xs text-slate-500">Permanent ID: {proofResult.targetServiceId}</p>
+                  <span className="text-xs font-semibold text-[#0E7C86] dark:text-[#2CC4CF] block">Full document editing</span>
+                  <span className="font-heading font-bold text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                    {proofResult.targetServiceName}
+                  </span>
                 </div>
                 <Link
                   to={`/request/${proofResult.targetServiceId}`}
-                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto"
+                  className="mrs-btn-primary px-4 text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
                 >
                   <span>Book Proofreading</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
           )}
-        </div>
-      )}
 
-      {/* TOOL 4: WHICH SERVICE DO I NEED? */}
-      {activeTool === 'quiz' && (
-        <div className={`p-6 rounded-2xl border space-y-6 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'}`}>
-          <div>
-            <h2 className="font-heading font-bold text-lg">Live AI Service Matchmaker</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Describe what you need or choose a starting template to match against the authoritative M R S services catalog.
-            </p>
-          </div>
-
-          <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {[
-                'I need an ATS-safe resume rewrite for senior engineering roles',
-                'I need help setting up an IPTV VIP Pass subscription',
-                'Fix Windows/Android driver errors or system performance issues',
-                'Automate spreadsheet pipelines and repetitive workflows with AI',
-              ].map((preset, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setGoalInput(preset);
-                    setQuizResult(null);
-                  }}
-                  className={`p-3 rounded-xl border text-left font-sans transition-all ${
-                    goalInput === preset
-                      ? isDark
-                        ? 'border-pink-500 bg-pink-500/10 text-white font-bold'
-                        : 'border-pink-500 bg-pink-50 text-pink-950 font-bold'
-                      : isDark
-                      ? 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
-            <textarea
-              rows={3}
-              value={goalInput}
-              onChange={(e) => setGoalInput(e.target.value)}
-              placeholder="Or describe your project requirements in your own words..."
-              className={`w-full p-3 rounded-xl border font-sans focus:outline-none focus:ring-1 focus:ring-pink-500 ${
-                isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              }`}
-            />
-
-            <button
-              onClick={handleRunQuiz}
-              disabled={quizLoading || !goalInput.trim()}
-              className="px-5 py-2.5 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-40 text-slate-950 font-bold flex items-center gap-1.5 min-h-[44px]"
-            >
-              <span>{quizLoading ? 'Matching Catalog...' : 'Find Matching Service'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {quizResult && (
-            <div className={`p-5 rounded-xl border space-y-3 font-sans ${
-              isDark ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-cyan-300 bg-cyan-50'
-            }`}>
-              <span className="text-[10px] uppercase font-bold text-cyan-500 block">Recommended Match</span>
-              <h4 className={`font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>{quizResult.name}</h4>
-              <p className={`text-xs ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{quizResult.reason}</p>
-
-              <div className="pt-2">
-                <Link
-                  to={`/request/${quizResult.serviceId}`}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs inline-flex items-center gap-2"
-                >
-                  <span>Start Order with {quizResult.serviceId}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+          {/* Quiz Result */}
+          {activeTool === 'quiz' && quizResult && (
+            <div className="space-y-4">
+              <div className="p-5 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/[0.06] dark:bg-[#2CC4CF]/[0.08] space-y-3">
+                <span className="text-xs font-semibold text-[#0E7C86] dark:text-[#2CC4CF] block">Recommended match</span>
+                <h3 className="font-heading font-bold text-lg text-[#0F172A] dark:text-[#E8EEF7]">
+                  {quizResult.name}
+                </h3>
+                <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed">{quizResult.reason}</p>
+                <div className="pt-2">
+                  <Link
+                    to={`/request/${quizResult.serviceId}`}
+                    className="mrs-btn-primary px-5 text-sm inline-flex items-center gap-2"
+                  >
+                    <span>Start Order ({quizResult.serviceId})</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
             </div>
           )}
         </div>
-      )}
-
-      {/* Sponsored Support Section supporting free public utilities */}
-      <SponsorSupportPanel placement="free_tools" />
+      </section>
     </div>
   );
 };

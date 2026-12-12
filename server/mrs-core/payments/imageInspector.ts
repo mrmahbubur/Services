@@ -5,7 +5,6 @@
  */
 
 import crypto from 'crypto';
-import { Jimp, JimpMime, compareHashes } from 'jimp';
 import {
   DATA_URI_BASE64_PREFIX_RE,
   DATA_URI_BASE64_MATCH_RE,
@@ -51,11 +50,12 @@ export function detectMagicMime(buf: Buffer): string | null {
 export function areHashesPerceptuallySimilar(hashA?: string, hashB?: string, maxDistance = 0.14): boolean {
   if (!hashA || !hashB) return false;
   if (hashA === hashB) return true;
-  try {
-    return compareHashes(hashA, hashB) <= maxDistance;
-  } catch {
-    return false;
+  if (hashA.length !== hashB.length || hashA.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < hashA.length; i++) {
+    if (hashA[i] !== hashB[i]) diff++;
   }
+  return diff / hashA.length <= maxDistance;
 }
 
 export async function inspectAndSanitizeEvidence(
@@ -94,6 +94,7 @@ export async function inspectAndSanitizeEvidence(
 
   // Image path (PNG / JPEG / WebP): decode pixels, compute pHash, verify resolution, re-encode cleanly (strips EXIF/metadata)
   try {
+    const { Jimp, JimpMime } = await import('jimp');
     const image = await Jimp.read(buf);
     const width = image.width || 0;
     const height = image.height || 0;

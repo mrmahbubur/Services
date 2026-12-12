@@ -278,7 +278,7 @@ export const GmailIntegrationConsole: React.FC = () => {
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="font-bold text-white flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-pink-400" />
+                  <ShieldCheck className="w-4 h-4 text-[#A78BFA]" />
                   Camellia Gemini Composer
                 </span>
 
@@ -320,7 +320,7 @@ export const GmailIntegrationConsole: React.FC = () => {
 
               <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
                 <span className="text-[11px] text-slate-400">
-                  Transparency Guard: Signed as <strong className="text-pink-300">Camellia · M R S AI Assistant</strong>
+                  Transparency Guard: Signed as <strong className="text-[#A78BFA]">Camellia · M R S AI Assistant</strong>
                 </span>
 
                 <button

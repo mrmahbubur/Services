@@ -14,6 +14,7 @@ import {
   Globe,
   AlertCircle,
   Award,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface OwnerProfileResponse {
@@ -36,13 +37,13 @@ interface OwnerProfileResponse {
 }
 
 export const AboutContactPage: React.FC = () => {
-  const { settings, theme, showToast, t } = useApp();
-  const isDark = theme === 'dark';
+  const { settings, showToast, t } = useApp();
 
   const [profile, setProfile] = useState<OwnerProfileResponse | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; message?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -56,9 +57,24 @@ export const AboutContactPage: React.FC = () => {
       .catch(() => {});
   }, []);
 
+  const validateForm = (): boolean => {
+    const errors: { name?: string; email?: string; message?: string } = {};
+    if (name.trim().length < 2) {
+      errors.name = 'Enter your full name (at least 2 characters).';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = 'Enter a valid email address so we can reply.';
+    }
+    if (message.trim().length < 10) {
+      errors.message = 'Describe your request in at least 10 characters.';
+    }
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
+    if (!validateForm()) return;
     setSubmitting(true);
     setSubmitError(null);
 
@@ -102,82 +118,94 @@ export const AboutContactPage: React.FC = () => {
   ];
 
   return (
-    <div className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-10 ${isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'}`}>
+    <div className="mrs-container py-10 sm:py-14 space-y-10">
       {/* Header */}
-      <div className="text-center space-y-2">
-        <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-wider block">
+      <header className="space-y-2.5 max-w-2xl">
+        <span className="text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF] block">
           Verified Owner Identity · Gravatar Profile Synced
         </span>
-        <h1 className="font-heading font-extrabold text-2xl sm:text-4xl tracking-tight">
+        <h1 className="font-heading font-bold text-3xl sm:text-4xl tracking-tight text-[#0F172A] dark:text-[#E8EEF7]">
           About M R S & Direct Operations Desk
         </h1>
-        <p className="text-xs sm:text-sm text-slate-400 max-w-2xl mx-auto">
+        <p className="text-base text-[#475569] dark:text-[#9AA7BD]">
           Practical remote IT support, WordPress & Blogger management, technical writing since 2018, AI workflows, and owner-verified service delivery.
         </p>
-      </div>
+      </header>
+
+      {/* Service Standards Strip */}
+      <section aria-label="Service standards" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="mrs-card p-5 space-y-1.5">
+          <div className="flex items-center gap-2 font-heading font-bold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+            <ShieldCheck className="w-5 h-5 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
+            <span>Owner-verified delivery</span>
+          </div>
+          <p className="text-sm text-[#475569] dark:text-[#9AA7BD]">
+            Every deliverable passes quality checks and two revision rounds before release.
+          </p>
+        </div>
+        <div className="mrs-card p-5 space-y-1.5">
+          <div className="flex items-center gap-2 font-heading font-bold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+            <Award className="w-5 h-5 text-[#15803D] dark:text-[#34D399] shrink-0" aria-hidden="true" />
+            <span>Technical writer since 2018</span>
+          </div>
+          <p className="text-sm text-[#475569] dark:text-[#9AA7BD]">
+            Certified in Computer Systems (360-hour intensive training) with clear SOP workflows.
+          </p>
+        </div>
+        <div className="mrs-card p-5 space-y-1.5">
+          <div className="flex items-center gap-2 font-heading font-bold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+            <Calendar className="w-5 h-5 text-[#6D4AE8] dark:text-[#A78BFA] shrink-0" aria-hidden="true" />
+            <span>Transparent SLAs</span>
+          </div>
+          <p className="text-sm text-[#475569] dark:text-[#9AA7BD]">
+            2–4 hour direct inquiry response window with isolated Client ID portal tracking.
+          </p>
+        </div>
+      </section>
 
       {/* Profile & Contact Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Live Gravatar Profile Card */}
-        <div
-          className={`md:col-span-5 p-6 rounded-2xl border space-y-5 ${
-            isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left Column: Owner Story & Direct Channels */}
+        <div className="lg:col-span-5 mrs-card p-6 space-y-5">
           <div className="flex items-start gap-4">
             <img
               src={avatarUrl}
               alt="Md. Mahbubur Rahman (M R S) Gravatar"
-              className="w-16 h-16 rounded-2xl border border-cyan-500/40 object-cover shrink-0 bg-slate-900"
+              className="w-16 h-16 rounded-[14px] border border-[#E2E8F0] dark:border-[#1F2A3D] object-cover shrink-0 bg-[#EEF2F6] dark:bg-[#172033]"
             />
             <div>
-              <h2 className="font-heading font-bold text-xl text-inherit">
+              <h2 className="font-heading font-bold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
                 {profile?.fullName || 'Md. Mahbubur Rahman'}
               </h2>
-              <p className="text-xs font-mono text-cyan-400">
+              <p className="text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF]">
                 {profile?.displayName || 'M R S'} · Principal Coordinator
               </p>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-[#475569] dark:text-[#9AA7BD] mt-1">
                 {profile?.location || 'Dhaka, Bangladesh · Global Remote Operations'}
               </p>
             </div>
           </div>
 
-          <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+          <p className="text-sm leading-relaxed text-[#475569] dark:text-[#9AA7BD]">
             {profile?.bio ||
               'Specializing in Remote IT Support, Virtual Assistance & Admin Support, WordPress/Blogger Management, Technical Writing & Documentation (since 2018), Online Research, and AI Tools & Productivity.'}
           </p>
 
-          <div className={`p-3 rounded-xl border text-[11px] flex items-start gap-2 ${
-            isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-          }`}>
-            <Award className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-            <span>Certified in Computer Systems (360-hour intensive program) · Technical Writer since 2018.</span>
-          </div>
-
           {/* Direct Contact Channels */}
-          <div className={`space-y-2.5 pt-3 border-t text-xs ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+          <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0] dark:border-[#1F2A3D] text-sm">
             <a
               href={`mailto:${ownerEmail}`}
-              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-colors ${
-                isDark
-                  ? 'bg-slate-900/50 border-slate-800 hover:border-cyan-500/40 text-slate-300 hover:text-white'
-                  : 'bg-slate-50 border-slate-200 hover:border-cyan-500/40 text-slate-700 hover:text-slate-950'
-              }`}
+              className="flex items-center gap-3 p-3 min-h-[48px] rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-[#0F172A] dark:text-[#E8EEF7] transition-colors"
             >
-              <Mail className="w-4 h-4 text-cyan-500 shrink-0" />
+              <Mail className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
               <span className="truncate">{ownerEmail}</span>
             </a>
 
             <a
               href={`tel:${ownerPhone}`}
-              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-colors ${
-                isDark
-                  ? 'bg-slate-900/50 border-slate-800 hover:border-cyan-500/40 text-slate-300 hover:text-white'
-                  : 'bg-slate-50 border-slate-200 hover:border-cyan-500/40 text-slate-700 hover:text-slate-950'
-              }`}
+              className="flex items-center gap-3 p-3 min-h-[48px] rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-[#0F172A] dark:text-[#E8EEF7] transition-colors"
             >
-              <Phone className="w-4 h-4 text-cyan-500 shrink-0" />
+              <Phone className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
               <span>Office Phone: {ownerPhone}</span>
             </a>
 
@@ -185,116 +213,84 @@ export const AboutContactPage: React.FC = () => {
               href={`https://wa.me/${ownerWhatsapp.replace(/[^0-9]/g, '')}`}
               target="_blank"
               rel="noreferrer"
-              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-colors ${
-                isDark
-                  ? 'bg-slate-900/50 border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-white'
-                  : 'bg-slate-50 border-slate-200 hover:border-emerald-500/40 text-slate-700 hover:text-slate-950'
-              }`}
+              className="flex items-center gap-3 p-3 min-h-[48px] rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 hover:border-[#15803D] dark:hover:border-[#34D399] text-[#0F172A] dark:text-[#E8EEF7] transition-colors"
             >
-              <MessageCircle className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>WhatsApp & bKash: {ownerWhatsapp} · Nagad: 01792322734</span>
-              <ExternalLink className="w-3 h-3 ml-auto text-slate-500" />
+              <MessageCircle className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0" aria-hidden="true" />
+              <span className="truncate">WhatsApp & bKash: {ownerWhatsapp} · Nagad: 01792322734</span>
+              <ExternalLink className="w-3.5 h-3.5 ml-auto text-[#475569] dark:text-[#9AA7BD] shrink-0" aria-hidden="true" />
             </a>
 
             <a
               href={calendlyUrl}
               target="_blank"
               rel="noreferrer"
-              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-colors ${
-                isDark
-                  ? 'bg-slate-900/50 border-slate-800 hover:border-cyan-500/40 text-slate-300 hover:text-white'
-                  : 'bg-slate-50 border-slate-200 hover:border-cyan-500/40 text-slate-700 hover:text-slate-950'
-              }`}
+              className="flex items-center gap-3 p-3 min-h-[48px] rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-[#0F172A] dark:text-[#E8EEF7] transition-colors"
             >
-              <Calendar className="w-4 h-4 text-cyan-500 shrink-0" />
+              <Calendar className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
               <span>Book Consultation (Calendly)</span>
-              <ExternalLink className="w-3 h-3 ml-auto text-slate-500" />
+              <ExternalLink className="w-3.5 h-3.5 ml-auto text-[#475569] dark:text-[#9AA7BD] shrink-0" aria-hidden="true" />
             </a>
 
             <a
               href={gravatarUrl}
               target="_blank"
               rel="noreferrer"
-              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-colors ${
-                isDark
-                  ? 'bg-slate-900/50 border-slate-800 hover:border-pink-500/40 text-slate-300 hover:text-white'
-                  : 'bg-slate-50 border-slate-200 hover:border-pink-500/40 text-slate-700 hover:text-slate-950'
-              }`}
+              className="flex items-center gap-3 p-3 min-h-[48px] rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 hover:border-[#6D4AE8] dark:hover:border-[#A78BFA] text-[#0F172A] dark:text-[#E8EEF7] transition-colors"
             >
-              <Globe className="w-4 h-4 text-pink-500 shrink-0" />
+              <Globe className="w-4 h-4 text-[#6D4AE8] dark:text-[#A78BFA] shrink-0" aria-hidden="true" />
               <span>Gravatar Verified Hub (mrxshahin)</span>
-              <ExternalLink className="w-3 h-3 ml-auto text-slate-500" />
+              <ExternalLink className="w-3.5 h-3.5 ml-auto text-[#475569] dark:text-[#9AA7BD] shrink-0" aria-hidden="true" />
             </a>
           </div>
 
-          {/* Verified Accounts from Gravatar */}
+          {/* Verified Accounts */}
           <div className="pt-2 space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-              Verified Profiles (via Gravatar):
+            <span className="text-xs font-semibold text-[#475569] dark:text-[#9AA7BD] block">
+              Verified profiles
             </span>
-            <div className="flex flex-wrap gap-1.5 text-[11px]">
+            <div className="flex flex-wrap gap-2">
               {verifiedAccounts.map((acc) => (
                 <a
                   key={acc.url}
                   href={acc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1 transition-colors ${
-                    isDark
-                      ? 'bg-slate-900/70 border-slate-800 hover:border-cyan-500/50 text-slate-300 hover:text-cyan-300'
-                      : 'bg-slate-50 border-slate-200 hover:border-cyan-500/50 text-slate-700 hover:text-cyan-700'
-                  }`}
+                  className="min-h-[36px] px-3 py-1.5 rounded-[10px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-xs font-medium text-[#0F172A] dark:text-[#E8EEF7] inline-flex items-center gap-1.5 transition-colors"
                 >
-                  {acc.shortname === 'github' && <Github className="w-3 h-3" />}
-                  {acc.shortname === 'linkedin' && <Linkedin className="w-3 h-3" />}
+                  {acc.shortname === 'github' && <Github className="w-3.5 h-3.5" aria-hidden="true" />}
+                  {acc.shortname === 'linkedin' && <Linkedin className="w-3.5 h-3.5" aria-hidden="true" />}
                   <span>{acc.serviceLabel}</span>
                 </a>
               ))}
             </div>
           </div>
-
-          {/* Specialties */}
-          <div className="pt-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
-              Core Service Competencies:
-            </span>
-            <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
-              <span className="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">Remote IT Support</span>
-              <span className="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">Technical Writing (2018+)</span>
-              <span className="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">WordPress & Blogger</span>
-              <span className="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">AI Workflows & Gemini</span>
-              <span className="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">Admin & Virtual Assistance</span>
-            </div>
-          </div>
         </div>
 
-        {/* Right Column: Direct Contact Form persisted to server */}
-        <div
-          className={`md:col-span-7 p-6 sm:p-8 rounded-2xl border space-y-6 ${
-            isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
+        {/* Right Column: Validated Direct Contact Form */}
+        <div className="lg:col-span-7 mrs-card p-6 sm:p-8 space-y-6">
           <div>
-            <h3 className="font-heading font-bold text-lg">Send Direct Message to Owner Desk</h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className="font-heading font-bold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
+              Send Direct Message to Owner Desk
+            </h2>
+            <p className="text-sm text-[#475569] dark:text-[#9AA7BD] mt-1">
               Logged directly to the server inquiry queue for {ownerEmail}. Average response: 2–4 hours.
             </p>
           </div>
 
           {submitError && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div role="alert" className="p-3.5 rounded-[12px] bg-[#B91C1C]/10 dark:bg-[#FB7185]/10 border border-[#B91C1C]/30 dark:border-[#FB7185]/35 text-[#B91C1C] dark:text-[#FB7185] text-sm flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{submitError}</span>
             </div>
           )}
 
           {submittedId ? (
-            <div className={`p-6 rounded-xl border text-xs space-y-3 text-center ${
-              isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-            }`}>
-              <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-              <h4 className="font-bold text-base text-inherit">Inquiry Logged ({submittedId})</h4>
-              <p className={isDark ? 'text-slate-300' : 'text-emerald-800'}>
+            <div className="p-6 rounded-[12px] border border-[#15803D]/35 dark:border-[#34D399]/35 bg-[#15803D]/10 dark:bg-[#34D399]/10 text-sm space-y-3 text-center">
+              <CheckCircle2 className="w-8 h-8 text-[#15803D] dark:text-[#34D399] mx-auto" aria-hidden="true" />
+              <h3 className="font-heading font-bold text-lg text-[#0F172A] dark:text-[#E8EEF7]">
+                Inquiry Logged ({submittedId})
+              </h3>
+              <p className="text-[#475569] dark:text-[#E8EEF7]/90">
                 Thank you, {name}. Your inquiry has been stored on the server and routed to <strong>{ownerEmail}</strong>.
               </p>
               <button
@@ -302,62 +298,90 @@ export const AboutContactPage: React.FC = () => {
                 onClick={() => {
                   setSubmittedId(null);
                   setMessage('');
+                  setFieldErrors({});
                 }}
-                className="mt-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs"
+                className="mrs-btn px-5 bg-[#FFFFFF] dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2A3D] text-sm font-semibold"
               >
                 Send Another Message
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>
-                <label className="block text-slate-400 font-medium mb-1">Your Name *</label>
+                <label htmlFor="contact-name" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Your Name *
+                </label>
                 <input
+                  id="contact-name"
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                  }}
                   placeholder="e.g. Alex Henderson"
-                  className={`w-full rounded-xl px-3.5 py-2.5 border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                    isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                  className={`mrs-control w-full min-h-[48px] px-3.5 py-2.5 text-sm border bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] ${
+                    fieldErrors.name ? 'border-[#B91C1C] dark:border-[#FB7185]' : 'border-[#E2E8F0] dark:border-[#1F2A3D]'
                   }`}
                 />
+                {fieldErrors.name && (
+                  <p className="text-xs text-[#B91C1C] dark:text-[#FB7185] mt-1">{fieldErrors.name}</p>
+                )}
               </div>
 
               <div>
-                <label className="block text-slate-400 font-medium mb-1">Your Email Address *</label>
+                <label htmlFor="contact-email" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Your Email Address *
+                </label>
                 <input
+                  id="contact-email"
                   type="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                  }}
                   placeholder="e.g. alex@example.com"
-                  className={`w-full rounded-xl px-3.5 py-2.5 border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                    isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                  className={`mrs-control w-full min-h-[48px] px-3.5 py-2.5 text-sm border bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] ${
+                    fieldErrors.email ? 'border-[#B91C1C] dark:border-[#FB7185]' : 'border-[#E2E8F0] dark:border-[#1F2A3D]'
                   }`}
                 />
+                {fieldErrors.email && (
+                  <p className="text-xs text-[#B91C1C] dark:text-[#FB7185] mt-1">{fieldErrors.email}</p>
+                )}
               </div>
 
               <div>
-                <label className="block text-slate-400 font-medium mb-1">Message / Consultation Scope *</label>
+                <label htmlFor="contact-msg" className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7] mb-1.5">
+                  Message / Consultation Scope *
+                </label>
                 <textarea
+                  id="contact-msg"
                   required
                   rows={5}
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    if (fieldErrors.message) setFieldErrors((p) => ({ ...p, message: undefined }));
+                  }}
                   placeholder="Describe your project, custom SLA agreement, or partnership inquiry..."
-                  className={`w-full rounded-xl p-3.5 border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                    isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                  className={`mrs-control w-full p-3.5 text-sm border bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] ${
+                    fieldErrors.message ? 'border-[#B91C1C] dark:border-[#FB7185]' : 'border-[#E2E8F0] dark:border-[#1F2A3D]'
                   }`}
                 />
+                {fieldErrors.message && (
+                  <p className="text-xs text-[#B91C1C] dark:text-[#FB7185] mt-1">{fieldErrors.message}</p>
+                )}
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 px-6 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-heading font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
+                className="mrs-btn-primary w-full px-6 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4" aria-hidden="true" />
                 <span>{submitting ? 'Dispatching...' : `Send Direct Message to ${ownerEmail}`}</span>
               </button>
             </form>

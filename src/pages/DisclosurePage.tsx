@@ -1,119 +1,141 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, HeartHandshake, ShieldCheck, ExternalLink, Mail } from 'lucide-react';
+import { ArrowLeft, HeartHandshake, ShieldCheck, ExternalLink, Mail, List } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATALOG_LAST_UPDATED_DISPLAY, CATALOG_LAST_UPDATED_ISO, OWNER_EMAIL } from '../data/siteMetadata';
 import { SPONSOR_SUPPORT_LINKS } from '../data/sponsorsData';
 
 export const DisclosurePage: React.FC = () => {
-  const { theme, t } = useApp();
-  const isDark = theme === 'dark';
+  const { t } = useApp();
+
+  const tocItems = [
+    { id: 'disc-1', label: t.disclosure.section1Title },
+    { id: 'disc-2', label: t.disclosure.section2Title },
+    { id: 'disc-3', label: t.disclosure.section3Title },
+    { id: 'disc-4', label: t.disclosure.section4Title },
+  ];
 
   return (
-    <div
-      className={`min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-8 ${
-        isDark ? 'text-[#E6EDF7]' : 'text-[#0B1220]'
-      }`}
-    >
-      <Link
-        to="/"
-        className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-          isDark ? 'text-slate-400 hover:text-cyan-400' : 'text-slate-600 hover:text-cyan-700'
-        }`}
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>{t.disclosure.backHome}</span>
-      </Link>
+    <div className="mrs-container py-10 sm:py-14 space-y-8">
+      <div className="space-y-4">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 min-h-[44px] text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF] hover:underline"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>{t.disclosure.backHome}</span>
+        </Link>
 
-      <header className="space-y-2">
-        <span className="text-xs font-mono font-bold text-pink-500 uppercase tracking-wider block">
-          {t.disclosure.eyebrow}
-        </span>
-        <h1 className="font-heading font-extrabold text-2xl sm:text-4xl tracking-tight">
-          {t.disclosure.title}
-        </h1>
-        <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-          {t.disclosure.subtitle}
-        </p>
-      </header>
-
-      <article
-        className={`p-6 sm:p-8 rounded-2xl border space-y-6 text-xs sm:text-sm leading-relaxed ${
-          isDark
-            ? 'bg-[#111B2E] border-[#22314D] text-slate-300'
-            : 'bg-white border-slate-200 text-slate-700 shadow-sm'
-        }`}
-      >
-        <section className="space-y-2">
-          <h2 className={`font-heading font-bold text-base flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            <HeartHandshake className="w-4 h-4 text-pink-500 shrink-0" />
-            <span>{t.disclosure.section1Title}</span>
-          </h2>
-          <p>
-            {t.disclosure.section1BodyPrefix}{' '}
-            <Link to="/tools" className="text-cyan-500 hover:underline font-semibold">
-              {t.disclosure.section1ToolsLabel}
-            </Link>{' '}
-            {t.disclosure.section1BodySuffix}
+        <header className="space-y-2 max-w-[720px]">
+          <span className="text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF] block">
+            {t.disclosure.eyebrow}
+          </span>
+          <h1 className="font-heading font-bold text-3xl sm:text-4xl tracking-tight text-[#0F172A] dark:text-[#E8EEF7]">
+            {t.disclosure.title}
+          </h1>
+          <p className="text-base text-[#475569] dark:text-[#9AA7BD]">
+            {t.disclosure.subtitle}
           </p>
-        </section>
+        </header>
+      </div>
 
-        <section className="space-y-2">
-          <h2 className={`font-heading font-bold text-base flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>{t.disclosure.section2Title}</span>
-          </h2>
-          <p>{t.disclosure.section2Body1}</p>
-          <p>{t.disclosure.section2Body2}</p>
-        </section>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <article className="lg:col-span-8 max-w-[720px] mrs-card p-6 sm:p-8 space-y-6 text-base leading-relaxed text-[#475569] dark:text-[#E8EEF7]/90">
+          <section id="disc-1" className="space-y-2 scroll-mt-24">
+            <h2 className="font-heading font-bold text-lg flex items-center gap-2 text-[#0F172A] dark:text-[#E8EEF7]">
+              <HeartHandshake className="w-5 h-5 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
+              <span>{t.disclosure.section1Title}</span>
+            </h2>
+            <p>
+              {t.disclosure.section1BodyPrefix}{' '}
+              <Link to="/tools" className="text-[#0E7C86] dark:text-[#2CC4CF] hover:underline font-semibold">
+                {t.disclosure.section1ToolsLabel}
+              </Link>{' '}
+              {t.disclosure.section1BodySuffix}
+            </p>
+          </section>
 
-        <section className="space-y-3">
-          <h2 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            {t.disclosure.section3Title} ({SPONSOR_SUPPORT_LINKS.length})
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            {SPONSOR_SUPPORT_LINKS.map((ad) => (
-              <div
-                key={ad.id}
-                className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-                  isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="font-bold text-inherit truncate">{ad.title}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{ad.category}</div>
-                </div>
-                <a
-                  href={ad.url}
-                  target="_blank"
-                  rel="sponsored noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-cyan-500 hover:underline font-mono text-[11px] shrink-0"
+          <section id="disc-2" className="space-y-2 scroll-mt-24">
+            <h2 className="font-heading font-bold text-lg flex items-center gap-2 text-[#0F172A] dark:text-[#E8EEF7]">
+              <ShieldCheck className="w-5 h-5 text-[#15803D] dark:text-[#34D399] shrink-0" aria-hidden="true" />
+              <span>{t.disclosure.section2Title}</span>
+            </h2>
+            <p>{t.disclosure.section2Body1}</p>
+            <p>{t.disclosure.section2Body2}</p>
+          </section>
+
+          <section id="disc-3" className="space-y-3 scroll-mt-24">
+            <h2 className="font-heading font-bold text-lg text-[#0F172A] dark:text-[#E8EEF7]">
+              {t.disclosure.section3Title} ({SPONSOR_SUPPORT_LINKS.length})
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              {SPONSOR_SUPPORT_LINKS.map((ad) => (
+                <div
+                  key={ad.id}
+                  className="p-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 flex items-center justify-between gap-2"
                 >
-                  <span>{t.sponsors.visitPartner}</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#0F172A] dark:text-[#E8EEF7] truncate">{ad.title}</div>
+                    <div className="text-xs text-[#475569] dark:text-[#9AA7BD] truncate">{ad.category}</div>
+                  </div>
+                  <a
+                    href={ad.url}
+                    target="_blank"
+                    rel="sponsored noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#0E7C86] dark:text-[#2CC4CF] hover:underline font-medium text-xs shrink-0 min-h-[36px]"
+                  >
+                    <span>{t.sponsors.visitPartner}</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section id="disc-4" className="space-y-2 scroll-mt-24">
+            <h2 className="font-heading font-bold text-lg text-[#0F172A] dark:text-[#E8EEF7]">
+              {t.disclosure.section4Title}
+            </h2>
+            <p>
+              {t.disclosure.section4BodyPrefix}{' '}
+              <a
+                href={`mailto:${OWNER_EMAIL}`}
+                className="text-[#0E7C86] dark:text-[#2CC4CF] hover:underline inline-flex items-center gap-1.5 font-mono text-sm"
+              >
+                <Mail className="w-4 h-4" aria-hidden="true" />
+                <span>{OWNER_EMAIL}</span>
+              </a>
+              .
+            </p>
+          </section>
+
+          <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1F2A3D] text-xs text-[#475569] dark:text-[#9AA7BD]">
+            {t.disclosure.lastUpdated}: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time> · {t.disclosure.deskFooter} ({OWNER_EMAIL})
           </div>
-        </section>
+        </article>
 
-        <section className="space-y-2">
-          <h2 className={`font-heading font-bold text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            {t.disclosure.section4Title}
-          </h2>
-          <p>
-            {t.disclosure.section4BodyPrefix}{' '}
-            <a href={`mailto:${OWNER_EMAIL}`} className="text-cyan-500 hover:underline inline-flex items-center gap-1 font-mono">
-              <Mail className="w-3.5 h-3.5" />
-              <span>{OWNER_EMAIL}</span>
-            </a>.
-          </p>
-        </section>
-
-        <div className={`pt-4 border-t text-[11px] ${isDark ? 'border-slate-800 text-slate-500' : 'border-slate-200 text-slate-500'}`}>
-          {t.disclosure.lastUpdated}: <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time> · {t.disclosure.deskFooter} ({OWNER_EMAIL})
-        </div>
-      </article>
+        {/* Sticky Desktop TOC */}
+        <aside className="hidden lg:block lg:col-span-4 sticky top-24">
+          <nav aria-label="Table of contents" className="mrs-card p-5 space-y-3">
+            <div className="font-heading font-bold text-sm text-[#0F172A] dark:text-[#E8EEF7] flex items-center gap-2 pb-2 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+              <List className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" aria-hidden="true" />
+              <span>On this page</span>
+            </div>
+            <ul className="space-y-1.5 text-sm">
+              {tocItems.map((sec) => (
+                <li key={sec.id}>
+                  <a
+                    href={`#${sec.id}`}
+                    className="block py-1.5 px-2.5 rounded-[10px] text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033] transition-colors"
+                  >
+                    {sec.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+      </div>
     </div>
   );
 };

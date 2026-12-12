@@ -28,14 +28,15 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handlePrint}
-              className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              className="px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B656D] text-white font-semibold text-xs flex items-center gap-1.5 transition-colors shadow-sm min-h-[40px]"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden xs:inline">Print / Save PDF</span>
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-2 rounded-[10px] text-slate-300 hover:text-white hover:bg-slate-800 transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center"
+              aria-label="Close invoice preview"
             >
               <X className="w-4 h-4" />
             </button>
@@ -52,7 +53,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
                 <span className="font-heading font-extrabold text-2xl tracking-wider text-slate-950">
                   M R S
                 </span>
-                <span className="text-xs font-mono font-semibold text-cyan-600 px-1.5 py-0.5 rounded border border-cyan-300">
+                <span className="text-xs font-mono font-semibold text-[#0E7C86] px-1.5 py-0.5 rounded border border-[#0E7C86]/30">
                   OPERATIONS
                 </span>
               </div>

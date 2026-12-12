@@ -192,7 +192,7 @@ export const CamelliaDesk: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-heading font-extrabold text-xl text-inherit">Camellia Desk</h2>
-              <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded bg-pink-500/10 text-pink-400 border border-pink-400/30">
+              <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded bg-[#6D4AE8]/10 text-[#6D4AE8] dark:text-[#A78BFA] border border-[#6D4AE8]/30">
                 Camellia · M R S AI Assistant
               </span>
             </div>
@@ -229,8 +229,8 @@ export const CamelliaDesk: React.FC = () => {
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id as any)}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-colors ${
-              activeTab === tab.id ? 'bg-pink-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
+            className={`px-3.5 py-2 min-h-[44px] rounded-lg font-bold transition-colors ${
+              activeTab === tab.id ? 'bg-[#6D4AE8] text-white shadow-md' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {tab.label}
@@ -241,10 +241,10 @@ export const CamelliaDesk: React.FC = () => {
       {/* TAB 1: OVERVIEW & BRIEF */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="p-5 rounded-2xl border border-pink-500/30 bg-gradient-to-r from-pink-500/5 via-purple-500/5 to-cyan-500/5 space-y-3">
+          <div className="p-5 rounded-2xl border border-[#6D4AE8]/30 bg-gradient-to-r from-[#6D4AE8]/5 via-[#6D4AE8]/5 to-[#0E7C86]/5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-pink-400" />
+                <Sparkles className="w-5 h-5 text-[#6D4AE8] dark:text-[#A78BFA]" />
                 <h3 className="font-heading font-extrabold text-sm text-white">Live Operations Brief (Asia/Dhaka)</h3>
               </div>
               <span className="text-[10px] font-mono text-slate-400">
@@ -306,7 +306,7 @@ export const CamelliaDesk: React.FC = () => {
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-pink-500/10 text-pink-400 border border-pink-400/30">
+                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#6D4AE8]/10 text-[#6D4AE8] dark:text-[#A78BFA] border border-[#6D4AE8]/30">
                           {act.action}
                         </span>
                         <span className="font-bold text-white font-mono">{act.targetId}</span>
@@ -395,7 +395,7 @@ export const CamelliaDesk: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddArticle(!showAddArticle)}
-              className="px-3 py-1.5 rounded-xl bg-pink-500 hover:bg-pink-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
+              className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[#6D4AE8] hover:bg-[#5B3AD6] text-white font-bold text-xs flex items-center gap-1.5"
             >
               {showAddArticle ? <X className="w-3.5 h-3.5" /> : <PlusCircle className="w-3.5 h-3.5" />}
               <span>{showAddArticle ? 'Cancel' : 'Add Article'}</span>
@@ -403,7 +403,7 @@ export const CamelliaDesk: React.FC = () => {
           </div>
 
           {showAddArticle && (
-            <form onSubmit={handleCreateArticle} className="p-4 rounded-xl border border-pink-500/30 bg-slate-950/70 space-y-3">
+            <form onSubmit={handleCreateArticle} className="p-4 rounded-xl border border-[#6D4AE8]/30 bg-slate-950/70 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
@@ -451,7 +451,7 @@ export const CamelliaDesk: React.FC = () => {
             {articles.map((art) => (
               <div key={art.id} className="p-4 rounded-xl border border-slate-800 bg-slate-900/40 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-bold text-pink-400 uppercase">{art.category}</span>
+                  <span className="font-mono text-[10px] font-bold text-[#6D4AE8] dark:text-[#A78BFA] uppercase">{art.category}</span>
                   <span className="text-[10px] font-mono text-slate-500">Used {art.useCount} times</span>
                 </div>
                 <h5 className="font-heading font-bold text-white text-xs">{art.title}</h5>
@@ -482,7 +482,7 @@ export const CamelliaDesk: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleResolveGap(gap)}
-                      className="px-3 py-1 rounded-lg bg-pink-500 text-slate-950 font-bold text-[11px]"
+                      className="px-3 py-2 min-h-[44px] rounded-lg bg-[#6D4AE8] hover:bg-[#5B3AD6] text-white font-bold text-[11px]"
                     >
                       Approve Article
                     </button>
@@ -582,7 +582,7 @@ export const CamelliaDesk: React.FC = () => {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold text-pink-400 uppercase">{sug.category}</span>
+                      <span className="font-mono text-[10px] font-bold text-[#6D4AE8] dark:text-[#A78BFA] uppercase">{sug.category}</span>
                       <span className="font-bold text-white text-xs">{sug.title}</span>
                     </div>
                     <span className="text-[10px] font-mono text-slate-500 uppercase">{sug.status}</span>
@@ -598,14 +598,14 @@ export const CamelliaDesk: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleDecisionSuggestion(sug.id, 'dismissed')}
-                        className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white font-bold"
+                        className="px-3 py-2 min-h-[44px] rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white font-bold"
                       >
                         Dismiss
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDecisionSuggestion(sug.id, 'accepted')}
-                        className="px-3.5 py-1.5 rounded-lg bg-pink-500 hover:bg-pink-400 text-slate-950 font-bold"
+                        className="px-3.5 py-2 min-h-[44px] rounded-lg bg-[#6D4AE8] hover:bg-[#5B3AD6] text-white font-bold"
                       >
                         Accept
                       </button>

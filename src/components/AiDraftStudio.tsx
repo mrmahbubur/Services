@@ -129,7 +129,7 @@ export const OrderAiDraftStudio: React.FC<AiDraftStudioProps> = ({
             <h3 className="font-heading font-extrabold text-base text-white">
               Camellia Studio: {service.name}
             </h3>
-            <span className="font-mono text-[10px] px-2.5 py-0.5 rounded bg-pink-500/15 text-pink-300 border border-pink-500/40 font-bold">
+            <span className="font-mono text-[10px] px-2.5 py-0.5 rounded bg-[#6D4AE8]/15 text-[#A78BFA] border border-[#6D4AE8]/40 font-bold">
               Prepared by Camellia · M R S AI Assistant
             </span>
           </div>

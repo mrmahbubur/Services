@@ -5,11 +5,6 @@ import {
   Send,
   Sparkles,
   ArrowRight,
-  Shield,
-  Clock,
-  ExternalLink,
-  ChevronRight,
-  HelpCircle,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CamelliaAvatar } from '../services/camelliaService';
@@ -30,14 +25,11 @@ export const CamelliaModal: React.FC = () => {
     conciergePrefillService,
     services,
     settings,
-    theme,
   } = useApp();
-  const isDark = theme === 'dark';
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   useEffect(() => {
@@ -136,70 +128,60 @@ export const CamelliaModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-      <div
-        className={`w-full max-w-xl rounded-2xl border shadow-2xl flex flex-col h-[80dvh] sm:h-[600px] max-h-[90dvh] overflow-hidden ${
-          isDark ? 'bg-[#0E1626] border-[#22314D] text-[#E6EDF7]' : 'bg-white border-slate-200 text-[#0B1220]'
-        }`}
-      >
-        {/* Header with Camellia Visual Identity (Rose-pink #F472B6) */}
-        <div className={`p-4 border-b flex items-center justify-between ${
-          isDark ? 'border-slate-800/80 bg-slate-900/60' : 'border-slate-200 bg-slate-50'
-        }`}>
-          <div className="flex items-center gap-3">
-            <CamelliaAvatar size={34} />
-            <div>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Camellia AI assistant"
+    >
+      <div className="mrs-card w-full max-w-xl flex flex-col h-[82dvh] sm:h-[600px] max-h-[90dvh] overflow-hidden bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)]">
+        {/* Header */}
+        <div className="p-4 border-b border-[var(--color-line)] bg-[var(--color-surface-2)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <CamelliaAvatar size={36} />
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className={`font-heading font-extrabold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>Camellia</h3>
-                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border font-semibold ${
-                  isDark ? 'bg-pink-500/10 text-pink-300 border-pink-400/30' : 'bg-pink-50 text-pink-700 border-pink-200'
-                }`}>
+                <h3 className="font-heading font-bold text-base text-[var(--color-ink)]">Camellia</h3>
+                <span className="text-xs px-2 py-0.5 rounded-[8px] border border-[#6D4AE8]/30 dark:border-[#A78BFA]/35 bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/15 text-[#6D4AE8] dark:text-[#A78BFA] font-semibold">
                   AI Assistant
                 </span>
               </div>
-              <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Concierge & Technical Guidance</p>
+              <p className="text-xs text-[var(--color-ink-2)] truncate">Catalog guidance & quote intake</p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={closeConcierge}
-            className={`p-1.5 rounded-lg border transition-colors ${
-              isDark
-                ? 'border-slate-700/60 hover:bg-slate-800 text-slate-400 hover:text-white'
-                : 'border-slate-300 hover:bg-slate-200 text-slate-600 hover:text-slate-900'
-            }`}
+            className="min-h-[44px] min-w-[44px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-2)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] flex items-center justify-center transition-colors shrink-0"
+            aria-label="Close Camellia chat"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Reassurance Banner */}
-        <div className={`border-b px-4 py-1.5 text-[11px] flex items-center justify-between ${
-          isDark ? 'bg-pink-500/5 border-pink-500/20 text-pink-300' : 'bg-pink-50/80 border-pink-200 text-pink-800'
-        }`}>
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3 h-3 text-pink-500" />
-            <span>Camellia · AI Assistant</span>
+        {/* Disclosure Strip */}
+        <div className="border-b border-[var(--color-line)] bg-[#6D4AE8]/5 dark:bg-[#A78BFA]/10 px-4 py-2 text-xs flex items-center justify-between gap-2 text-[#6D4AE8] dark:text-[#A78BFA]">
+          <div className="flex items-center gap-1.5 font-medium">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Camellia · AI assistant (routes custom quotes & payment confirmation to owner)</span>
           </div>
-          <span className={`font-mono text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Real-Time Responses</span>
         </div>
 
-        {/* Chat Message Stream */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+        {/* Chat Stream */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm custom-scrollbar">
           {messages.map((m) => {
             const isBot = m.role === 'assistant';
             return (
               <div key={m.id} className={`flex gap-3 ${isBot ? 'justify-start' : 'justify-end'}`}>
-                {isBot && <CamelliaAvatar size={26} className="mt-0.5" />}
-                
-                <div className={`max-w-[85%] space-y-2`}>
+                {isBot && <CamelliaAvatar size={28} className="mt-0.5" />}
+
+                <div className="max-w-[85%] space-y-2">
                   <div
-                    className={`p-3.5 rounded-2xl leading-relaxed whitespace-pre-wrap ${
+                    className={`p-3.5 rounded-[16px] leading-relaxed whitespace-pre-wrap text-sm ${
                       isBot
-                        ? isDark
-                          ? 'bg-[#152033] border border-pink-500/20 text-slate-100'
-                          : 'bg-pink-50/60 border border-pink-200 text-slate-900'
-                        : 'bg-cyan-500 text-slate-950 font-medium'
+                        ? 'bg-[var(--color-surface-2)] border border-[var(--color-line)] text-[var(--color-ink)]'
+                        : 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-medium'
                     }`}
                   >
                     {m.text}
@@ -207,37 +189,37 @@ export const CamelliaModal: React.FC = () => {
 
                   {/* Recommendation Card */}
                   {m.recommendedServiceId && (
-                    <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
-                      isDark ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300' : 'border-cyan-300 bg-cyan-50 text-cyan-900'
-                    }`}>
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-cyan-500 block">Recommended Catalog Service</span>
-                        <span className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{m.recommendedServiceId}</span>
+                    <div className="p-3.5 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/5 dark:bg-[#2CC4CF]/10 flex items-center justify-between gap-3 text-sm">
+                      <div className="min-w-0">
+                        <span className="text-xs font-medium text-[#0E7C86] dark:text-[#2CC4CF] block">
+                          Recommended service
+                        </span>
+                        <span className="font-semibold text-[var(--color-ink)] truncate block">
+                          {services.find((s) => s.id === m.recommendedServiceId || s.serviceId === m.recommendedServiceId)?.name || m.recommendedServiceId}
+                        </span>
                       </div>
                       <Link
                         to={`/request/${m.recommendedServiceId}`}
                         onClick={closeConcierge}
-                        className="py-1 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1 transition-colors shrink-0"
+                        className="mrs-btn min-h-[44px] px-4 rounded-[12px] bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-semibold text-xs flex items-center gap-1.5 shrink-0"
                       >
                         <span>Start Order</span>
-                        <ArrowRight className="w-3 h-3" />
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   )}
 
-                  {/* Owner Direct Handoff Link */}
+                  {/* Owner Direct Handoff */}
                   {m.handoffToOwner && (
-                    <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
-                      isDark ? 'border-amber-500/30 bg-amber-500/10 text-amber-300' : 'border-amber-300 bg-amber-50 text-amber-900'
-                    }`}>
-                      <span>Speak with the owner immediately:</span>
+                    <div className="p-3 rounded-[12px] border border-[#F5A524]/40 bg-[#F5A524]/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-ink)]">
+                      <span>Speak with the owner directly:</span>
                       <a
                         href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-bold underline text-amber-500 shrink-0"
+                        className="font-semibold underline text-[#0E7C86] dark:text-[#2CC4CF] shrink-0"
                       >
-                        WhatsApp Desk
+                        Message on WhatsApp
                       </a>
                     </div>
                   )}
@@ -247,9 +229,9 @@ export const CamelliaModal: React.FC = () => {
           })}
 
           {loading && (
-            <div className="flex gap-3 items-center text-xs text-pink-500">
+            <div className="flex gap-2.5 items-center text-xs text-[#6D4AE8] dark:text-[#A78BFA]">
               <CamelliaAvatar size={24} className="animate-spin" />
-              <span className="font-mono text-[11px]">Camellia is working…</span>
+              <span>Camellia is writing a reply...</span>
             </div>
           )}
 
@@ -257,22 +239,19 @@ export const CamelliaModal: React.FC = () => {
         </div>
 
         {/* Input Bar */}
-        <form onSubmit={handleSend} className={`p-3 border-t flex items-center gap-2 ${
-          isDark ? 'border-slate-800 bg-slate-900/60' : 'border-slate-200 bg-slate-50'
-        }`}>
+        <form onSubmit={handleSend} className="p-3.5 border-t border-[var(--color-line)] bg-[var(--color-surface-2)] flex items-center gap-2">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Camellia about services, pricing, or technical scopes..."
-            className={`flex-1 min-w-0 p-2.5 rounded-xl border text-xs focus:outline-none focus:border-pink-500 font-sans ${
-              isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-            }`}
+            placeholder="Ask Camellia about services, pricing, or setup..."
+            className="flex-1 min-w-0 min-h-[48px] px-3.5 py-2.5 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-2)] focus:outline-none focus:border-[#6D4AE8] dark:focus:border-[#A78BFA]"
           />
           <button
             type="submit"
             disabled={!input.trim() || loading}
-            className="p-2.5 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-40 text-slate-950 font-bold transition-colors shrink-0"
+            className="min-h-[48px] min-w-[48px] px-4 rounded-[12px] bg-[#6D4AE8] dark:bg-[#A78BFA] hover:opacity-90 disabled:opacity-40 text-white dark:text-[#0A0F1A] font-semibold flex items-center justify-center transition-opacity shrink-0"
+            aria-label="Send message to Camellia"
           >
             <Send className="w-4 h-4" />
           </button>

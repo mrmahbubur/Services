@@ -5,10 +5,10 @@ import {
   Send,
   CheckCircle2,
 } from 'lucide-react';
+import { CamelliaAvatar } from '../services/camelliaService';
 
 export const IptvSupportAssistant: React.FC = () => {
-  const { settings, showToast, theme } = useApp();
-  const isDark = theme === 'dark';
+  const { settings, showToast } = useApp();
 
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<
@@ -16,7 +16,7 @@ export const IptvSupportAssistant: React.FC = () => {
   >([
     {
       sender: 'bot',
-      text: "Hello! I'm Camellia, M R S's AI assistant. Ask any question about IPTV player setup (Smarters Pro, TiviMate, Apple TV, FireStick) or billing, and I will query the live concierge backend.",
+      text: "Hello! I'm Camellia, M R S's AI assistant. Ask any question about IPTV player setup (Smarters Pro, TiviMate, Apple TV, FireStick) or billing, and I will query the live backend.\n— Camellia, M R S AI assistant",
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -76,57 +76,51 @@ export const IptvSupportAssistant: React.FC = () => {
   };
 
   return (
-    <div
-      className={`p-4 sm:p-6 rounded-2xl border space-y-4 flex flex-col h-[65dvh] min-h-[380px] max-h-[540px] ${
-        isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
-      }`}
-    >
-      <div className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-cyan-500/10 text-cyan-500 flex items-center justify-center shrink-0">
-            <Bot className="w-4 h-4" />
-          </div>
+    <div className="mrs-card p-5 sm:p-6 space-y-4 flex flex-col h-[520px] max-h-[70dvh]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-line)]">
+        <div className="flex items-center gap-3">
+          <CamelliaAvatar size={34} />
           <div>
-            <h4 className={`font-heading font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>IPTV Setup & Troubleshooting Concierge</h4>
-            <p className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Live Camellia AI Assistant · Grounded Catalog & KB</p>
+            <h4 className="font-heading font-bold text-base text-[var(--color-ink)]">
+              IPTV Setup & Troubleshooting Assistant
+            </h4>
+            <p className="text-xs text-[var(--color-ink-2)]">
+              Camellia AI · Grounded Catalog & Player Guides
+            </p>
           </div>
         </div>
-        <span className="text-[10px] font-mono text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/30 font-semibold">
+        <span className="text-xs font-semibold text-[#6D4AE8] dark:text-[#A78BFA] bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/15 px-3 py-1 rounded-[10px] border border-[#6D4AE8]/25 dark:border-[#A78BFA]/30">
           Camellia · AI
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-3 pr-1 text-xs">
+      <div className="flex-1 overflow-y-auto space-y-3 pr-1 text-sm custom-scrollbar">
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}>
             <div
-              className={`max-w-[88%] p-3.5 rounded-xl border leading-relaxed ${
+              className={`max-w-[88%] p-3.5 rounded-[14px] border leading-relaxed ${
                 m.sender === 'user'
-                  ? 'bg-cyan-500 text-slate-950 font-medium border-cyan-400 rounded-br-none'
-                  : isDark
-                  ? 'bg-slate-900 border-slate-800 text-slate-200 rounded-bl-none'
-                  : 'bg-slate-100 border-slate-200 text-slate-800 rounded-bl-none'
+                  ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-medium border-transparent'
+                  : 'bg-[var(--color-surface-2)] border-[var(--color-line)] text-[var(--color-ink)]'
               }`}
             >
               <p className="whitespace-pre-wrap">{m.text}</p>
               {m.escalated && (
-                <div className={`mt-2.5 p-2 rounded-lg border text-[11px] font-mono flex items-center gap-1.5 ${
-                  isDark ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-300 text-cyan-800'
-                }`}>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-                  <span>Direct Owner Desk: {settings.whatsappNumber}</span>
+                <div className="mt-2.5 p-2.5 rounded-[10px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-xs flex items-center gap-2 text-[#0E7C86] dark:text-[#2CC4CF] font-medium">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Direct Owner WhatsApp: {settings.whatsappNumber}</span>
                 </div>
               )}
             </div>
-            <span className="text-[10px] text-slate-500 mt-1 px-1">
+            <span className="text-xs text-[var(--color-ink-2)] mt-1 px-1">
               {m.sender === 'user' ? 'You' : 'Camellia · AI assistant'}
             </span>
           </div>
         ))}
         {loading && (
-          <div className="flex items-center gap-1.5 text-slate-500 text-xs italic">
-            <Bot className="w-3.5 h-3.5 text-cyan-500" />
-            <span>Camellia is querying live IPTV setup guidance...</span>
+          <div className="flex items-center gap-2 text-[var(--color-ink-2)] text-xs">
+            <Bot className="w-4 h-4 text-[#6D4AE8] dark:text-[#A78BFA]" aria-hidden="true" />
+            <span>Camellia is preparing IPTV setup guidance...</span>
           </div>
         )}
       </div>
@@ -136,23 +130,21 @@ export const IptvSupportAssistant: React.FC = () => {
           e.preventDefault();
           handleSend();
         }}
-        className={`pt-3 border-t flex items-center gap-2 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}
+        className="pt-3 border-t border-[var(--color-line)] flex items-center gap-2"
       >
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about Smarters Pro, FireStick, buffering, or activation..."
-          className={`flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-xs border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-            isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-          }`}
+          className="flex-1 min-w-0 min-h-[48px] rounded-[12px] px-3.5 py-2.5 text-sm border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] placeholder:text-[var(--color-ink-2)] focus:outline-none focus:border-[#0E7C86] dark:focus:border-[#2CC4CF]"
         />
         <button
           type="submit"
           disabled={!input.trim() || loading}
-          className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 font-bold text-xs flex items-center gap-1 transition-colors shrink-0"
+          className="mrs-btn min-h-[48px] px-5 bg-[#0E7C86] dark:bg-[#2CC4CF] hover:bg-[#0B656D] dark:hover:bg-[#38D2DD] disabled:opacity-40 text-white dark:text-[#0A0F1A] font-semibold text-sm flex items-center gap-1.5 shrink-0"
         >
-          <Send className="w-3.5 h-3.5" />
+          <Send className="w-4 h-4" />
           <span>Ask</span>
         </button>
       </form>

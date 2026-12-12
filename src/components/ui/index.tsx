@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 
-// Shared Button enforcing min 44px touch targets and 10px control radius
+// Shared Button enforcing min 44px touch targets and 12px control radius
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
@@ -28,20 +28,20 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   const variantStyles: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary:
-      'bg-[#22D3EE] hover:bg-[#06B6D4] text-[#0B1220] font-semibold border border-transparent',
+      'bg-[#0E7C86] hover:bg-[#0B656D] dark:bg-[#2CC4CF] dark:hover:bg-[#38D2DD] text-white dark:text-[#0A0F1A] font-semibold border border-transparent',
     secondary:
-      'bg-[var(--color-elevated)] hover:opacity-90 text-[var(--color-text)] font-semibold border border-[var(--color-border)]',
+      'bg-[#EEF2F6] hover:opacity-90 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] font-semibold border border-[#E2E8F0] dark:border-[#1F2A3D]',
     outline:
-      'bg-transparent hover:bg-[var(--color-elevated)] text-[var(--color-text)] font-medium border border-[var(--color-border)]',
+      'bg-transparent hover:bg-[#EEF2F6] dark:hover:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] font-medium border border-[#E2E8F0] dark:border-[#1F2A3D]',
     danger:
-      'bg-[#FB7185]/15 hover:bg-[#FB7185]/25 text-[#FB7185] font-semibold border border-[#FB7185]/40',
+      'bg-[#B91C1C]/10 hover:bg-[#B91C1C]/20 dark:bg-[#FB7185]/15 dark:hover:bg-[#FB7185]/25 text-[#B91C1C] dark:text-[#FB7185] font-semibold border border-[#B91C1C]/35 dark:border-[#FB7185]/40',
     ghost:
-      'bg-transparent hover:bg-[var(--color-elevated)] text-[var(--color-muted)] hover:text-[var(--color-text)] border border-transparent',
+      'bg-transparent hover:bg-[#EEF2F6] dark:hover:bg-[#172033] text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7] border border-transparent',
   };
 
   const sizeStyles: Record<NonNullable<ButtonProps['size']>, string> = {
-    sm: 'min-h-[40px] px-3 py-2 text-xs',
-    md: 'min-h-[44px] px-4 py-2.5 text-sm',
+    sm: 'min-h-[44px] px-3.5 py-2 text-xs',
+    md: 'min-h-[48px] px-4 py-2.5 text-sm',
     lg: 'min-h-[48px] px-5 py-3 text-sm',
   };
 
@@ -80,27 +80,27 @@ export const Input: React.FC<InputProps> = ({
       {label && (
         <label
           htmlFor={fieldId}
-          className="block text-sm font-medium text-[var(--color-text)]"
+          className="block text-sm font-medium text-[#0F172A] dark:text-[#E8EEF7]"
         >
           {label}
         </label>
       )}
       <input
         id={fieldId}
-        className={`mrs-control w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[var(--color-elevated)] text-[var(--color-text)] border ${
-          error ? 'border-[var(--color-danger)]' : 'border-[var(--color-border)]'
-        } placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)] ${
+        className={`mrs-control w-full min-h-[48px] px-3.5 py-2.5 text-sm bg-[#EEF2F6]/60 dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] border ${
+          error ? 'border-[#B91C1C] dark:border-[#FB7185]' : 'border-[#E2E8F0] dark:border-[#1F2A3D]'
+        } placeholder:text-[#475569] dark:placeholder:text-[#9AA7BD] focus:border-[#0E7C86] dark:focus:border-[#2CC4CF] ${
           mono ? 'font-mono' : ''
         } ${className}`}
         {...props}
       />
       {error && (
-        <p className="text-xs text-[var(--color-danger)] flex items-center gap-1.5" role="alert">
+        <p className="text-xs text-[#B91C1C] dark:text-[#FB7185] flex items-center gap-1.5" role="alert">
           <XCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{error}</span>
         </p>
       )}
-      {!error && hint && <p className="text-xs text-[var(--color-muted)]">{hint}</p>}
+      {!error && hint && <p className="text-xs text-[#475569] dark:text-[#9AA7BD]">{hint}</p>}
     </div>
   );
 };
@@ -117,8 +117,8 @@ export const Card: React.FC<CardProps> = ({
   ...props
 }) => (
   <div
-    className={`mrs-card p-5 sm:p-6 text-[var(--color-text)] ${
-      elevated ? 'bg-[var(--color-elevated)]' : 'bg-[var(--color-surface)]'
+    className={`mrs-card p-5 sm:p-6 text-[#0F172A] dark:text-[#E8EEF7] ${
+      elevated ? 'bg-[#EEF2F6] dark:bg-[#172033]' : 'bg-[#FFFFFF] dark:bg-[#111827]'
     } ${className}`}
     {...props}
   >
@@ -138,23 +138,23 @@ export interface BadgeProps {
 export const Badge: React.FC<BadgeProps> = ({ tone = 'neutral', label, className = '' }) => {
   const toneMap: Record<BadgeTone, { cls: string; Icon: React.FC<{ className?: string }> }> = {
     success: {
-      cls: 'bg-[#34D399]/10 text-[var(--color-success)] border-[#34D399]/35',
+      cls: 'bg-[#15803D]/10 dark:bg-[#34D399]/10 text-[#15803D] dark:text-[#34D399] border-[#15803D]/30 dark:border-[#34D399]/35',
       Icon: CheckCircle2,
     },
     warning: {
-      cls: 'bg-[#F59E0B]/10 text-[var(--color-warning)] border-[#F59E0B]/35',
+      cls: 'bg-[#F5A524]/15 dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#F5B544] border-[#F5A524]/40 dark:border-[#F59E0B]/35',
       Icon: AlertTriangle,
     },
     danger: {
-      cls: 'bg-[#FB7185]/10 text-[var(--color-danger)] border-[#FB7185]/35',
+      cls: 'bg-[#B91C1C]/10 dark:bg-[#FB7185]/10 text-[#B91C1C] dark:text-[#FB7185] border-[#B91C1C]/30 dark:border-[#FB7185]/35',
       Icon: XCircle,
     },
     info: {
-      cls: 'bg-[#22D3EE]/10 text-[var(--color-accent)] border-[#22D3EE]/35',
+      cls: 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-[#0E7C86] dark:text-[#2CC4CF] border-[#0E7C86]/30 dark:border-[#2CC4CF]/35',
       Icon: Info,
     },
     neutral: {
-      cls: 'bg-[var(--color-elevated)] text-[var(--color-muted)] border-[var(--color-border)]',
+      cls: 'bg-[#EEF2F6] dark:bg-[#172033] text-[#475569] dark:text-[#9AA7BD] border-[#E2E8F0] dark:border-[#1F2A3D]',
       Icon: Clock,
     },
   };
@@ -183,12 +183,12 @@ export const StatusStepper: React.FC<{ steps: StatusStepperStep[] }> = ({ steps 
     {steps.map((s, idx) => {
       const cls =
         s.state === 'done'
-          ? 'bg-[#34D399]/10 border-[#34D399]/35 text-[var(--color-success)]'
+          ? 'bg-[#15803D]/10 dark:bg-[#34D399]/10 border-[#15803D]/30 dark:border-[#34D399]/35 text-[#15803D] dark:text-[#34D399]'
           : s.state === 'active'
-          ? 'bg-[#22D3EE]/10 border-[#22D3EE]/45 text-[var(--color-accent)]'
+          ? 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 border-[#0E7C86]/40 dark:border-[#2CC4CF]/45 text-[#0E7C86] dark:text-[#2CC4CF]'
           : s.state === 'error'
-          ? 'bg-[#FB7185]/10 border-[#FB7185]/40 text-[var(--color-danger)]'
-          : 'bg-[var(--color-elevated)] border-[var(--color-border)] text-[var(--color-muted)]';
+          ? 'bg-[#B91C1C]/10 dark:bg-[#FB7185]/10 border-[#B91C1C]/35 dark:border-[#FB7185]/40 text-[#B91C1C] dark:text-[#FB7185]'
+          : 'bg-[#EEF2F6] dark:bg-[#172033] border-[#E2E8F0] dark:border-[#1F2A3D] text-[#475569] dark:text-[#9AA7BD]';
       return (
         <li
           key={s.key}
@@ -241,7 +241,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -251,12 +251,12 @@ export const Modal: React.FC<ModalProps> = ({
         className={`mrs-card w-full ${maxWidthClass} max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--color-border)]">
-          <h3 className="font-heading font-bold text-base text-[var(--color-text)]">{title}</h3>
+        <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+          <h3 className="font-heading font-bold text-base text-[#0F172A] dark:text-[#E8EEF7]">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] rounded-[10px] flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-elevated)]"
+            className="min-h-[44px] min-w-[44px] rounded-[12px] flex items-center justify-center text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033]"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -277,7 +277,7 @@ export interface TableProps {
 export const Table: React.FC<TableProps> = ({ headers, children }) => (
   <div className="mrs-card overflow-x-auto">
     <table className="w-full text-sm text-left">
-      <thead className="border-b border-[var(--color-border)] text-xs font-mono text-[var(--color-muted)]">
+      <thead className="border-b border-[#E2E8F0] dark:border-[#1F2A3D] text-xs font-medium text-[#475569] dark:text-[#9AA7BD]">
         <tr>
           {headers.map((h) => (
             <th key={h} className="px-4 py-3 font-semibold whitespace-nowrap">
@@ -286,7 +286,7 @@ export const Table: React.FC<TableProps> = ({ headers, children }) => (
           ))}
         </tr>
       </thead>
-      <tbody className="divide-y divide-[var(--color-border)] tabular-nums">{children}</tbody>
+      <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1F2A3D] tabular-nums">{children}</tbody>
     </table>
   </div>
 );
@@ -306,19 +306,19 @@ export const StateDisplay: React.FC<StateDisplayProps> = ({
   action,
 }) => {
   const map = {
-    loading: { Icon: Loader2, iconCls: 'text-[var(--color-accent)] animate-spin' },
-    empty: { Icon: Inbox, iconCls: 'text-[var(--color-muted)]' },
-    error: { Icon: XCircle, iconCls: 'text-[var(--color-danger)]' },
-    success: { Icon: CheckCircle2, iconCls: 'text-[var(--color-success)]' },
+    loading: { Icon: Loader2, iconCls: 'text-[#0E7C86] dark:text-[#2CC4CF] animate-spin' },
+    empty: { Icon: Inbox, iconCls: 'text-[#475569] dark:text-[#9AA7BD]' },
+    error: { Icon: XCircle, iconCls: 'text-[#B91C1C] dark:text-[#FB7185]' },
+    success: { Icon: CheckCircle2, iconCls: 'text-[#15803D] dark:text-[#34D399]' },
   };
   const { Icon, iconCls } = map[type];
 
   return (
     <div className="mrs-card p-8 text-center space-y-3">
       <Icon className={`w-8 h-8 mx-auto ${iconCls}`} aria-hidden="true" />
-      <h4 className="font-heading font-bold text-base text-[var(--color-text)]">{title}</h4>
+      <h4 className="font-heading font-bold text-base text-[#0F172A] dark:text-[#E8EEF7]">{title}</h4>
       {description && (
-        <p className="text-sm text-[var(--color-muted)] max-w-md mx-auto">{description}</p>
+        <p className="text-sm text-[#475569] dark:text-[#9AA7BD] max-w-md mx-auto">{description}</p>
       )}
       {action && <div className="pt-2 flex justify-center">{action}</div>}
     </div>

@@ -5,8 +5,7 @@ import { useApp } from '../context/AppContext';
 
 export const MobileBottomNav: React.FC = () => {
   const location = useLocation();
-  const { t, theme } = useApp();
-  const isDark = theme === 'dark';
+  const { t } = useApp();
 
   const items = [
     { path: '/', label: t.nav.home, Icon: Home },
@@ -18,14 +17,10 @@ export const MobileBottomNav: React.FC = () => {
 
   return (
     <nav
-      aria-label="Mobile navigation"
-      className={`md:hidden fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur-md ${
-        isDark
-          ? 'bg-[#0B1220]/95 border-[#22314D] text-[#8FA3C0]'
-          : 'bg-[#FFFFFF]/95 border-[#CBD5E1] text-[#475569]'
-      }`}
+      aria-label="Mobile bottom navigation"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF]/95 dark:bg-[#111827]/95 backdrop-blur-md text-[#475569] dark:text-[#9AA7BD]"
     >
-      <div className="grid grid-cols-5 h-14 max-w-full">
+      <div className="grid grid-cols-5 h-full max-w-full">
         {items.map(({ path, label, Icon }) => {
           const active =
             path === '/'
@@ -36,15 +31,19 @@ export const MobileBottomNav: React.FC = () => {
             <Link
               key={path}
               to={path}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-1 text-xs font-medium whitespace-nowrap transition-colors relative ${
                 active
-                  ? isDark
-                    ? 'text-[#22D3EE]'
-                    : 'text-[#0E7490]'
-                  : 'hover:text-[var(--color-text)]'
+                  ? 'text-[#0E7C86] dark:text-[#2CC4CF] font-semibold'
+                  : 'hover:text-[#0F172A] dark:hover:text-[#E8EEF7]'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#0E7C86] dark:bg-[#2CC4CF]"
+                />
+              )}
+              <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span className="truncate max-w-[68px]">{label}</span>
             </Link>
           );

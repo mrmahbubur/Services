@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -12,6 +12,8 @@ import {
   SlidersHorizontal,
   Wrench,
   BookOpen,
+  ChevronDown,
+  ShieldCheck,
 } from 'lucide-react';
 import { CamelliaAvatar } from '../services/camelliaService';
 import { BrandLogo } from './BrandLogo';
@@ -33,174 +35,173 @@ export const Navbar: React.FC = () => {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
   const isDark = theme === 'dark';
-  const isActive = (path: string) => location.pathname === path;
+  const activeCount = services.filter((s) => s.active).length;
+  const isActive = (path: string) =>
+    path === '/'
+      ? location.pathname === '/'
+      : location.pathname === path || location.pathname.startsWith(`${path}/`);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setMoreMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const navLinkClass = (active: boolean) =>
+    `whitespace-nowrap shrink-0 px-2.5 py-2 rounded-[10px] text-sm font-medium transition-colors ${
+      active
+        ? 'text-[#0E7C86] dark:text-[#2CC4CF] bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 font-semibold'
+        : 'text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033]'
+    }`;
 
   return (
-    <header
-      className={`sticky top-0 z-40 border-b backdrop-blur-md transition-colors ${
-        isDark
-          ? 'bg-[#0B1220]/90 border-[#22314D] text-[#E6EDF7]'
-          : 'bg-[#FFFFFF]/90 border-[#CBD5E1] text-[#0B1220]'
-      }`}
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Official Brand SVG from /public/brand/logo/ */}
+    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF]/95 dark:bg-[#0A0F1A]/95 backdrop-blur-md text-[#0F172A] dark:text-[#E8EEF7] transition-colors">
+      <div className="mrs-container h-16 lg:h-[72px] flex items-center justify-between gap-3">
+        {/* Left: Wordmark "MRS" + "Ops" */}
         <Link
           to="/"
-          className="inline-flex items-center shrink-0 min-h-[44px]"
+          className="inline-flex items-center shrink-0 min-h-[44px] pr-1"
           aria-label="M R S Home"
         >
-          <BrandLogo size="sm" />
+          <BrandLogo variant="wordmark" size="sm" />
         </Link>
 
-        {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
-          <Link
-            to="/"
-            className={`whitespace-nowrap shrink-0 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
+        {/* Desktop Nav (>=1024px) */}
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 min-w-0">
+          <Link to="/" className={navLinkClass(isActive('/'))}>
             {t.nav.home}
           </Link>
-          <Link
-            to="/services"
-            className={`whitespace-nowrap shrink-0 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/services') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            {t.nav.services} ({services.filter((s) => s.active).length})
+          <Link to="/services" className={navLinkClass(isActive('/services'))}>
+            {t.nav.services} ({activeCount})
           </Link>
-          <Link
-            to="/tools"
-            className={`whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/tools') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            <Wrench className="w-3.5 h-3.5 text-pink-400" aria-hidden="true" />
+          <Link to="/tools" className={`${navLinkClass(isActive('/tools'))} inline-flex items-center gap-1.5`}>
+            <Wrench className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{t.nav.tools}</span>
           </Link>
-          <Link
-            to="/portal"
-            className={`whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/portal') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            <Key className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-            <span>{t.nav.workspace}</span>
-          </Link>
-          <Link
-            to="/iptv"
-            className={`whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/iptv') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            <Tv className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+          <Link to="/iptv" className={`${navLinkClass(isActive('/iptv'))} inline-flex items-center gap-1.5`}>
+            <Tv className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{t.nav.iptv}</span>
           </Link>
-          <Link
-            to="/guides"
-            className={`whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors hover:text-[var(--color-accent)] ${
-              location.pathname.startsWith('/guides') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+
+          {/* Show Guides, About & Contact, FAQ inline at 1280px+ (xl) and in "More" at 1024–1279px */}
+          <Link to="/guides" className={`hidden xl:inline-flex items-center gap-1.5 ${navLinkClass(isActive('/guides'))}`}>
+            <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{t.nav.guides}</span>
           </Link>
-          <Link
-            to="/about"
-            className={`whitespace-nowrap shrink-0 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/about') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
+          <Link to="/about" className={`hidden xl:inline-flex ${navLinkClass(isActive('/about') || isActive('/contact'))}`}>
             {t.nav.about}
           </Link>
-          <Link
-            to="/faq"
-            className={`whitespace-nowrap shrink-0 transition-colors hover:text-[var(--color-accent)] ${
-              isActive('/faq') ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-muted)]'
-            }`}
-          >
+          <Link to="/faq" className={`hidden xl:inline-flex ${navLinkClass(isActive('/faq'))}`}>
             {t.nav.faq}
           </Link>
+
+          {/* "More" overflow dropdown (visible at 1024–1279px, or when Status/Admin access needed) */}
+          <div className="relative xl:hidden" ref={moreRef}>
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
+              aria-expanded={moreMenuOpen}
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[10px] text-sm font-medium text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033] whitespace-nowrap"
+            >
+              <span>{language === 'bn' ? 'আরও' : 'More'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {moreMenuOpen && (
+              <div className="absolute left-0 mt-2 w-52 rounded-2xl border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] shadow-lg p-1.5 space-y-0.5 z-50">
+                <Link
+                  to="/guides"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-[#0F172A] dark:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033]"
+                >
+                  <BookOpen className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" />
+                  <span>{t.nav.guides}</span>
+                </Link>
+                <Link
+                  to="/about"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-[#0F172A] dark:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033]"
+                >
+                  <span>{t.nav.about}</span>
+                </Link>
+                <Link
+                  to="/faq"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-[#0F172A] dark:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033]"
+                >
+                  <span>{t.nav.faq}</span>
+                </Link>
+                <Link
+                  to="/status"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-[#0F172A] dark:text-[#E8EEF7] hover:bg-[#EEF2F6] dark:hover:bg-[#172033]"
+                >
+                  <span>{t.nav.status}</span>
+                </Link>
+              </div>
+            )}
+          </div>
         </nav>
 
-        {/* Right Action Controls */}
+        {/* Right Controls */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Camellia Quick Trigger */}
-          <button
-            type="button"
-            onClick={() => openConcierge()}
-            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] border border-pink-500/40 bg-pink-500/10 text-pink-300 hover:bg-pink-500/20 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-            title="Ask Camellia (AI Assistant)"
-          >
-            <CamelliaAvatar size={18} />
-            <span>{t.askAi}</span>
-          </button>
-
-          {/* Currency Switcher */}
+          {/* Currency Switcher (Visible on both Mobile & Desktop per spec) */}
           <button
             type="button"
             onClick={toggleCurrency}
-            className={`hidden sm:inline-flex items-center px-2.5 py-1.5 min-h-[40px] rounded-[10px] text-xs font-mono font-bold border transition-colors whitespace-nowrap shrink-0 ${
-              isDark
-                ? 'bg-[#16233B] border-[#22314D] text-[#E6EDF7] hover:border-[#22D3EE]'
-                : 'bg-[#EEF2F9] border-[#CBD5E1] text-[#0B1220] hover:border-[#0E7490]'
-            }`}
-            title="Toggle Currency (USD / BDT)"
+            className="inline-flex items-center justify-center px-3 min-h-[44px] rounded-[12px] text-xs font-semibold border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] transition-colors whitespace-nowrap shrink-0 tabular-nums"
+            title="Toggle Currency (BDT / USD)"
+            aria-label={`Switch currency, currently ${currency}`}
           >
             {currency === 'USD' ? '$ USD' : '৳ BDT'}
           </button>
 
-          {/* Language Switcher (EN / BN) */}
+          {/* Desktop-only utility buttons */}
           <button
             type="button"
             onClick={toggleLanguage}
-            className={`hidden sm:inline-flex items-center px-2.5 py-1.5 min-h-[40px] rounded-[10px] text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
-              isDark
-                ? 'bg-[#16233B] border-[#22314D] text-[#E6EDF7] hover:border-[#22D3EE]'
-                : 'bg-[#EEF2F9] border-[#CBD5E1] text-[#0B1220] hover:border-[#0E7490]'
-            }`}
+            className="hidden lg:inline-flex items-center justify-center px-3 min-h-[44px] rounded-[12px] text-xs font-semibold border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] transition-colors whitespace-nowrap shrink-0"
             title="Toggle Language (English / বাংলা)"
           >
             {language === 'en' ? 'EN' : 'বাং'}
           </button>
 
-          {/* Theme Switcher */}
           <button
             type="button"
             onClick={toggleTheme}
-            className={`min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] inline-flex items-center justify-center rounded-[10px] border transition-colors shrink-0 ${
-              isDark
-                ? 'bg-[#16233B] border-[#22314D] text-[#E6EDF7] hover:border-[#22D3EE]'
-                : 'bg-[#EEF2F9] border-[#CBD5E1] text-[#0B1220] hover:border-[#0E7490]'
-            }`}
-            aria-label="Toggle Dark / Light Theme"
-            title="Toggle Dark / Light Theme"
+            className="hidden lg:inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] transition-colors shrink-0"
+            aria-label="Toggle Light / Dark Theme"
+            title="Toggle Light / Dark Theme"
           >
-            {isDark ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[#0B1220]" />}
+            {isDark ? <Sun className="w-4 h-4 text-[#F5B544]" /> : <Moon className="w-4 h-4 text-[#0F172A]" />}
           </button>
 
-          {/* Admin Desk Link when Signed In */}
           {isAdmin && (
             <Link
               to="/admin"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] bg-[#34D399]/10 border border-[#34D399]/35 text-[var(--color-success)] text-xs font-bold hover:bg-[#34D399]/20 transition-colors whitespace-nowrap shrink-0"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-[12px] bg-[#15803D]/10 dark:bg-[#34D399]/10 border border-[#15803D]/30 dark:border-[#34D399]/30 text-[#15803D] dark:text-[#34D399] text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{t.nav.admin}</span>
+              <span>{t.nav.admin}</span>
             </Link>
           )}
 
-          {/* Client Portal CTA */}
+          {/* Client Portal Desktop CTA */}
           {currentClient ? (
-            <div className="hidden sm:flex items-center gap-1.5">
+            <div className="hidden lg:flex items-center gap-1.5">
               <Link
                 to="/portal"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-[10px] bg-[#22D3EE]/10 border border-[#22D3EE]/40 text-[var(--color-accent)] hover:bg-[#22D3EE]/20 text-xs font-bold font-mono transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-[12px] bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/15 border border-[#0E7C86]/35 dark:border-[#2CC4CF]/40 text-[#0E7C86] dark:text-[#2CC4CF] font-semibold font-mono text-xs whitespace-nowrap shrink-0"
               >
                 <Key className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{currentClient.clientId}</span>
@@ -208,196 +209,101 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={logoutClient}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[10px] border border-[var(--color-border)] hover:text-[var(--color-danger)] text-[var(--color-muted)]"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] text-[#475569] dark:text-[#9AA7BD] hover:text-[#B91C1C] dark:hover:text-[#FB7185] transition-colors"
                 title="Log Out Client"
                 aria-label="Log Out Client"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <Link
               to="/portal"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-[10px] bg-[#22D3EE] hover:bg-[#06B6D4] text-[#0B1220] font-bold text-xs transition-colors whitespace-nowrap shrink-0"
+              className="hidden lg:inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-[12px] bg-[#0E7C86] hover:bg-[#0B656D] dark:bg-[#2CC4CF] dark:hover:bg-[#38D2DD] text-white dark:text-[#0A0F1A] font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
             >
-              <Key className="w-3.5 h-3.5" aria-hidden="true" />
+              <Key className="w-4 h-4" aria-hidden="true" />
               <span>{t.clientPortal}</span>
             </Link>
           )}
 
-          {/* Mobile Menu Hamburger Toggle (min 44x44px) */}
+          {/* Mobile Menu Button (<1024px) */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
-            className={`md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[10px] border transition-colors ${
-              isDark ? 'border-[#22314D] text-[#E6EDF7]' : 'border-[#CBD5E1] text-[#0B1220]'
-            }`}
+            className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] transition-colors"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer (360px+ friendly & scrollable) */}
+      {/* Mobile Drawer (<1024px) */}
       {mobileMenuOpen && (
-        <div
-          className={`md:hidden border-b p-4 space-y-3 transition-colors max-h-[calc(100dvh-4rem)] overflow-y-auto ${
-            isDark ? 'bg-[#0B1220] border-[#22314D]' : 'bg-[#FFFFFF] border-[#CBD5E1]'
-          }`}
-        >
-          <div className="grid grid-cols-2 gap-2 text-xs font-medium">
-            <Link
-              to="/"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.home}
-            </Link>
-            <Link
-              to="/services"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/services')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.services} ({services.filter((s) => s.active).length})
-            </Link>
-            <Link
-              to="/portal"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center gap-2 ${
-                isActive('/portal')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              <Key className="w-4 h-4 shrink-0 text-[var(--color-accent)]" />
-              <span>{t.clientPortal}</span>
-            </Link>
-            <Link
-              to="/payment"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/payment')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.pay}
-            </Link>
-            <Link
-              to="/iptv"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/iptv')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              M R S {t.nav.iptv}
-            </Link>
-            <Link
-              to="/tools"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center gap-1.5 ${
-                isActive('/tools')
-                  ? 'border-pink-500/50 bg-pink-500/10 text-pink-400 font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              <Wrench className="w-3.5 h-3.5 text-pink-400 shrink-0" />
-              <span>{t.nav.tools}</span>
-            </Link>
-            <Link
-              to="/guides"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center gap-1.5 ${
-                location.pathname.startsWith('/guides')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
-              <span>{t.nav.guides}</span>
-            </Link>
-            <Link
-              to="/about"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/about')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.about}
-            </Link>
-            <Link
-              to="/faq"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/faq')
-                  ? 'border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.faq}
-            </Link>
-            <Link
-              to="/status"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/status')
-                  ? 'border-[#34D399]/50 bg-[#34D399]/10 text-[var(--color-success)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.status}
-            </Link>
-            <Link
-              to="/admin"
-              onClick={() => setMobileMenuOpen(false)}
-              className={`p-2.5 rounded-[10px] border min-h-[44px] flex items-center ${
-                isActive('/admin')
-                  ? 'border-[#34D399]/50 bg-[#34D399]/10 text-[var(--color-success)] font-bold'
-                  : 'border-[var(--color-border)] text-[var(--color-text)]'
-              }`}
-            >
-              {t.nav.admin}
-            </Link>
+        <div className="lg:hidden border-b border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] px-4 py-4 space-y-4 max-h-[calc(100dvh-4rem)] overflow-y-auto">
+          <div className="grid grid-cols-2 gap-2 text-sm font-medium">
+            {[
+              { to: '/tools', label: t.nav.tools },
+              { to: '/guides', label: t.nav.guides },
+              { to: '/about', label: t.nav.about },
+              { to: '/faq', label: t.nav.faq },
+              { to: '/status', label: t.nav.status },
+              { to: '/payment', label: t.nav.pay },
+              { to: '/admin', label: t.nav.admin },
+              { to: '/portal', label: currentClient ? currentClient.clientId : t.clientPortal },
+            ].map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-3 py-2.5 rounded-[12px] border min-h-[44px] flex items-center ${
+                  isActive(item.to)
+                    ? 'border-[#0E7C86] dark:border-[#2CC4CF] bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-[#0E7C86] dark:text-[#2CC4CF] font-semibold'
+                    : 'border-[#E2E8F0] dark:border-[#1F2A3D] text-[#0F172A] dark:text-[#E8EEF7]'
+                }`}
+              >
+                <span className="truncate">{item.label}</span>
+              </Link>
+            ))}
           </div>
 
-          <div className="pt-2 border-t border-[var(--color-border)] flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1F2A3D]">
+            <p className="text-xs font-medium text-[#475569] dark:text-[#9AA7BD] mb-2">
+              {t.footer.infoHeading}
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <Link to="/terms" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-[10px] bg-[#EEF2F6] dark:bg-[#172033] min-h-[44px] flex items-center">
+                {t.footer.termsLink}
+              </Link>
+              <Link to="/privacy" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-[10px] bg-[#EEF2F6] dark:bg-[#172033] min-h-[44px] flex items-center">
+                {t.footer.privacyLink}
+              </Link>
+              <Link to="/refund" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-[10px] bg-[#EEF2F6] dark:bg-[#172033] min-h-[44px] flex items-center">
+                {t.footer.refundLink}
+              </Link>
+              <Link to="/disclosure" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-[10px] bg-[#EEF2F6] dark:bg-[#172033] min-h-[44px] flex items-center">
+                {t.footer.disclosureLink}
+              </Link>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1F2A3D] flex items-center gap-2">
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-elevated)] text-xs font-semibold min-h-[44px]"
+              className="flex-1 flex items-center justify-center gap-2 px-3 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-sm font-medium min-h-[44px]"
             >
-              {isDark ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4" />}
-              <span>{isDark ? 'Dark' : 'Light'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleCurrency}
-              className="px-3 py-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-elevated)] font-mono text-xs font-bold text-[var(--color-accent)] min-h-[44px]"
-            >
-              {currency === 'USD' ? '$ USD' : '৳ BDT'}
+              {isDark ? <Sun className="w-4 h-4 text-[#F5B544]" /> : <Moon className="w-4 h-4 text-[#0F172A]" />}
+              <span>{isDark ? 'Dark Mode' : 'Light Mode'}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleLanguage}
-              className="px-3 py-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-elevated)] text-xs font-semibold min-h-[44px]"
+              className="px-4 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6] dark:bg-[#172033] text-sm font-semibold min-h-[44px]"
             >
-              {language === 'en' ? 'EN' : 'বাং'}
+              {language === 'en' ? 'EN / বাংলা' : 'বাংলা / EN'}
             </button>
           </div>
 
@@ -407,10 +313,11 @@ export const Navbar: React.FC = () => {
               setMobileMenuOpen(false);
               openConcierge();
             }}
-            className="inline-flex items-center gap-2 px-3 py-2.5 rounded-[10px] border border-pink-500/40 bg-pink-500/10 text-pink-300 text-xs font-semibold w-full justify-center min-h-[44px]"
+            className="inline-flex items-center justify-center gap-2 px-4 rounded-[12px] border border-[#6D4AE8]/40 dark:border-[#A78BFA]/40 bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/15 text-[#6D4AE8] dark:text-[#A78BFA] text-sm font-semibold w-full min-h-[48px]"
           >
             <CamelliaAvatar size={20} />
             <span>{t.askAi}</span>
+            <ShieldCheck className="w-4 h-4 opacity-75" aria-hidden="true" />
           </button>
         </div>
       )}

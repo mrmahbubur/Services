@@ -20,19 +20,19 @@ export interface BrandKitConfig {
   website: string; // "https://mrs-services.ai.studio/"
   minLogoWidthPx: number; // 120
   colors: {
-    primary: string; // #0B1220
-    secondary: string; // #111B2E
-    accent: string; // #06B6D4
-    accentCamellia: string; // #F472B6
-    backgroundLight: string; // #F8FAFC
-    backgroundDark: string; // #0B1220
-    text: string; // #E6EDF7
-    success: string; // #10B981
-    warning: string; // #F59E0B
-    error: string; // #F43F5E
+    primary: string; // #0F172A
+    secondary: string; // #111827
+    accent: string; // #0E7C86
+    accentCamellia: string; // #6D4AE8
+    backgroundLight: string; // #F6F8FA
+    backgroundDark: string; // #0A0F1A
+    text: string; // #F1F5F9
+    success: string; // #16A34A
+    warning: string; // #D97706
+    error: string; // #DC2626
   };
   typography: {
-    headings: string; // "Space Grotesk, sans-serif"
+    headings: string; // "Sora, sans-serif"
     body: string; // "Inter, sans-serif"
     fallback: string; // "Arial, Helvetica, sans-serif"
   };
@@ -45,19 +45,19 @@ export const BRAND_KIT: BrandKitConfig = {
   website: 'https://mrs-services.ai.studio/',
   minLogoWidthPx: 120,
   colors: {
-    primary: '#0B1220',
-    secondary: '#111B2E',
-    accent: '#06B6D4',
-    accentCamellia: '#F472B6',
-    backgroundLight: '#F8FAFC',
-    backgroundDark: '#0B1220',
-    text: '#E6EDF7',
-    success: '#10B981',
-    warning: '#F59E0B',
-    error: '#F43F5E',
+    primary: '#0F172A',
+    secondary: '#111827',
+    accent: '#0E7C86',
+    accentCamellia: '#6D4AE8',
+    backgroundLight: '#F6F8FA',
+    backgroundDark: '#0A0F1A',
+    text: '#F1F5F9',
+    success: '#16A34A',
+    warning: '#D97706',
+    error: '#DC2626',
   },
   typography: {
-    headings: 'Space Grotesk, sans-serif',
+    headings: 'Sora, sans-serif',
     body: 'Inter, sans-serif',
     fallback: 'Arial, Helvetica, sans-serif',
   },

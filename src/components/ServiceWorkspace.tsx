@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { ServiceItem, OrderRecord, OrderStatus, Currency } from '../types';
+import { ServiceItem, OrderStatus } from '../types';
 import { detectUserRegion, UserRegionInfo } from '../utils/geolocation';
 import {
   Sparkles,
-  Cpu,
-  Tv,
   CheckCircle2,
   Clock,
   Send,
@@ -14,11 +12,7 @@ import {
   Check,
   CreditCard,
   FileText,
-  FileCode,
-  Code,
-  Archive,
   Printer,
-  ChevronRight,
   ShieldCheck,
   Search,
   AlertTriangle,
@@ -28,7 +22,6 @@ import {
   MessageSquare,
   MapPin,
   RefreshCw,
-  ExternalLink,
 } from 'lucide-react';
 import { InvoicePrintModal } from './InvoicePrintModal';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -42,7 +35,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     services,
     currentClient,
     clientOrders,
-    clientPayments,
     clientDeliverables,
     clientInvoices,
     clientMessages,
@@ -51,12 +43,8 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     theme,
     currency,
     formatPrice,
-    convertPrice,
     settings,
     showToast,
-    createOrder,
-    deliverOrder,
-    updateOrderStatus,
     approvePreview,
     submitOrderIntake,
     confirmGuidedTask,
@@ -67,7 +55,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
 
   const isDark = theme === 'dark';
 
-  // Geolocation detection
   const [regionInfo, setRegionInfo] = useState<UserRegionInfo>(() =>
     detectUserRegion(settings.exchangeRate || 100)
   );
@@ -76,7 +63,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     setRegionInfo(detectUserRegion(settings.exchangeRate || 100));
   }, [settings.exchangeRate]);
 
-  // Selected Service (default to first active order or catalog service)
   const [selectedServiceId, setSelectedServiceId] = useState<string>(() => {
     if (clientOrders.length > 0) {
       return clientOrders[0].serviceId;
@@ -84,21 +70,16 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     return services[0]?.id || 'ai-digital-productivity';
   });
 
-  // Search in left sidebar
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'M R S Services' | 'Gravatar Services' | 'M R S IPTV'>('All');
-
-  // Mobile/Tablet view mode: 'services' | 'chat' | 'payment'
   const [activeMobileView, setActiveMobileView] = useState<'services' | 'chat' | 'payment'>('chat');
 
-  // Chat input
   const [chatInput, setChatInput] = useState('');
   const [missingInputNote, setMissingInputNote] = useState('');
   const [submittingMissingInput, setSubmittingMissingInput] = useState(false);
   const [isConsultantTyping, setIsConsultantTyping] = useState(false);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Payment form state in right sidebar
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [trxIdInput, setTrxIdInput] = useState('');
   const [amountInput, setAmountInput] = useState('');
@@ -108,10 +89,8 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
   const [senderIdentifier, setSenderIdentifier] = useState('');
   const [isSubmittingProof, setIsSubmittingProof] = useState(false);
 
-  // Invoice modal
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
 
-  // Interactive Guided Steps, Change Requests, Delivery Preview & Acceptance state
   const [guidedEvidence, setGuidedEvidence] = useState<Record<string, string>>({});
   const [confirmingTaskId, setConfirmingTaskId] = useState<string | null>(null);
   const [decidingCrId, setDecidingCrId] = useState<string | null>(null);
@@ -122,13 +101,11 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
   const [acceptingDelivery, setAcceptingDelivery] = useState(false);
   const [uploadingRefFile, setUploadingRefFile] = useState(false);
 
-  // Active service object (supports id, serviceId, or slug)
   const activeService =
     services.find(
       (s) => s.id === selectedServiceId || s.serviceId === selectedServiceId || s.slug === selectedServiceId
     ) || services[0];
 
-  // Find if client has an existing order matching this service, or fall back to first order
   const activeOrder =
     clientOrders.find(
       (o) =>
@@ -138,11 +115,8 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
         o.serviceSlug === activeService?.slug
     ) || clientOrders[0];
 
-  // Price calculations
   const basePriceUsd = activeOrder?.quoteAmount || activeService?.fixedPriceUSD || activeService?.minPriceUSD || 0;
-  const dualPrice = convertPrice(basePriceUsd);
 
-  // Copy helper
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(key);
@@ -150,19 +124,16 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  // Scroll to bottom of chat
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [clientMessages, isConsultantTyping, selectedServiceId]);
 
-  // Handle service selection
   const handleSelectService = (service: ServiceItem) => {
     setSelectedServiceId(service.id);
     setActiveMobileView('chat');
-    showToast('Service Process Started', `Engaging console for ${service.name}`, 'info');
+    showToast('Service Selected', `Opened workspace for ${service.name}`, 'info');
   };
 
-  // Send real message in order thread (server persists & Camellia auto-triages if enabled)
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!chatInput.trim()) return;
@@ -181,12 +152,10 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     }
   };
 
-  // Quick suggestion prompts
   const handleQuickPrompt = (prompt: string) => {
     setChatInput(prompt);
   };
 
-  // Request status update / packaging note via real order message
   const handleCompleteWorkTrigger = async () => {
     if (!activeOrder) {
       showToast('Active Order Required', 'Please submit an order first to track deliverables.', 'warning');
@@ -200,7 +169,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     showToast('Completion Check Sent', 'Your deliverable verification request was sent to the owner desk.', 'success');
   };
 
-  // Read real file as base64 DataURL for server upload (/api/payments/:id/evidence)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -219,7 +187,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     reader.readAsDataURL(file);
   };
 
-  // Handle payment proof submission
   const handleSubmitProof = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trxIdInput.trim()) {
@@ -261,7 +228,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     }
   };
 
-  // Real server deliverables for the selected service/order
   const orderDeliverables = activeOrder
     ? clientDeliverables.filter((d) => d.orderId === activeOrder.orderId)
     : [];
@@ -375,7 +341,6 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     }
   };
 
-  // Filtered services in left sidebar
   const filteredServices = services.filter((s) => {
     const matchesSearch =
       s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -384,162 +349,173 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
     return matchesSearch && matchesCategory;
   });
 
-  // Messages for this active order or client
   const relevantMessages = clientMessages.filter(
     (m) => !m.orderId || !activeOrder || m.orderId === activeOrder.orderId
   );
 
-  // Status helper
   const getStatusBadge = (status: OrderStatus = 'In progress') => {
     switch (status) {
       case 'Pending':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/30">Pending</span>;
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[#F5A524]/15 text-[#B45309] dark:text-[#F5B544] border border-[#F5A524]/35">
+            Pending
+          </span>
+        );
       case 'Awaiting payment':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">Awaiting Payment</span>;
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[#F5A524]/15 text-[#B45309] dark:text-[#F5B544] border border-[#F5A524]/35">
+            Awaiting payment
+          </span>
+        );
       case 'Payment submitted':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-violet-500/10 text-violet-400 border border-violet-500/30">Payment Submitted</span>;
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/15 text-[#6D4AE8] dark:text-[#A78BFA] border border-[#6D4AE8]/30 dark:border-[#A78BFA]/30">
+            Verifying
+          </span>
+        );
       case 'Verified':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Verified</span>;
+      case 'PAID_VERIFIED':
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[#15803D]/10 dark:bg-[#34D399]/15 text-[#15803D] dark:text-[#34D399] border border-[#15803D]/30 dark:border-[#34D399]/30">
+            Verified
+          </span>
+        );
       case 'In progress':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/30">In Progress</span>;
+      case 'IN_PROGRESS':
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/15 text-[#0E7C86] dark:text-[#2CC4CF] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30">
+            In progress
+          </span>
+        );
       case 'Delivered':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Delivered</span>;
+      case 'Completed':
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[#15803D]/15 dark:bg-[#34D399]/20 text-[#15803D] dark:text-[#34D399] border border-[#15803D]/35 dark:border-[#34D399]/35">
+            Delivered
+          </span>
+        );
       default:
-        return <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-slate-300">Active</span>;
+        return (
+          <span className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold bg-[var(--color-surface-2)] text-[var(--color-ink-2)] border border-[var(--color-line)]">
+            {status}
+          </span>
+        );
     }
   };
 
   return (
-    <div className={`w-full rounded-2xl border transition-colors ${isDark ? 'bg-[#0B1220] border-[#22314D] text-[#E6EDF7]' : 'bg-white border-slate-200 text-[#0B1220] shadow-sm'}`}>
-      
-      {/* Top Banner: Regional Geolocation & Live Status */}
-      <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-3 text-xs ${isDark ? 'bg-[#111B2E]/90 border-[#22314D]' : 'bg-slate-50 border-slate-200'}`}>
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-          <span className="font-heading font-semibold text-xs text-inherit">
-            M R S Systematic Automation Console
+    <div className="mrs-card overflow-hidden">
+      {/* Top Workspace Header */}
+      <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--color-line)] bg-[var(--color-surface-2)] flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="font-heading font-bold text-sm text-[var(--color-ink)]">
+            M R S Operations Workspace
           </span>
-          <span className="hidden sm:inline-block text-slate-500">|</span>
-          <div className="flex items-center gap-1.5 text-cyan-400 font-mono text-[11px]">
-            <MapPin className="w-3.5 h-3.5" />
-            <span>Region: {regionInfo.countryName} ({regionInfo.currency})</span>
-            <span className="text-slate-400 text-[10px]">({currency === 'BDT' ? `1 USD = ${settings.exchangeRate} ৳` : 'Global USD'})</span>
+          <span className="hidden sm:inline text-[var(--color-ink-2)]">·</span>
+          <div className="flex items-center gap-1.5 text-[#0E7C86] dark:text-[#2CC4CF] font-medium">
+            <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {regionInfo.countryName} ({regionInfo.currency})
+            </span>
+            <span className="text-[var(--color-ink-2)]">
+              ({currency === 'BDT' ? `1 USD = ${settings.exchangeRate} TK` : 'USD'})
+            </span>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-[11px] font-mono flex items-center gap-1.5 text-slate-400">
-            <span>Client ID:</span>
-            <span className="text-cyan-400 font-bold">{currentClient?.clientId || 'Not signed in'}</span>
+          <div className="font-mono flex items-center gap-1.5 text-[var(--color-ink-2)]">
+            <span>Client:</span>
+            <span className="text-[#0E7C86] dark:text-[#2CC4CF] font-bold">
+              {currentClient?.clientId || 'Guest'}
+            </span>
           </div>
-          <div className="hidden md:flex items-center gap-1 text-[11px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Isolated Workspace</span>
+          <div className="hidden md:flex items-center gap-1.5 text-[#15803D] dark:text-[#34D399] bg-[#15803D]/10 dark:bg-[#34D399]/10 px-2.5 py-1 rounded-[8px] border border-[#15803D]/25 dark:border-[#34D399]/30 font-medium">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Isolated Session</span>
           </div>
         </div>
       </div>
 
       {/* Mobile / Tablet Segmented Controller (< 1024px) */}
-      <div className={`lg:hidden border-b p-2 flex flex-wrap items-center gap-1.5 text-xs ${
-        isDark ? 'bg-[#111B2E]/60 border-[#22314D]' : 'bg-slate-50 border-slate-200'
-      }`}>
+      <div className="lg:hidden border-b border-[var(--color-line)] bg-[var(--color-surface-2)] p-2 flex flex-wrap items-center gap-1.5 text-xs">
         <button
+          type="button"
           onClick={() => setActiveMobileView('services')}
-          className={`flex-1 min-w-[96px] py-2 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 font-medium transition-all min-h-[44px] ${
+          className={`flex-1 min-w-[96px] py-2 px-3 rounded-[10px] border flex items-center justify-center gap-1.5 font-semibold transition-colors min-h-[44px] cursor-pointer ${
             activeMobileView === 'services'
-              ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
-              : isDark
-              ? 'border-transparent text-slate-400 hover:text-white'
-              : 'border-transparent text-slate-600 hover:text-slate-950'
+              ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] border-transparent'
+              : 'border-transparent text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
           }`}
         >
-          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <Layers className="w-4 h-4 shrink-0" />
           <span>Services ({services.length})</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveMobileView('chat')}
-          className={`flex-1 min-w-[96px] py-2 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 font-medium transition-all min-h-[44px] ${
+          className={`flex-1 min-w-[96px] py-2 px-3 rounded-[10px] border flex items-center justify-center gap-1.5 font-semibold transition-colors min-h-[44px] cursor-pointer ${
             activeMobileView === 'chat'
-              ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
-              : isDark
-              ? 'border-transparent text-slate-400 hover:text-white'
-              : 'border-transparent text-slate-600 hover:text-slate-950'
+              ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] border-transparent'
+              : 'border-transparent text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
           }`}
         >
-          <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+          <MessageSquare className="w-4 h-4 shrink-0" />
           <span>Process Chat</span>
-          <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveMobileView('payment')}
-          className={`flex-1 min-w-[110px] py-2 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 font-medium transition-all min-h-[44px] ${
+          className={`flex-1 min-w-[110px] py-2 px-3 rounded-[10px] border flex items-center justify-center gap-1.5 font-semibold transition-colors min-h-[44px] cursor-pointer ${
             activeMobileView === 'payment'
-              ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm'
-              : isDark
-              ? 'border-transparent text-slate-400 hover:text-white'
-              : 'border-transparent text-slate-600 hover:text-slate-950'
+              ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] border-transparent'
+              : 'border-transparent text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
           }`}
         >
-          <CreditCard className="w-3.5 h-3.5 shrink-0" />
-          <span>Payment & Files</span>
+          <CreditCard className="w-4 h-4 shrink-0" />
+          <span>Payment &amp; Files</span>
         </button>
       </div>
 
-      {/* Main 3-Column Grid Container */}
-      <div className={`grid grid-cols-1 lg:grid-cols-12 lg:min-h-[680px] divide-y lg:divide-y-0 lg:divide-x ${
-        isDark ? 'divide-slate-800' : 'divide-slate-200'
-      }`}>
-        
-        {/* ============================================================ */}
-        {/* LEFT COLUMN: Services Catalog Sidebar with Action Buttons */}
-        {/* ============================================================ */}
+      {/* Main 3-Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:min-h-[680px] divide-y lg:divide-y-0 lg:divide-x divide-[var(--color-line)]">
+        {/* LEFT COLUMN: Service Catalog Sidebar */}
         <aside
-          className={`lg:col-span-3 flex flex-col p-4 space-y-4 ${
+          className={`lg:col-span-3 flex flex-col p-4 space-y-4 bg-[var(--color-surface-2)]/60 ${
             activeMobileView !== 'services' ? 'hidden lg:flex' : 'flex'
-          } ${isDark ? 'bg-[#0E1726]' : 'bg-slate-50/60'}`}
+          }`}
         >
-          {/* Sidebar Header */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="font-heading font-bold text-sm tracking-tight flex items-center gap-2">
-                <Layers className="w-4 h-4 text-cyan-500" />
+              <h3 className="font-heading font-bold text-sm text-[var(--color-ink)] flex items-center gap-2">
+                <Layers className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" />
                 <span>Service Catalog ({services.length})</span>
               </h3>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                isDark ? 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20' : 'text-cyan-700 bg-cyan-50 border-cyan-300'
-              }`}>
-                {services.length} Available
-              </span>
             </div>
 
-            {/* Search Input */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+              <Search className="w-4 h-4 absolute left-3 top-3 text-[var(--color-ink-2)]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search services..."
-                className={`w-full rounded-xl pl-8 pr-3 py-1.5 text-xs border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                  isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-white border-slate-300 text-slate-900'
-                }`}
+                className="w-full min-h-[40px] rounded-[10px] pl-9 pr-3 py-1.5 text-xs border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] focus:outline-none focus:border-[#0E7C86] dark:focus:border-[#2CC4CF]"
               />
             </div>
 
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[10px]">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
               {(['All', 'M R S Services', 'Gravatar Services', 'M R S IPTV'] as const).map((cat) => (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`px-2 py-1 rounded-lg border text-nowrap transition-colors ${
+                  className={`px-2.5 py-1.5 rounded-[8px] border text-nowrap transition-colors min-h-[34px] cursor-pointer ${
                     categoryFilter === cat
-                      ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400'
-                      : isDark
-                      ? 'bg-[#16233B] border-[#22314D] text-slate-400 hover:text-white'
-                      : 'bg-white border-slate-200 text-slate-600'
+                      ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-semibold border-transparent'
+                      : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
                   }`}
                 >
                   {cat === 'All'
@@ -554,8 +530,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
             </div>
           </div>
 
-          {/* Services List with Launch Buttons */}
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[60dvh] lg:max-h-[640px] custom-scrollbar">
+          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[60dvh] lg:max-h-[640px] custom-scrollbar">
             {filteredServices.map((srv) => {
               const isSelected = srv.id === selectedServiceId || srv.serviceId === selectedServiceId;
               const hasOrder = clientOrders.some(
@@ -565,58 +540,52 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
               return (
                 <div
                   key={srv.id}
-                  className={`p-3 rounded-xl border transition-all text-xs flex flex-col justify-between gap-2.5 ${
+                  className={`p-3 rounded-[12px] border transition-colors text-xs flex flex-col justify-between gap-2.5 ${
                     isSelected
-                      ? 'bg-cyan-500/10 border-cyan-400/60 shadow-md ring-1 ring-cyan-500/20'
-                      : isDark
-                      ? 'bg-[#111B2E] border-[#22314D] hover:border-slate-700'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
+                      ? 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 border-[#0E7C86] dark:border-[#2CC4CF]'
+                      : 'bg-[var(--color-surface)] border-[var(--color-line)] hover:border-[#0E7C86]/50 dark:hover:border-[#2CC4CF]/50'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-heading font-bold text-inherit leading-tight">
-                          {srv.name}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-heading font-bold text-[var(--color-ink)] leading-snug">
+                        {srv.name}
+                      </span>
+                      {hasOrder && (
+                        <span className="text-[11px] text-[#15803D] dark:text-[#34D399] font-semibold shrink-0">
+                          Ordered
                         </span>
-                        {hasOrder && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Active Client Order" />
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400 line-clamp-1">
-                        {srv.shortDescription}
-                      </p>
+                      )}
                     </div>
+                    <p className="text-xs text-[var(--color-ink-2)] line-clamp-2">
+                      {srv.shortDescription}
+                    </p>
                   </div>
 
-                  {/* Price & Turnaround row */}
-                  <div className="flex items-center justify-between text-[11px] font-mono pt-1 border-t border-slate-800/40">
-                    <div className="text-cyan-400 font-semibold">
+                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-[var(--color-line)] tabular-nums">
+                    <div className="text-[#0E7C86] dark:text-[#2CC4CF] font-semibold whitespace-nowrap">
                       {currency === 'BDT'
-                        ? `${(srv.fixedPriceUSD || srv.minPriceUSD || 25) * (settings.exchangeRate || 100)} ৳`
+                        ? `${(srv.fixedPriceUSD || srv.minPriceUSD || 25) * (settings.exchangeRate || 100)} TK`
                         : `$${srv.fixedPriceUSD || srv.minPriceUSD || 25}`}
-                      {srv.priceType === 'hourly' && <span className="text-[10px] text-slate-400 font-sans">/hr</span>}
+                      {srv.priceType === 'hourly' && <span className="text-[11px] text-[var(--color-ink-2)]">/hr</span>}
                     </div>
-                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-slate-500" />
+                    <span className="text-[11px] text-[var(--color-ink-2)] flex items-center gap-1">
+                      <Clock className="w-3 h-3 shrink-0" />
                       <span>{srv.typicalTurnaround}</span>
                     </span>
                   </div>
 
-                  {/* Specific Action Button */}
                   <button
                     type="button"
                     onClick={() => handleSelectService(srv)}
-                    className={`w-full py-2 px-3 rounded-lg font-heading font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all ${
+                    className={`w-full min-h-[38px] py-1.5 px-3 rounded-[10px] font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-cyan-500 text-slate-950 shadow-sm'
-                        : isDark
-                        ? 'bg-[#16233B] hover:bg-cyan-500/20 text-cyan-300 border border-[#22314D] hover:border-cyan-500/40'
-                        : 'bg-slate-100 hover:bg-cyan-50 text-slate-800 border border-slate-200'
+                        ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A]'
+                        : 'bg-[var(--color-surface-2)] hover:bg-[#0E7C86]/10 dark:hover:bg-[#2CC4CF]/15 text-[var(--color-ink)] border border-[var(--color-line)]'
                     }`}
                   >
-                    <span>{isSelected ? 'Active Process' : 'Start Process'}</span>
-                    <ArrowRight className="w-3 h-3" />
+                    <span>{isSelected ? 'Active Workspace' : 'Open Workspace'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               );
@@ -624,100 +593,107 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
           </div>
         </aside>
 
-        {/* ============================================================ */}
-        {/* CENTER COLUMN: Interactive Service Process & Live Chat Hub  */}
-        {/* ============================================================ */}
+        {/* CENTER COLUMN: Process & Chat Hub */}
         <main
-          className={`lg:col-span-5 flex flex-col justify-between ${
+          className={`lg:col-span-5 flex flex-col justify-between bg-[var(--color-surface)] ${
             activeMobileView !== 'chat' ? 'hidden lg:flex' : 'flex'
-          } ${isDark ? 'bg-[#0B1220]' : 'bg-white'}`}
+          }`}
         >
-          {/* Service Process Header & Stage Stepper */}
-          <div className={`p-4 border-b space-y-3 ${isDark ? 'bg-[#111B2E]/60 border-[#22314D]' : 'bg-slate-50 border-slate-200'}`}>
+          {/* Process Header & Work Engine Stages */}
+          <div className="p-4 border-b border-[var(--color-line)] bg-[var(--color-surface-2)]/50 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-heading font-extrabold text-base tracking-tight text-inherit">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-heading font-bold text-base text-[var(--color-ink)]">
                     {activeService.name}
                   </h2>
                   {getStatusBadge(activeOrder?.status || 'In progress')}
                 </div>
-                <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                  <span className="font-mono text-cyan-400">Order: {activeOrder?.orderId || 'None'}</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-2)] mt-1">
+                  <span className="font-mono text-[#0E7C86] dark:text-[#2CC4CF] font-semibold">
+                    Order: {activeOrder?.orderId || 'None'}
+                  </span>
                   <span>·</span>
-                  <span>Turnaround: {activeService.typicalTurnaround}</span>
-                  <span>·</span>
-                  <span className="text-emerald-400 font-mono">SLA Guaranteed</span>
+                  <span>{activeService.typicalTurnaround}</span>
                 </div>
               </div>
 
-              {/* Completion status request button */}
               <button
                 type="button"
                 onClick={handleCompleteWorkTrigger}
-                className="py-1.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-heading font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                title="Request owner check & multi-format deliverable verification"
+                className="min-h-[40px] py-1.5 px-3 rounded-[10px] bg-[#15803D] dark:bg-[#34D399] hover:opacity-90 text-white dark:text-[#0A0F1A] font-semibold text-xs flex items-center gap-1.5 transition-opacity cursor-pointer"
+                title="Request owner check & deliverable verification"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-4 h-4" />
                 <span>Request Deliverable Check</span>
               </button>
             </div>
 
-            {/* Live Work Engine Stage Stepper */}
             {(() => {
               const ws = activeOrder?.workState;
               const stageNum = ws?.activeStage ?? (activeOrder?.status === 'Delivered' ? 7 : activeOrder?.status === 'Completed' ? 8 : 1);
               const taskPct = ws?.totalTasks ? `${ws.completedTasks ?? 0}/${ws.totalTasks} tasks` : stageNum >= 4 ? 'Active' : 'Queued';
               const qcText = ws?.qcTotalCount ? `QC ${ws.qcPassedCount ?? 0}/${ws.qcTotalCount}` : ws?.checkpointApproved ? 'Approved' : 'Pending QC';
               return (
-                <div className="space-y-2 pt-1">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono">
-                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                      stageNum >= 2
-                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : isDark ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-200 text-cyan-800'
-                    }`}>
-                      <span className="font-bold">1. Intake &amp; Audit</span>
-                      <span className="text-[9px] opacity-80">{activeOrder?.status === 'NEEDS_INFO' ? 'Needs Inputs' : stageNum >= 2 ? 'Verified' : 'Stage 1'}</span>
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div
+                      className={`p-2 rounded-[10px] border text-center ${
+                        stageNum >= 2
+                          ? 'bg-[#15803D]/10 dark:bg-[#34D399]/10 border-[#15803D]/30 dark:border-[#34D399]/30 text-[#15803D] dark:text-[#34D399]'
+                          : 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 text-[#0E7C86] dark:text-[#2CC4CF]'
+                      }`}
+                    >
+                      <div className="font-semibold">1. Intake</div>
+                      <div className="text-[11px] opacity-85">
+                        {activeOrder?.status === 'NEEDS_INFO' ? 'Needs Inputs' : stageNum >= 2 ? 'Verified' : 'Stage 1'}
+                      </div>
                     </div>
-                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                      stageNum >= 4
-                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : stageNum >= 3
-                        ? isDark ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-200 text-cyan-800'
-                        : isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-300 text-slate-600'
-                    }`}>
-                      <span className="font-bold">2. Execution</span>
-                      <span className="text-[9px] opacity-80">{taskPct}</span>
+                    <div
+                      className={`p-2 rounded-[10px] border text-center ${
+                        stageNum >= 4
+                          ? 'bg-[#15803D]/10 dark:bg-[#34D399]/10 border-[#15803D]/30 dark:border-[#34D399]/30 text-[#15803D] dark:text-[#34D399]'
+                          : stageNum >= 3
+                          ? 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 text-[#0E7C86] dark:text-[#2CC4CF]'
+                          : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-2)]'
+                      }`}
+                    >
+                      <div className="font-semibold">2. Execution</div>
+                      <div className="text-[11px] opacity-85">{taskPct}</div>
                     </div>
-                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                      stageNum >= 6
-                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : stageNum >= 5
-                        ? isDark ? 'bg-blue-500/10 border-blue-500/30 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-800'
-                        : isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-300 text-slate-600'
-                    }`}>
-                      <span className="font-bold">3. QC &amp; Preview</span>
-                      <span className="text-[9px] opacity-80">{qcText}</span>
+                    <div
+                      className={`p-2 rounded-[10px] border text-center ${
+                        stageNum >= 6
+                          ? 'bg-[#15803D]/10 dark:bg-[#34D399]/10 border-[#15803D]/30 dark:border-[#34D399]/30 text-[#15803D] dark:text-[#34D399]'
+                          : stageNum >= 5
+                          ? 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 text-[#0E7C86] dark:text-[#2CC4CF]'
+                          : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-2)]'
+                      }`}
+                    >
+                      <div className="font-semibold">3. QC &amp; Preview</div>
+                      <div className="text-[11px] opacity-85">{qcText}</div>
                     </div>
-                    <div className={`p-2 rounded-lg border flex flex-col items-center text-center ${
-                      stageNum >= 7
-                        ? isDark ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700'
-                    }`}>
-                      <span className="font-bold">4. Stage {stageNum}/8</span>
-                      <span className="text-[9px] opacity-80">{stageNum >= 7 ? 'Delivered' : 'In Pipeline'}</span>
+                    <div
+                      className={`p-2 rounded-[10px] border text-center ${
+                        stageNum >= 7
+                          ? 'bg-[#15803D]/10 dark:bg-[#34D399]/10 border-[#15803D]/30 dark:border-[#34D399]/30 text-[#15803D] dark:text-[#34D399]'
+                          : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-2)]'
+                      }`}
+                    >
+                      <div className="font-semibold">4. Stage {stageNum}/8</div>
+                      <div className="text-[11px] opacity-85">{stageNum >= 7 ? 'Delivered' : 'In Pipeline'}</div>
                     </div>
                   </div>
 
+                  {/* Missing Input Banner */}
                   {activeOrder && (activeOrder.status === 'NEEDS_INFO' || (activeOrder.missingInputs && activeOrder.missingInputs.length > 0)) && (
-                    <div className="p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[11px] space-y-2">
-                      <div className="font-bold text-amber-300 flex items-center justify-between gap-2">
-                        <span>Action Needed: Supply Missing Details to Resume ({activeOrder.orderId})</span>
-                        {activeOrder.isClockPaused && <span className="font-mono text-[9px] text-amber-200">Clock Paused</span>}
+                    <div className="p-3 rounded-[12px] border border-[#F5A524]/40 bg-[#F5A524]/10 text-xs space-y-2">
+                      <div className="font-bold text-[#B45309] dark:text-[#F5B544] flex items-center justify-between gap-2">
+                        <span>Action Needed: Supply Missing Details ({activeOrder.orderId})</span>
+                        {activeOrder.isClockPaused && <span className="font-mono text-[11px]">Clock Paused</span>}
                       </div>
                       {activeOrder.missingInputs && activeOrder.missingInputs.length > 0 && (
-                        <div className="text-amber-100">Required: {activeOrder.missingInputs.join(', ')}</div>
+                        <div className="text-[var(--color-ink)]">Required: {activeOrder.missingInputs.join(', ')}</div>
                       )}
                       <div className="flex gap-2">
                         <input
@@ -725,7 +701,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                           value={missingInputNote}
                           onChange={(e) => setMissingInputNote(e.target.value)}
                           placeholder="Paste missing link, text, or clarification to resume work..."
-                          className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-[11px] text-white"
+                          className="flex-1 min-h-[40px] rounded-[10px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
                         />
                         <button
                           type="button"
@@ -744,7 +720,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                               setSubmittingMissingInput(false);
                             }
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-[10px]"
+                          className="px-3.5 py-1.5 min-h-[40px] rounded-[10px] bg-[#F5A524] hover:opacity-90 disabled:opacity-50 text-[#0F172A] font-semibold text-xs cursor-pointer"
                         >
                           {submittingMissingInput ? 'Resuming...' : 'Submit & Resume'}
                         </button>
@@ -752,29 +728,29 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                     </div>
                   )}
 
-                  {/* Interactive Mode 2 Guided Client Steps */}
+                  {/* Mode 2 Guided Client Steps */}
                   {activeOrder && Array.isArray(activeOrder.workState?.executionTasks) && activeOrder.workState.executionTasks.some((t) => t.mode === 'GUIDED' && !t.completed) && (
-                    <div className="p-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 text-[11px] space-y-2">
-                      <div className="font-bold text-cyan-300">Guided Client Setup Steps (Mode 2)</div>
+                    <div className="p-3 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/5 dark:bg-[#2CC4CF]/10 text-xs space-y-2">
+                      <div className="font-bold text-[#0E7C86] dark:text-[#2CC4CF]">Guided Client Setup Steps</div>
                       {activeOrder.workState.executionTasks
                         .filter((t) => t.mode === 'GUIDED' && !t.completed)
                         .map((task) => (
-                          <div key={task.id} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1.5">
-                            <div className="font-semibold text-white">{task.title}</div>
+                          <div key={task.id} className="p-2.5 rounded-[10px] bg-[var(--color-surface)] border border-[var(--color-line)] space-y-2">
+                            <div className="font-semibold text-[var(--color-ink)]">{task.title}</div>
                             {Array.isArray(task.clientGuidanceSteps) && task.clientGuidanceSteps.length > 0 && (
-                              <ul className="list-disc pl-4 text-[10px] text-slate-300 space-y-0.5">
+                              <ul className="list-disc pl-4 text-xs text-[var(--color-ink-2)] space-y-0.5">
                                 {task.clientGuidanceSteps.map((s, idx) => (
                                   <li key={idx}>{s}</li>
                                 ))}
                               </ul>
                             )}
-                            <div className="flex gap-1.5 pt-1">
+                            <div className="flex flex-col sm:flex-row gap-2 pt-1">
                               <input
                                 type="text"
                                 value={guidedEvidence[task.id] || ''}
                                 onChange={(e) => setGuidedEvidence((prev) => ({ ...prev, [task.id]: e.target.value }))}
-                                placeholder="Paste confirmation note or verification handle..."
-                                className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[10px] text-white"
+                                placeholder="Paste confirmation note or handle..."
+                                className="flex-1 min-h-[40px] rounded-[10px] bg-[var(--color-surface-2)] border border-[var(--color-line)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
                               />
                               <button
                                 type="button"
@@ -787,7 +763,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                     setConfirmingTaskId(null);
                                   }
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] shrink-0"
+                                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#15803D] dark:bg-[#34D399] hover:opacity-90 text-white dark:text-[#0A0F1A] font-semibold text-xs shrink-0 cursor-pointer"
                               >
                                 {confirmingTaskId === task.id ? 'Confirming...' : 'Confirm Completed'}
                               </button>
@@ -797,20 +773,22 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                     </div>
                   )}
 
-                  {/* Scope Change Requests (Pending & History) */}
+                  {/* Scope Change Requests */}
                   {activeOrder && Array.isArray(activeOrder.changeRequests) && activeOrder.changeRequests.length > 0 && (
-                    <div className="p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[11px] space-y-2">
-                      <div className="font-bold text-amber-300">Scope Change Requests ({activeOrder.changeRequests.length})</div>
+                    <div className="p-3 rounded-[12px] border border-[#F5A524]/40 bg-[#F5A524]/10 text-xs space-y-2">
+                      <div className="font-bold text-[#B45309] dark:text-[#F5B544]">
+                        Scope Change Requests ({activeOrder.changeRequests.length})
+                      </div>
                       {activeOrder.changeRequests.map((cr) => (
-                        <div key={cr.id} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div key={cr.id} className="p-2.5 rounded-[10px] bg-[var(--color-surface)] border border-[var(--color-line)] flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <div className="font-semibold text-white">{cr.title}</div>
-                            <div className="text-[10px] text-slate-300 font-mono">
+                            <div className="font-semibold text-[var(--color-ink)]">{cr.title}</div>
+                            <div className="text-[11px] text-[var(--color-ink-2)] tabular-nums">
                               +{cr.hours}h · +${cr.price} USD · Due {cr.newDueDate}
                             </div>
                           </div>
                           {cr.status === 'pending' ? (
-                            <div className="flex gap-1.5">
+                            <div className="flex gap-2">
                               <button
                                 type="button"
                                 disabled={decidingCrId === cr.id}
@@ -822,7 +800,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                     setDecidingCrId(null);
                                   }
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px]"
+                                className="min-h-[38px] px-3 py-1 rounded-[8px] bg-[#15803D] dark:bg-[#34D399] text-white dark:text-[#0A0F1A] font-semibold text-xs cursor-pointer"
                               >
                                 Accept (+${cr.price})
                               </button>
@@ -837,17 +815,13 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                     setDecidingCrId(null);
                                   }
                                 }}
-                                className="px-2.5 py-1 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 font-bold text-[10px]"
+                                className="min-h-[38px] px-3 py-1 rounded-[8px] border border-[#B91C1C]/40 text-[var(--color-danger)] hover:bg-[#B91C1C]/10 font-semibold text-xs cursor-pointer"
                               >
                                 Decline
                               </button>
                             </div>
                           ) : (
-                            <span className={`px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase ${
-                              cr.status === 'accepted'
-                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                            }`}>
+                            <span className="px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold uppercase border border-[var(--color-line)] text-[var(--color-ink)]">
                               {cr.status}
                             </span>
                           )}
@@ -856,28 +830,28 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                     </div>
                   )}
 
-                  {/* Order Reference Brief Files & Upload (<= 5 MB) */}
+                  {/* Reference Files */}
                   {activeOrder && (
-                    <div className={`p-2.5 rounded-xl border text-[11px] space-y-2 ${
-                      isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
-                    }`}>
+                    <div className="p-3 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] text-xs space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-inherit flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                        <span className="font-semibold text-[var(--color-ink)] flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-[#0E7C86] dark:text-[#2CC4CF]" />
                           <span>Order Reference Files ({activeOrder.files?.length || 0})</span>
                         </span>
-                        <label className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer flex items-center gap-1 transition-colors ${
-                          uploadingRefFile
-                            ? 'opacity-50 pointer-events-none border-slate-700 text-slate-400'
-                            : 'border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400'
-                        }`}>
-                          <UploadCloud className="w-3 h-3" />
+                        <label
+                          className={`px-3 py-1.5 min-h-[36px] rounded-[8px] border text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors ${
+                            uploadingRefFile
+                              ? 'opacity-50 pointer-events-none border-[var(--color-line)] text-[var(--color-ink-2)]'
+                              : 'border-[#0E7C86]/35 dark:border-[#2CC4CF]/35 bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 text-[#0E7C86] dark:text-[#2CC4CF]'
+                          }`}
+                        >
+                          <UploadCloud className="w-3.5 h-3.5" />
                           <span>{uploadingRefFile ? 'Uploading...' : 'Attach File (<=5MB)'}</span>
                           <input
                             type="file"
                             accept=".pdf,.docx,.doc,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.zip"
                             onChange={handleUploadReferenceFile}
-                            className="hidden"
+                            className="sr-only"
                           />
                         </label>
                       </div>
@@ -894,13 +868,9 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                     void handleDownloadOrderFile(activeOrder.orderId, f.fileId, fName);
                                   }
                                 }}
-                                className={`px-2 py-0.5 rounded border font-mono text-[10px] flex items-center gap-1 ${
-                                  isDark
-                                    ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-cyan-300'
-                                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:text-cyan-700'
-                                }`}
+                                className="px-2.5 py-1 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface-2)] font-mono text-[11px] text-[var(--color-ink)] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] flex items-center gap-1.5 cursor-pointer"
                               >
-                                <Download className="w-2.5 h-2.5" />
+                                <Download className="w-3 h-3" />
                                 <span className="truncate max-w-[160px]">{fName}</span>
                               </button>
                             );
@@ -910,28 +880,26 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                     </div>
                   )}
 
-                  {/* Logged Work & Timesheet Summary */}
+                  {/* Logged Work & Timesheet */}
                   {activeOrder && ((activeOrder.workState?.trackedMinutes || 0) > 0 || (activeOrder.timesheet?.length || 0) > 0) && (
-                    <div className={`p-2.5 rounded-xl border text-[11px] space-y-1.5 ${
-                      isDark ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
-                    }`}>
+                    <div className="p-3 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] text-xs space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-inherit flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="font-semibold text-[var(--color-ink)] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
                           <span>Logged Work Sessions</span>
                         </span>
-                        <span className="font-mono text-[10px] font-bold text-emerald-400">
+                        <span className="font-mono text-xs font-bold text-[#15803D] dark:text-[#34D399] tabular-nums">
                           {activeOrder.workState?.trackedMinutes ||
                             activeOrder.timesheet?.reduce((sum, ts) => sum + Number(ts.minutes || 0), 0) ||
                             0}m tracked
                         </span>
                       </div>
                       {Array.isArray(activeOrder.timesheet) && activeOrder.timesheet.length > 0 && (
-                        <div className="space-y-1 max-h-24 overflow-y-auto font-mono text-[10px]">
+                        <div className="space-y-1 max-h-24 overflow-y-auto font-mono text-[11px]">
                           {activeOrder.timesheet.slice(-4).map((ts) => (
-                            <div key={ts.id} className="flex items-center justify-between gap-2 text-slate-400">
+                            <div key={ts.id} className="flex items-center justify-between gap-2 text-[var(--color-ink-2)]">
                               <span className="truncate">{ts.date} · {ts.note}</span>
-                              <span className="text-cyan-400 shrink-0">{ts.minutes}m</span>
+                              <span className="text-[#0E7C86] dark:text-[#2CC4CF] font-semibold shrink-0">{ts.minutes}m</span>
                             </div>
                           ))}
                         </div>
@@ -943,24 +911,18 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
             })()}
           </div>
 
-          {/* Interactive Chat Stream */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-3 max-h-[50dvh] lg:max-h-[460px] custom-scrollbar text-xs">
-            {/* System Info Notice */}
-            <div className={`p-3 rounded-xl border flex items-start gap-2.5 ${
-              isDark ? 'bg-cyan-500/5 border-cyan-500/20 text-cyan-300' : 'bg-cyan-50 border-cyan-200 text-cyan-900'
-            }`}>
-              <Sparkles className="w-4 h-4 text-cyan-500 shrink-0 mt-0.5" />
+          {/* Chat Message Stream */}
+          <div className="flex-1 p-4 overflow-y-auto space-y-3 max-h-[50dvh] lg:max-h-[460px] custom-scrollbar text-sm">
+            <div className="p-3 rounded-[12px] border border-[#0E7C86]/25 dark:border-[#2CC4CF]/25 bg-[#0E7C86]/5 dark:bg-[#2CC4CF]/10 flex items-start gap-2.5 text-xs">
+              <Sparkles className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-inherit">
-                  Automated Engineering Console Active
-                </p>
-                <p className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Your requests for <strong>{activeService.name}</strong> are processed directly by our ops team. Attach technical briefs, review live drafts, or trigger full multi-format file generation anytime.
+                <p className="font-semibold text-[var(--color-ink)]">Order Operations Channel</p>
+                <p className="text-[var(--color-ink-2)] mt-0.5">
+                  Updates for <strong>{activeService.name}</strong> sync with your active order thread.
                 </p>
               </div>
             </div>
 
-            {/* Chat Messages */}
             {relevantMessages.map((msg) => {
               const isClient = msg.sender === 'client';
               const isSystem = msg.sender === 'system';
@@ -970,7 +932,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                   key={msg.id}
                   className={`flex flex-col ${isClient ? 'items-end' : 'items-start'}`}
                 >
-                  <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mb-1 px-1">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--color-ink-2)] mb-1 px-1">
                     <span className="font-medium">{msg.senderName}</span>
                     <span>·</span>
                     <span className="font-mono">
@@ -979,16 +941,12 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                   </div>
 
                   <div
-                    className={`p-3.5 rounded-2xl max-w-[88%] text-xs leading-relaxed ${
+                    className={`p-3.5 rounded-[14px] max-w-[88%] text-sm leading-relaxed ${
                       isClient
-                        ? 'bg-cyan-500 text-slate-950 font-medium rounded-tr-none shadow-sm'
+                        ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-medium'
                         : isSystem
-                        ? isDark
-                          ? 'bg-slate-800 text-slate-200 border border-slate-700 font-mono text-[11px]'
-                          : 'bg-slate-200 text-slate-900 border border-slate-300 font-mono text-[11px]'
-                        : isDark
-                        ? 'bg-[#16233B] text-slate-200 border border-[#22314D] rounded-tl-none'
-                        : 'bg-slate-100 text-slate-900 border border-slate-200 rounded-tl-none'
+                        ? 'bg-[var(--color-surface-2)] text-[var(--color-ink)] border border-[var(--color-line)] font-mono text-xs'
+                        : 'bg-[var(--color-surface-2)] text-[var(--color-ink)] border border-[var(--color-line)]'
                     }`}
                   >
                     {msg.text}
@@ -997,133 +955,100 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
               );
             })}
 
-            {/* Typing Indicator */}
             {isConsultantTyping && (
-              <div className="flex items-center gap-2 text-cyan-500 text-xs py-1">
+              <div className="flex items-center gap-2 text-[#0E7C86] dark:text-[#2CC4CF] text-xs py-1">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span className="font-mono text-[11px]">Camellia (Engineering) is preparing specifications...</span>
+                <span>Camellia is preparing a response...</span>
               </div>
             )}
 
             <div ref={chatBottomRef} />
           </div>
 
-          {/* Quick Suggestion Prompts */}
-          <div className={`px-4 py-2 border-t flex items-center gap-1.5 overflow-x-auto text-[11px] ${
-            isDark ? 'border-slate-800/40 bg-slate-950/40' : 'border-slate-200 bg-slate-50'
-          }`}>
-            <span className="text-slate-500 text-[10px] font-mono shrink-0">Quick Action:</span>
+          {/* Quick Prompts */}
+          <div className="px-4 py-2 border-t border-[var(--color-line)] bg-[var(--color-surface-2)]/40 flex items-center gap-2 overflow-x-auto text-xs">
+            <span className="text-[var(--color-ink-2)] shrink-0">Quick note:</span>
             <button
               type="button"
-              onClick={() => handleQuickPrompt('Please review and optimize this deliverable for European tech standards.')}
-              className={`px-2 py-1 rounded-lg border text-nowrap ${
-                isDark
-                  ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40'
-                  : 'border-slate-300 bg-white text-slate-700 hover:text-cyan-700 hover:border-cyan-400'
-              }`}
+              onClick={() => handleQuickPrompt('Please review and optimize this deliverable for our target checklist.')}
+              className="px-2.5 py-1 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] text-nowrap cursor-pointer"
             >
-              European Standard Review
+              Quality Checklist Review
             </button>
             <button
               type="button"
-              onClick={() => handleQuickPrompt('Deliver all completed files in PDF, Markdown, JSON, and ZIP bundle.')}
-              className={`px-2 py-1 rounded-lg border text-nowrap ${
-                isDark
-                  ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40'
-                  : 'border-slate-300 bg-white text-slate-700 hover:text-cyan-700 hover:border-cyan-400'
-              }`}
+              onClick={() => handleQuickPrompt('Deliver completed files in PDF, Markdown, and ZIP bundle.')}
+              className="px-2.5 py-1 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] text-nowrap cursor-pointer"
             >
-              Export Multi-Type Files
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickPrompt('Confirm payment verification status and dual-currency invoice receipt.')}
-              className={`px-2 py-1 rounded-lg border text-nowrap ${
-                isDark
-                  ? 'border-slate-700 bg-slate-900 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40'
-                  : 'border-slate-300 bg-white text-slate-700 hover:text-cyan-700 hover:border-cyan-400'
-              }`}
-            >
-              Verify Invoice Receipt
+              Export Multi-Format Files
             </button>
           </div>
 
-          {/* Chat Message Input Box */}
-          <form onSubmit={handleSendMessage} className={`p-4 border-t flex items-center gap-2 ${isDark ? 'bg-[#111B2E]/60 border-[#22314D]' : 'bg-slate-50 border-slate-200'}`}>
+          {/* Chat Input */}
+          <form onSubmit={handleSendMessage} className="p-3.5 border-t border-[var(--color-line)] bg-[var(--color-surface-2)]/50 flex items-center gap-2">
             <input
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder={`Type project requirements or ask about ${activeService.name}...`}
-              className={`flex-1 rounded-xl px-4 py-2.5 text-xs border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-white border-slate-300 text-slate-900'
-              }`}
+              placeholder={`Message workspace for ${activeService.name}...`}
+              className="flex-1 min-w-0 min-h-[44px] rounded-[12px] px-3.5 py-2 text-sm border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] focus:outline-none focus:border-[#0E7C86] dark:focus:border-[#2CC4CF]"
             />
-
             <button
               type="submit"
               disabled={!chatInput.trim()}
-              className="p-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors disabled:opacity-40"
-              title="Send Message"
+              className="min-h-[44px] min-w-[44px] px-4 rounded-[12px] bg-[#0E7C86] dark:bg-[#2CC4CF] hover:bg-[#0B656D] dark:hover:bg-[#38D2DD] text-white dark:text-[#0A0F1A] flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+              aria-label="Send message"
             >
               <Send className="w-4 h-4" />
             </button>
           </form>
         </main>
 
-        {/* ============================================================ */}
-        {/* RIGHT COLUMN: Payment Options & Deliverables (While Working) */}
-        {/* ============================================================ */}
+        {/* RIGHT COLUMN: Payment & Deliverables */}
         <aside
-          className={`lg:col-span-4 flex flex-col p-4 space-y-4 overflow-y-auto lg:max-h-[720px] custom-scrollbar ${
+          className={`lg:col-span-4 flex flex-col p-4 space-y-4 overflow-y-auto lg:max-h-[720px] custom-scrollbar bg-[var(--color-surface-2)]/40 ${
             activeMobileView !== 'payment' ? 'hidden lg:flex' : 'flex'
-          } ${isDark ? 'bg-[#0E1726]' : 'bg-slate-50/60'}`}
+          }`}
         >
-          {/* Header & Pricing Overview with Geolocation */}
-          <div className="space-y-2">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-heading font-bold text-sm tracking-tight flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-cyan-500" />
-                <span>Payment & Deliverables</span>
+              <h3 className="font-heading font-bold text-sm text-[var(--color-ink)] flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" />
+                <span>Payment &amp; Deliverables</span>
               </h3>
-              <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
-                isDark ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' : 'text-emerald-700 bg-emerald-50 border-emerald-300'
-              }`}>
+              <span className="text-xs px-2.5 py-0.5 rounded-[8px] border border-[#15803D]/30 dark:border-[#34D399]/30 bg-[#15803D]/10 dark:bg-[#34D399]/10 text-[#15803D] dark:text-[#34D399] font-medium">
                 Verified Portal
               </span>
             </div>
 
-            {/* Total Price Card */}
-            <div className={`p-3.5 rounded-xl border space-y-2 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+            <div className="p-4 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] space-y-2">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="text-xs text-slate-500">Project Total:</span>
-                <span className={`text-xs font-mono px-2 py-0.5 rounded border break-all ${
-                  isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-800 border-cyan-200'
-                }`}>
+                <span className="text-xs text-[var(--color-ink-2)]">Project Total</span>
+                <span className="text-xs font-mono px-2 py-0.5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[#0E7C86] dark:text-[#2CC4CF] break-all">
                   Ref: PAY-{activeOrder?.orderId || 'PENDING'}
                 </span>
               </div>
 
-              <div className="flex items-baseline justify-between flex-wrap gap-2">
-                <div className="text-xl font-heading font-extrabold text-cyan-500">
+              <div className="flex items-baseline justify-between flex-wrap gap-2 tabular-nums">
+                <div className="text-2xl font-bold text-[var(--color-ink)]">
                   {formatPrice(basePriceUsd)}
                 </div>
-                <div className="text-xs font-mono text-slate-500">
-                  {currency === 'USD' ? `≈ ${(basePriceUsd * (settings.exchangeRate || 100)).toLocaleString()} ৳ BDT` : `≈ $${basePriceUsd} USD`}
+                <div className="text-xs text-[var(--color-ink-2)]">
+                  {currency === 'USD' ? `≈ ${(basePriceUsd * (settings.exchangeRate || 100)).toLocaleString()} TK` : `≈ $${basePriceUsd} USD`}
                 </div>
               </div>
 
-              <p className="text-[10px] text-slate-500">
-                Live exchange rate: 1 USD = {settings.exchangeRate || 100} TK. Verified by admin upon submission.
+              <p className="text-xs text-[var(--color-ink-2)]">
+                1 USD = {settings.exchangeRate || 100} TK · Confirmed upon receipt verification.
               </p>
             </div>
           </div>
 
-          {/* Real Payment Methods with Copy Buttons */}
+          {/* Payment Method List */}
           <div className="space-y-2">
-            <label className={`text-xs font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-              1. Select Payment Method & Transfer:
-            </label>
+            <span className="text-xs font-semibold block text-[var(--color-ink)]">
+              1. Select Payment Method
+            </span>
 
             <div className="space-y-2">
               {settings.paymentMethods.map((method) => {
@@ -1134,25 +1059,21 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                   <div
                     key={method.id}
                     onClick={() => setSelectedMethod(method.id)}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all text-xs ${
+                    className={`p-3 rounded-[12px] border cursor-pointer transition-colors text-xs ${
                       isSelected
-                        ? 'bg-cyan-500/10 border-cyan-400/60 ring-1 ring-cyan-500/30'
-                        : isDark
-                        ? 'bg-[#111B2E] border-[#22314D] hover:border-slate-700'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
+                        ? 'bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/10 border-[#0E7C86] dark:border-[#2CC4CF]'
+                        : 'bg-[var(--color-surface)] border-[var(--color-line)] hover:border-[#0E7C86]/40 dark:hover:border-[#2CC4CF]/40'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="font-heading font-bold text-inherit">{method.name}</span>
-                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                        isDark ? 'text-cyan-400 bg-cyan-500/10' : 'text-cyan-700 bg-cyan-50'
-                      }`}>
-                        {method.category === 'mobile_banking' ? 'BDT (TK)' : 'USD / Crypto'}
+                      <span className="font-heading font-bold text-[var(--color-ink)]">{method.name}</span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-[8px] bg-[var(--color-surface-2)] text-[#0E7C86] dark:text-[#2CC4CF]">
+                        {method.category === 'mobile_banking' ? 'BDT (TK)' : 'USD'}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 mt-1.5">
-                      <div className={`font-mono text-[11px] break-all select-all ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                      <div className="font-mono text-xs break-all select-all text-[var(--color-ink)]">
                         {method.accountNumber}
                       </div>
 
@@ -1162,25 +1083,22 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                           e.stopPropagation();
                           handleCopy(method.accountNumber, method.id);
                         }}
-                        className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
-                          isDark
-                            ? 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'
-                            : 'border-slate-300 bg-slate-100 text-slate-700 hover:text-slate-950'
-                        }`}
+                        className="p-2 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] shrink-0 cursor-pointer"
                         title="Copy account / ID"
+                        aria-label={`Copy ${method.name} number`}
                       >
-                        {copiedKey === method.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedKey === method.id ? (
+                          <Check className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
                       </button>
                     </div>
 
                     {isBkash && (
-                      <div className={`mt-2 text-[10px] font-mono p-1.5 rounded border flex items-center gap-1.5 ${
-                        isDark
-                          ? 'text-amber-300/90 bg-amber-500/10 border-amber-500/20'
-                          : 'text-amber-800 bg-amber-50 border-amber-200'
-                      }`}>
-                        <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
-                        <span>Personal Account — <strong>Send Money only</strong> (No merchant pay)</span>
+                      <div className="mt-2 text-[11px] p-2 rounded-[8px] border border-[#F5A524]/30 bg-[#F5A524]/10 text-[#B45309] dark:text-[#F5B544] flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Personal Account — Send Money only</span>
                       </div>
                     )}
                   </div>
@@ -1189,115 +1107,96 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
             </div>
           </div>
 
-          {/* Inline Payment Proof Submission Form */}
-          <form onSubmit={handleSubmitProof} className={`p-3.5 rounded-xl border space-y-3 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
-                2. Submit Proof of Payment:
-              </span>
-              <span className="text-[10px] font-mono text-slate-500">Step 2 of 2</span>
-            </div>
+          {/* Inline Payment Proof Form */}
+          <form onSubmit={handleSubmitProof} className="p-4 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] space-y-3">
+            <span className="text-xs font-semibold block text-[var(--color-ink)]">
+              2. Submit Payment Proof
+            </span>
 
             <div>
-              <label className="block text-[10px] text-slate-400 mb-1 font-mono">
-                Transaction ID / TxHash (Required)
+              <label className="block text-xs text-[var(--color-ink-2)] mb-1">
+                Transaction ID / TxHash *
               </label>
               <input
                 type="text"
                 required
                 value={trxIdInput}
                 onChange={(e) => setTrxIdInput(e.target.value)}
-                placeholder="e.g. 9K8J7H6G5F or 0x9f4a... or TXN-1042"
-                className={`w-full rounded-lg px-3 py-2 text-xs font-mono border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                  isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-                }`}
+                placeholder="e.g. 9K8J7H6G5F or TXN-1042"
+                className="w-full min-h-[44px] rounded-[10px] px-3 py-2 text-xs font-mono border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] focus:outline-none focus:border-[#0E7C86] dark:focus:border-[#2CC4CF]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10px] text-slate-400 mb-1">
-                  Amount Sent ({currency})
+                <label className="block text-xs text-[var(--color-ink-2)] mb-1">
+                  Amount ({currency})
                 </label>
                 <input
                   type="number"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   placeholder={basePriceUsd.toString()}
-                  className={`w-full rounded-lg px-3 py-2 text-xs font-mono border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                    isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-                  }`}
+                  className="w-full min-h-[44px] rounded-[10px] px-3 py-2 text-xs font-mono border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] focus:outline-none focus:border-[#0E7C86] dark:focus:border-[#2CC4CF]"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] text-slate-400 mb-1">
-                  Sender Phone / ID
+                <label className="block text-xs text-[var(--color-ink-2)] mb-1">
+                  Sender ID / Phone
                 </label>
                 <input
                   type="text"
                   value={senderIdentifier}
                   onChange={(e) => setSenderIdentifier(e.target.value)}
                   placeholder="+8801... / ID"
-                  className={`w-full rounded-lg px-3 py-2 text-xs font-mono border focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
-                    isDark ? 'bg-[#16233B] border-[#22314D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-                  }`}
+                  className="w-full min-h-[44px] rounded-[10px] px-3 py-2 text-xs font-mono border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] focus:outline-none focus:border-[#0E7C86] dark:focus:border-[#2CC4CF]"
                 />
               </div>
             </div>
 
-            {/* Receipt Upload Input */}
             <div>
-              <label className="block text-[10px] text-slate-400 mb-1">
-                Receipt Screenshot (Optional)
-              </label>
-              <label className={`w-full py-2 px-3 rounded-lg border border-dashed flex items-center justify-center gap-2 cursor-pointer transition-colors text-xs ${
-                isDark ? 'border-slate-700 bg-slate-900 hover:border-cyan-500' : 'border-slate-300 bg-slate-50 hover:border-cyan-500'
-              }`}>
-                <UploadCloud className="w-4 h-4 text-cyan-400" />
-                <span className="text-[11px] truncate">{proofFileName || 'Attach payment receipt'}</span>
-                <input type="file" accept="image/*,.pdf" onChange={handleFileChange} className="hidden" />
+              <label className="w-full min-h-[44px] py-2 px-3 rounded-[10px] border border-dashed border-[var(--color-line)] bg-[var(--color-surface-2)] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] flex items-center justify-center gap-2 cursor-pointer text-xs text-[var(--color-ink)]">
+                <UploadCloud className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" />
+                <span className="truncate">{proofFileName || 'Attach receipt screenshot (optional)'}</span>
+                <input type="file" accept="image/*,.pdf" onChange={handleFileChange} className="sr-only" />
               </label>
             </div>
 
             <button
               type="submit"
               disabled={isSubmittingProof || !trxIdInput.trim()}
-              className="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-heading font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-40"
+              className="mrs-btn-primary w-full min-h-[44px] text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
+              <CheckCircle2 className="w-4 h-4" />
               <span>{isSubmittingProof ? 'Submitting Proof...' : 'Submit Payment Proof'}</span>
             </button>
           </form>
 
-          {/* ============================================================ */}
-          {/* REAL SERVER DELIVERABLES (Payment-Gated & Multi-Format) */}
-          {/* ============================================================ */}
-          <div className={`space-y-2.5 pt-2 border-t ${isDark ? 'border-slate-800/40' : 'border-slate-200'}`}>
+          {/* Verified Server Deliverables */}
+          <div className="space-y-2.5 pt-3 border-t border-[var(--color-line)]">
             <div className="flex items-center justify-between">
-              <h4 className="font-heading font-bold text-xs text-inherit flex items-center gap-1.5">
-                <Download className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Verified Server Deliverables</span>
+              <h4 className="font-heading font-bold text-xs text-[var(--color-ink)] flex items-center gap-1.5">
+                <Download className="w-3.5 h-3.5 text-[#0E7C86] dark:text-[#2CC4CF]" />
+                <span>Deliverables</span>
               </h4>
               {orderDeliverables.length === 0 ? (
-                <span className="text-[10px] font-mono text-amber-400">Pending Release</span>
+                <span className="text-xs font-medium text-[#B45309] dark:text-[#F5B544]">Pending Release</span>
               ) : orderDeliverables.some((d) => d.locked || activeOrder?.deliverablesLocked) ? (
-                <span className="text-[10px] font-mono text-amber-400">Locked Preview</span>
+                <span className="text-xs font-medium text-[#B45309] dark:text-[#F5B544]">Locked Preview</span>
               ) : (
-                <span className="text-[10px] font-mono text-emerald-400">Unlocked</span>
+                <span className="text-xs font-medium text-[#15803D] dark:text-[#34D399]">Unlocked</span>
               )}
             </div>
 
             {!activeOrder ? (
-              <p className="text-[11px] text-slate-400">
-                Submit an order request first to track execution and receive real downloadable deliverables here.
+              <p className="text-xs text-[var(--color-ink-2)]">
+                Submit an order request first to track execution and receive downloadable deliverables here.
               </p>
             ) : orderDeliverables.length === 0 ? (
-              <div className={`p-3 rounded-xl border text-[11px] leading-relaxed ${
-                isDark ? 'bg-[#111B2E] border-[#22314D] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-              }`}>
-                Order <strong className="font-mono text-cyan-400">{activeOrder.orderId}</strong> is currently{' '}
-                <strong>{activeOrder.status}</strong>. Verified output files appear here as soon as the work engine completes QA &amp; release.
+              <div className="p-3 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] text-xs leading-relaxed text-[var(--color-ink-2)]">
+                Order <strong className="font-mono text-[#0E7C86] dark:text-[#2CC4CF]">{activeOrder.orderId}</strong> is{' '}
+                <strong>{activeOrder.status}</strong>. Final deliverables appear here once published.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1307,32 +1206,34 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                   return (
                     <div
                       key={deliv.id}
-                      className={`p-3 rounded-xl border space-y-2 text-xs ${
-                        isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'
-                      }`}
+                      className="p-3 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] space-y-2 text-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-inherit text-[11px] truncate">{deliv.title}</div>
-                          <div className="text-[10px] text-slate-400 font-mono truncate">{fileLabel}</div>
+                          <div className="font-semibold text-[var(--color-ink)] truncate">{deliv.title}</div>
+                          <div className="text-[11px] text-[var(--color-ink-2)] font-mono truncate">{fileLabel}</div>
                         </div>
-                        <span className={`px-2 py-0.5 rounded text-[9px] font-mono shrink-0 ${
-                          locked ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                        }`}>
-                          {locked ? 'LOCKED' : 'READY'}
+                        <span
+                          className={`px-2 py-0.5 rounded-[6px] text-[11px] font-semibold shrink-0 border ${
+                            locked
+                              ? 'bg-[#F5A524]/15 text-[#B45309] dark:text-[#F5B544] border-[#F5A524]/30'
+                              : 'bg-[#15803D]/10 dark:bg-[#34D399]/15 text-[#15803D] dark:text-[#34D399] border-[#15803D]/30 dark:border-[#34D399]/30'
+                          }`}
+                        >
+                          {locked ? 'Locked' : 'Ready'}
                         </span>
                       </div>
 
                       {locked ? (
-                        <div className="space-y-1.5">
-                          <div className="text-[10px] text-amber-400">
-                            Payment verification unlocks instant download of clean .md, .html, .json, and .txt exports.
-                          </div>
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-[var(--color-ink-2)]">
+                            Payment verification unlocks full .md, .pdf, .docx, .html, .csv, and .zip downloads.
+                          </p>
                           {!activeOrder.workState?.checkpointApproved && (
                             <button
                               type="button"
                               onClick={() => approvePreview(deliv.orderId)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-[10px]"
+                              className="px-3 py-1.5 min-h-[36px] rounded-[8px] bg-[#15803D]/15 hover:bg-[#15803D]/25 border border-[#15803D]/30 text-[#15803D] dark:text-[#34D399] font-semibold text-xs cursor-pointer"
                             >
                               Approve Stage 5 Preview
                             </button>
@@ -1344,50 +1245,25 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                             <button
                               type="button"
                               onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel)}
-                              className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] flex items-center gap-1"
+                              className="px-2.5 py-1.5 rounded-[8px] bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                             >
                               <Download className="w-3 h-3" />
                               <span>.{deliv.format || 'md'}</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'pdf')}
-                              className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-mono text-[10px]"
-                            >
-                              .pdf
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'docx')}
-                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
-                            >
-                              .docx
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'html')}
-                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
-                            >
-                              .html
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'csv')}
-                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-[10px]"
-                            >
-                              .csv
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, 'zip')}
-                              className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 font-mono text-[10px] font-bold"
-                            >
-                              .zip Bundle
-                            </button>
+                            {(['pdf', 'docx', 'html', 'csv', 'zip'] as const).map((fmt) => (
+                              <button
+                                key={fmt}
+                                type="button"
+                                onClick={() => handleDownloadRealDeliverable(deliv.id, fileLabel, fmt)}
+                                className="px-2.5 py-1.5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] font-mono text-[11px] cursor-pointer"
+                              >
+                                .{fmt}
+                              </button>
+                            ))}
                             <button
                               type="button"
                               onClick={() => handleTogglePreview(deliv.id)}
-                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px]"
+                              className="px-2.5 py-1.5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface-2)] text-[var(--color-ink)] text-[11px] cursor-pointer"
                             >
                               {previewingDelivId === deliv.id ? 'Hide Preview' : 'Preview'}
                             </button>
@@ -1401,9 +1277,9 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                 maxHeightClass="max-h-56"
                               />
                               {deliv.deliveryNote && (
-                                <div className="p-2 rounded-lg bg-slate-900/70 border border-slate-800 text-[10px] text-slate-300 space-y-1">
-                                  <div><strong className="text-cyan-400">How to use:</strong> {deliv.deliveryNote.howToUse}</div>
-                                  <div><strong className="text-cyan-400">Next steps:</strong> {deliv.deliveryNote.nextSteps}</div>
+                                <div className="p-2.5 rounded-[10px] bg-[var(--color-surface-2)] border border-[var(--color-line)] text-[11px] text-[var(--color-ink)] space-y-1">
+                                  <div><strong>How to use:</strong> {deliv.deliveryNote.howToUse}</div>
+                                  <div><strong>Next steps:</strong> {deliv.deliveryNote.nextSteps}</div>
                                 </div>
                               )}
                             </div>
@@ -1414,34 +1290,29 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                   );
                 })}
 
-                {/* Stage 8 Delivery Acceptance & Access Revocation Confirmation */}
                 {activeOrder.status === 'Delivered' && (
-                  <div className={`p-3 rounded-xl border text-[11px] space-y-2 ${
-                    activeOrder.deliveryAcceptedAt
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : isDark
-                      ? 'bg-[#111B2E] border-cyan-500/30 text-slate-200'
-                      : 'bg-cyan-50 border-cyan-200 text-slate-900'
-                  }`}>
+                  <div className="p-3 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/5 dark:bg-[#2CC4CF]/10 text-xs space-y-2">
                     {activeOrder.deliveryAcceptedAt ? (
-                      <div className="space-y-0.5">
-                        <div className="font-bold">✓ Final Delivery Accepted</div>
-                        <div className="text-[10px] opacity-80">
+                      <div className="space-y-0.5 text-[#15803D] dark:text-[#34D399]">
+                        <div className="font-bold">Final Delivery Accepted</div>
+                        <div className="text-[11px] opacity-85">
                           Signed off {new Date(activeOrder.deliveryAcceptedAt).toLocaleDateString()}
                           {activeOrder.accessRevokedConfirmed ? ' · Temporary access revocation confirmed' : ''}
                         </div>
                       </div>
                     ) : (
                       <>
-                        <div className="font-bold text-cyan-400">Stage 8: Confirm Final Delivery</div>
-                        <label className="flex items-start gap-2 text-[10px] cursor-pointer">
+                        <div className="font-bold text-[#0E7C86] dark:text-[#2CC4CF]">
+                          Confirm Final Delivery
+                        </div>
+                        <label className="flex items-start gap-2 text-[11px] cursor-pointer text-[var(--color-ink)]">
                           <input
                             type="checkbox"
                             checked={accessRevokedCheck}
                             onChange={(e) => setAccessRevokedCheck(e.target.checked)}
-                            className="mt-0.5 rounded text-cyan-500"
+                            className="mt-0.5 rounded"
                           />
-                          <span>I confirm temporary credentials/access shared during work have been rotated or revoked.</span>
+                          <span>I confirm temporary credentials shared during work have been rotated or revoked.</span>
                         </label>
                         <div className="flex gap-1.5">
                           <input
@@ -1449,7 +1320,7 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                             value={acceptFeedback}
                             onChange={(e) => setAcceptFeedback(e.target.value)}
                             placeholder="Optional sign-off note..."
-                            className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[10px] text-white"
+                            className="flex-1 min-h-[38px] rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-2.5 py-1 text-xs text-[var(--color-ink)]"
                           />
                           <button
                             type="button"
@@ -1462,9 +1333,9 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
                                 setAcceptingDelivery(false);
                               }
                             }}
-                            className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] shrink-0"
+                            className="px-3 py-1.5 min-h-[38px] rounded-[8px] bg-[#15803D] dark:bg-[#34D399] text-white dark:text-[#0A0F1A] font-semibold text-xs shrink-0 cursor-pointer"
                           >
-                            {acceptingDelivery ? 'Saving...' : 'Accept Delivery'}
+                            {acceptingDelivery ? 'Saving...' : 'Accept'}
                           </button>
                         </div>
                       </>
@@ -1474,25 +1345,20 @@ export const ServiceWorkspace: React.FC<ServiceWorkspaceProps> = () => {
               </div>
             )}
 
-            {/* Official PDF Invoice Generator button */}
             {clientInvoices.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSelectedInvoice(clientInvoices[0])}
-                className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
-                  isDark ? 'bg-[#16233B] border-[#22314D] text-slate-200 hover:text-white' : 'bg-slate-100 border-slate-300 text-slate-800'
-                }`}
+                className="w-full min-h-[44px] py-2 px-3 rounded-[10px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5 text-cyan-400" />
-                <span>View Official Accounting Receipt & PDF</span>
+                <Printer className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" />
+                <span>View Printable Invoice</span>
               </button>
             )}
           </div>
         </aside>
-
       </div>
 
-      {/* Printable Invoice Modal if invoked */}
       {selectedInvoice && (
         <InvoicePrintModal
           invoice={selectedInvoice}

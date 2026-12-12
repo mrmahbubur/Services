@@ -381,13 +381,13 @@ function adaptServerDeliverable(d: any): DeliverableRecord {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // User UI Preferences Only — Dark is default per Theme rules
+  // User UI Preferences Only — Light is default with clean Dark mode toggle
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('mrs_theme');
       if (saved === 'light' || saved === 'dark') return saved;
     }
-    return 'dark';
+    return 'light';
   });
 
   const [currency, setCurrency] = useState<Currency>(() => {
@@ -480,7 +480,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       root.style.colorScheme = 'dark';
       document.body.classList.add('dark');
       document.body.classList.remove('light');
-      if (metaThemeColor) metaThemeColor.setAttribute('content', '#0B1220');
+      if (metaThemeColor) metaThemeColor.setAttribute('content', '#0A0F1A');
     } else {
       root.classList.remove('dark');
       root.classList.add('light');
@@ -488,7 +488,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       root.style.colorScheme = 'light';
       document.body.classList.remove('dark');
       document.body.classList.add('light');
-      if (metaThemeColor) metaThemeColor.setAttribute('content', '#F6F8FC');
+      if (metaThemeColor) metaThemeColor.setAttribute('content', '#F6F8FA');
     }
   }, [theme]);
 

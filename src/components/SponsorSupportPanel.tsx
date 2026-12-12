@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, HeartHandshake, Sparkles } from 'lucide-react';
+import { ChevronDown, ExternalLink, HeartHandshake } from 'lucide-react';
 import { SPONSOR_SUPPORT_LINKS, SponsorAdItem } from '../data/sponsorsData';
 import { useApp } from '../context/AppContext';
 import { trackAdEvent } from '../utils/analytics';
@@ -8,6 +8,7 @@ import { trackAdEvent } from '../utils/analytics';
 interface SponsorSupportPanelProps {
   placement?: 'free_tools' | 'about' | 'all';
   compact?: boolean;
+  slimStrip?: boolean;
   title?: string;
   subtitle?: string;
 }
@@ -15,20 +16,23 @@ interface SponsorSupportPanelProps {
 export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
   placement = 'all',
   compact = false,
+  slimStrip = false,
   title,
   subtitle,
 }) => {
-  const { theme, t } = useApp();
-  const isDark = theme === 'dark';
+  const { t } = useApp();
   const resolvedTitle = title || t.sponsors.defaultTitle;
   const resolvedSubtitle = subtitle || t.sponsors.defaultSubtitle;
 
   const fallbackItems: SponsorAdItem[] =
     placement === 'all'
       ? SPONSOR_SUPPORT_LINKS
-      : SPONSOR_SUPPORT_LINKS.filter((s) => s.placement === placement || (placement === 'free_tools' && s.placement === 'about'));
+      : SPONSOR_SUPPORT_LINKS.filter(
+          (s) => s.placement === placement || (placement === 'free_tools' && s.placement === 'about')
+        );
 
   const [liveAds, setLiveAds] = useState<SponsorAdItem[]>(fallbackItems);
+  const [compactExpanded, setCompactExpanded] = useState(false);
   const trackedImpressionsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -37,12 +41,9 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data || !Array.isArray(data.ads)) return;
-        const nextAds: SponsorAdItem[] = data.ads;
-        setLiveAds(nextAds);
+        setLiveAds(data.ads);
       })
-      .catch(() => {
-        // Keep bundled fallback list visible if request fails
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -83,43 +84,85 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
 
   if (liveAds.length === 0) return null;
 
-  if (compact) {
+  if (slimStrip) {
     return (
-      <div className={`pt-4 border-t space-y-2.5 ${isDark ? 'border-slate-800/80' : 'border-slate-200'}`}>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${
-            isDark ? 'text-slate-400' : 'text-slate-600'
-          }`}>
-            <HeartHandshake className="w-3.5 h-3.5 text-pink-500" aria-hidden="true" />
-            {t.sponsors.compactHeading}
+      <section
+        aria-label={t.sponsors.sectionAriaLabel}
+        className="mrs-card px-4 py-2.5 min-h-[56px] max-h-[80px] overflow-hidden flex items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-2.5 min-w-0 overflow-x-auto custom-scrollbar">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-[#EEF2F6] dark:bg-[#172033] text-[#475569] dark:text-[#9AA7BD] border border-[#E2E8F0] dark:border-[#1F2A3D] shrink-0">
+            {t.sponsors.sponsoredTag}
           </span>
-          <div className="flex items-center gap-3 text-[11px]">
-            <Link to="/disclosure" className="text-[var(--color-accent)] hover:underline font-medium">
-              {t.sponsors.disclosureLink}
-            </Link>
-            <span className="text-[10px] font-mono text-emerald-400">{t.sponsors.liveBadge}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {liveAds.slice(0, 4).map((ad) => (
+              <a
+                key={ad.id}
+                href={ad.url}
+                target="_blank"
+                rel="sponsored noopener noreferrer"
+                onClick={() => handleAdClick(ad)}
+                className="min-h-[36px] px-2.5 py-1 rounded-[10px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033]/70 hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-xs font-medium text-[#0F172A] dark:text-[#E8EEF7] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <span>{ad.title}</span>
+                <ExternalLink className="w-3 h-3 text-[#0E7C86] dark:text-[#2CC4CF]" aria-hidden="true" />
+              </a>
+            ))}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 text-[11px]">
-          {liveAds.map((item) => (
-            <a
-              key={item.id}
-              href={item.url}
-              target="_blank"
-              rel="sponsored noopener noreferrer"
-              onClick={() => handleAdClick(item)}
-              className={`px-2.5 py-1 rounded-lg border transition-colors inline-flex items-center gap-1 ${
-                isDark
-                  ? 'bg-[#111B2E] border-[#22314D] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-cyan-500 hover:text-cyan-700'
-              }`}
-              title={`${item.title} (${item.category})`}
-            >
-              <span>{item.title}</span>
-              <ExternalLink className="w-3 h-3 text-slate-400" />
-            </a>
-          ))}
+        <Link
+          to="/disclosure"
+          className="text-xs font-medium text-[#0E7C86] dark:text-[#2CC4CF] hover:underline whitespace-nowrap shrink-0"
+        >
+          {t.sponsors.disclosureLink}
+        </Link>
+      </section>
+    );
+  }
+
+  if (compact) {
+    return (
+      <div className="pt-4 mt-4 border-t border-[#E2E8F0] dark:border-[#1F2A3D]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setCompactExpanded((prev) => !prev)}
+            aria-expanded={compactExpanded}
+            className="inline-flex items-center gap-2 min-h-[44px] text-xs font-medium text-[#475569] dark:text-[#9AA7BD] hover:text-[#0F172A] dark:hover:text-[#E8EEF7]"
+          >
+            <HeartHandshake className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF]" aria-hidden="true" />
+            <span>{t.sponsors.compactHeading}</span>
+            <ChevronDown
+              className={`w-4 h-4 transition-transform ${compactExpanded ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <Link
+            to="/disclosure"
+            className="min-h-[44px] inline-flex items-center text-xs font-medium text-[#0E7C86] dark:text-[#2CC4CF] hover:underline"
+          >
+            {t.sponsors.disclosureLink}
+          </Link>
         </div>
+
+        {compactExpanded && (
+          <div className="flex flex-wrap gap-2 pt-2">
+            {liveAds.map((item) => (
+              <a
+                key={item.id}
+                href={item.url}
+                target="_blank"
+                rel="sponsored noopener noreferrer"
+                onClick={() => handleAdClick(item)}
+                className="px-3 py-1.5 rounded-[10px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] text-xs text-[#0F172A] dark:text-[#E8EEF7] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] transition-colors inline-flex items-center gap-1.5"
+              >
+                <span>{item.title}</span>
+                <ExternalLink className="w-3 h-3 text-[#475569] dark:text-[#9AA7BD]" aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -127,34 +170,29 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
   return (
     <section
       aria-label={t.sponsors.sectionAriaLabel}
-      className={`p-5 sm:p-6 rounded-2xl border space-y-4 ${
-        isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
-      }`}
+      className="mrs-card p-4 sm:p-5 space-y-3"
     >
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b ${
-        isDark ? 'border-slate-800/60' : 'border-slate-200'
-      }`}>
-        <div>
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-pink-500 shrink-0" aria-hidden="true" />
-            <h3 className="font-heading font-bold text-sm sm:text-base text-inherit">{resolvedTitle}</h3>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#EEF2F6] dark:bg-[#172033] text-[#475569] dark:text-[#9AA7BD] border border-[#E2E8F0] dark:border-[#1F2A3D]">
+              {t.sponsors.sponsoredTag}
+            </span>
+            <h3 className="font-heading font-semibold text-sm sm:text-base text-[#0F172A] dark:text-[#E8EEF7]">
+              {resolvedTitle}
+            </h3>
           </div>
-          <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+          <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9AA7BD] mt-1">
             {resolvedSubtitle}{' '}
-            <Link to="/disclosure" className="text-[var(--color-accent)] hover:underline font-medium">
+            <Link to="/disclosure" className="text-[#0E7C86] dark:text-[#2CC4CF] hover:underline font-medium">
               {t.sponsors.readDisclosureLink}
             </Link>
             .
           </p>
         </div>
-        <span className={`text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded border shrink-0 self-start sm:self-center font-semibold ${
-          isDark ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-        }`}>
-          {t.sponsors.paidPartnersBadge}
-        </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {liveAds.map((ad) => (
           <a
             key={ad.id}
@@ -162,31 +200,21 @@ export const SponsorSupportPanel: React.FC<SponsorSupportPanelProps> = ({
             target="_blank"
             rel="sponsored noopener noreferrer"
             onClick={() => handleAdClick(ad)}
-            className={`group p-4 rounded-xl border flex flex-col justify-between gap-3 transition-all ${
-              isDark
-                ? 'bg-[#16233B]/70 border-[#22314D] hover:border-cyan-500/50 hover:bg-[#16233B]'
-                : 'bg-slate-50 border-slate-200 hover:border-cyan-500 hover:bg-white'
-            }`}
+            className="group p-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/50 dark:bg-[#172033]/60 hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] flex flex-col justify-between gap-2 transition-colors"
           >
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-500 font-semibold">
-                  {ad.category}
-                </span>
-                <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-500 transition-colors" />
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#475569] dark:text-[#9AA7BD]">
+                <span>{ad.category}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </div>
-              <h4 className={`font-heading font-bold text-sm transition-colors ${
-                isDark ? 'text-white group-hover:text-cyan-300' : 'text-slate-900 group-hover:text-cyan-700'
-              }`}>
+              <h4 className="font-heading font-semibold text-sm text-[#0F172A] dark:text-[#E8EEF7] group-hover:text-[#0E7C86] dark:group-hover:text-[#2CC4CF] transition-colors">
                 {ad.title}
               </h4>
-              <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{ad.description}</p>
+              <p className="text-xs text-[#475569] dark:text-[#9AA7BD] line-clamp-2">{ad.description}</p>
             </div>
-            <div className={`pt-2 border-t flex items-center justify-between text-[11px] font-semibold text-pink-500 ${
-              isDark ? 'border-slate-800/40 group-hover:text-pink-300' : 'border-slate-200 group-hover:text-pink-700'
-            }`}>
+            <div className="flex items-center justify-between text-xs font-medium text-[#0E7C86] dark:text-[#2CC4CF]">
               <span>{ad.ctaLabel}</span>
-              <span className="font-mono text-[10px] text-slate-500">{t.sponsors.sponsoredTag}</span>
+              <span className="text-[#475569] dark:text-[#9AA7BD]">{t.sponsors.sponsoredTag}</span>
             </div>
           </a>
         ))}

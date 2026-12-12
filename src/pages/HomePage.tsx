@@ -1,23 +1,18 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
   ArrowRight,
   ShieldCheck,
-  Zap,
   CheckCircle2,
   Clock,
   Sparkles,
-  Bot,
   Calendar,
   Mail,
   ChevronRight,
   Tv,
-  Layers,
   Lock,
   Cpu,
-  FileCheck,
-  ExternalLink,
   BookOpen,
 } from 'lucide-react';
 import { CamelliaAvatar } from '../services/camelliaService';
@@ -27,202 +22,272 @@ import {
   CATALOG_LAST_UPDATED_DISPLAY,
 } from '../data/siteMetadata';
 import { GUIDE_TEMPLATES } from '../data/guidesData';
+import { ServiceCard } from '../components/ServiceCard';
+import { PriceDisplay } from '../components/PriceDisplay';
 
 export const HomePage: React.FC = () => {
-  const { theme, services, openConcierge, settings, t } = useApp();
-  const navigate = useNavigate();
-  const isDark = theme === 'dark';
+  const { services, currency, openConcierge, settings, t } = useApp();
 
   const stats = getCatalogStats(services);
   const mrsCount = stats.categoryCounts.find((c) => c.slug === 'mrs-services')?.count ?? 0;
   const grvCount = stats.categoryCounts.find((c) => c.slug === 'gravatar-services')?.count ?? 0;
-  const featuredServices = services.slice(0, 6);
+
+  const activeServices = services.filter((s) => s.active !== false);
+  const popularServices = activeServices.slice(0, 3);
+  const featuredServices = activeServices.slice(0, 6);
+
+  const trustItems = [
+    {
+      Icon: Clock,
+      title: t.trustStrip.speed,
+      sub: 'Fast initial scoping',
+    },
+    {
+      Icon: Lock,
+      title: t.trustStrip.security,
+      sub: 'Isolated client portal',
+    },
+    {
+      Icon: ShieldCheck,
+      title: t.trustStrip.verified,
+      sub: 'bKash, Nagad, Binance, Payoneer & Skrill',
+    },
+    {
+      Icon: Tv,
+      title: t.trustStrip.uptime,
+      sub: 'Clear deliverables & SLA',
+    },
+  ];
+
+  const steps = [
+    { num: 1, title: t.step1, desc: t.step1Desc },
+    { num: 2, title: t.step2, desc: t.step2Desc },
+    { num: 3, title: t.step3, desc: t.step3Desc },
+    { num: 4, title: t.step4, desc: t.step4Desc },
+    { num: 5, title: t.step5, desc: t.step5Desc },
+  ];
 
   return (
-    <div className={`space-y-16 pb-16 transition-colors ${isDark ? 'bg-circuit-dark text-[#E6EDF7]' : 'bg-circuit-light text-[#0B1220]'}`}>
-      
+    <div className="bg-[#F6F8FA] dark:bg-[#0A0F1A] text-[#0F172A] dark:text-[#E8EEF7]">
       {/* ===================================================================== */}
-      {/* 1. HERO SECTION */}
+      {/* 1. HERO (7 / 5 Desktop Split, Mobile Stacked)                         */}
       {/* ===================================================================== */}
-      <section className="relative pt-12 sm:pt-20 pb-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center">
-        
-        {/* Subtle Automation Tag */}
-        <div className="inline-flex items-center gap-2 text-xs text-slate-400 mb-6 font-medium">
-          <Zap className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="text-cyan-400 font-semibold">Professional Operations & Digital Engineering</span>
-          <span className="text-slate-600">·</span>
-          <span className="font-mono text-[11px] text-emerald-400">Owner Verified</span>
+      <section className="mrs-container pt-10 pb-16 lg:pt-16 lg:pb-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Text (7 cols) */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-full border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] text-xs sm:text-sm font-medium text-[#475569] dark:text-[#9AA7BD]">
+              <span className="w-2 h-2 rounded-full bg-[#15803D] dark:bg-[#34D399] shrink-0" aria-hidden="true" />
+              <span>Professional Operations &amp; Digital Engineering · Owner Verified</span>
+            </div>
+
+            <h1 className="font-heading font-bold text-3xl sm:text-4xl lg:text-5xl tracking-tight text-[#0F172A] dark:text-[#E8EEF7] leading-tight">
+              Professional technical and digital solutions,{' '}
+              <span className="text-[#0E7C86] dark:text-[#2CC4CF]">delivered on time</span>
+            </h1>
+
+            <p className="text-base sm:text-lg text-[#475569] dark:text-[#9AA7BD] max-w-2xl leading-relaxed">
+              {t.heroSubtitle}
+            </p>
+
+            {/* Primary Actions (stack full-width on mobile) */}
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-2">
+              <Link
+                to="/services"
+                className="w-full sm:w-auto min-h-[48px] px-6 rounded-[12px] bg-[#0E7C86] hover:bg-[#0B656D] dark:bg-[#2CC4CF] dark:hover:bg-[#38D2DD] text-white dark:text-[#0A0F1A] font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Explore {activeServices.length} Services</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </Link>
+
+              <Link
+                to="/portal"
+                className="w-full sm:w-auto min-h-[48px] px-5 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] hover:bg-[#EEF2F6] dark:hover:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Lock className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
+                <span>Live Client Workspace Console</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => openConcierge()}
+                className="w-full sm:w-auto min-h-[48px] px-5 rounded-[12px] border border-[#6D4AE8] dark:border-[#A78BFA] bg-[#6D4AE8]/5 dark:bg-[#A78BFA]/10 hover:bg-[#6D4AE8]/10 dark:hover:bg-[#A78BFA]/20 text-[#6D4AE8] dark:text-[#A78BFA] font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <CamelliaAvatar size={18} />
+                <span>Start with Camellia</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Right Card (5 cols): Popular right now (real catalog items) */}
+          <div className="lg:col-span-5">
+            <div className="mrs-card p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
+                <h2 className="font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+                  Popular right now
+                </h2>
+                <Link
+                  to="/services"
+                  className="text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF] hover:underline whitespace-nowrap"
+                >
+                  All {activeServices.length}
+                </Link>
+              </div>
+
+              <div className="divide-y divide-[#E2E8F0] dark:divide-[#1F2A3D]">
+                {popularServices.map((svc) => (
+                  <Link
+                    key={svc.id}
+                    to={`/services/${svc.slug || svc.id}`}
+                    className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4 group"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-heading font-semibold text-sm sm:text-base text-[#0F172A] dark:text-[#E8EEF7] group-hover:text-[#0E7C86] dark:group-hover:text-[#2CC4CF] transition-colors truncate">
+                        {svc.name}
+                      </div>
+                      <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-[#475569] dark:text-[#9AA7BD]">
+                        <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{svc.typicalTurnaround}</span>
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      <PriceDisplay service={svc} currency={currency} size="sm" align="right" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              <div className="pt-2">
+                <Link
+                  to="/services"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-[#EEF2F6] dark:bg-[#172033] hover:bg-[#E2E8F0] dark:hover:bg-[#1F2A3D] text-[#0F172A] dark:text-[#E8EEF7] font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>Compare all services</span>
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
-
-        <h1 className="font-heading font-extrabold text-3xl sm:text-5xl lg:text-6xl tracking-tight max-w-4xl mx-auto leading-tight sm:leading-tight">
-          Professional technical and digital solutions,{' '}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400">
-            delivered on time
-          </span>
-        </h1>
-
-        <p className={`mt-5 text-sm sm:text-lg max-w-2xl mx-auto leading-relaxed ${isDark ? 'text-[#8FA3C0]' : 'text-slate-600'}`}>
-          {t.heroSubtitle}
-        </p>
-
-        {/* Primary CTA Buttons */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-          <Link
-            to="/services"
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-heading font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-[0_0_20px_rgba(34,211,238,0.25)] hover:shadow-[0_0_25px_rgba(34,211,238,0.4)] min-h-[44px]"
-          >
-            <span>Explore {services.length} Services</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-
-          <Link
-            to="/portal"
-            className={`w-full sm:w-auto px-6 py-3 rounded-xl border font-heading font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm min-h-[44px] ${
-              isDark
-                ? 'border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300'
-                : 'border-cyan-500/40 bg-cyan-50 hover:bg-cyan-100 text-cyan-800'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-cyan-500" />
-            <span>⚡ Live Client Workspace Console</span>
-          </Link>
-
-          <button
-            onClick={() => openConcierge()}
-            className={`w-full sm:w-auto px-5 py-3 rounded-xl border text-sm font-heading font-semibold flex items-center justify-center gap-2 transition-colors min-h-[44px] ${
-              isDark
-                ? 'bg-pink-500/10 border-pink-500/30 text-pink-300 hover:bg-pink-500/20 hover:border-pink-500/50'
-                : 'bg-pink-50 border-pink-200 text-pink-900 hover:bg-pink-100 shadow-sm'
-            }`}
-          >
-            <CamelliaAvatar size={18} />
-            <span>Start with Camellia</span>
-          </button>
-        </div>
-
-        {/* Trust Strip */}
-        <div className={`mt-12 pt-8 border-t max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs ${
-          isDark ? 'border-slate-800/60' : 'border-slate-200'
-        }`}>
-          <div className="flex flex-col items-center text-center p-2">
-            <Clock className="w-4 h-4 text-cyan-400 mb-1" />
-            <span className="font-semibold">{t.trustStrip.speed}</span>
-            <span className="text-[11px] text-slate-500">Fast delivery</span>
-          </div>
-          <div className="flex flex-col items-center text-center p-2">
-            <Lock className="w-4 h-4 text-emerald-400 mb-1" />
-            <span className="font-semibold">{t.trustStrip.security}</span>
-            <span className="text-[11px] text-slate-500">Encrypted portal</span>
-          </div>
-          <div className="flex flex-col items-center text-center p-2">
-            <ShieldCheck className="w-4 h-4 text-cyan-400 mb-1" />
-            <span className="font-semibold">{t.trustStrip.verified}</span>
-            <span className="text-[11px] text-slate-500">
-              bKash, Nagad, Binance, Payoneer & Skrill
-            </span>
-          </div>
-          <div className="flex flex-col items-center text-center p-2">
-            <Tv className="w-4 h-4 text-emerald-400 mb-1" />
-            <span className="font-semibold">{t.trustStrip.uptime}</span>
-            <span className="text-[11px] text-slate-500">Clear scope &amp; deliverables</span>
-          </div>
-        </div>
-
       </section>
 
       {/* ===================================================================== */}
-      {/* 2. THREE CATEGORY CARDS */}
+      {/* 2. TRUST ROW (2x2 mobile, 4-col desktop)                              */}
       {/* ===================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-8">
-          <h2 className="font-heading font-bold text-2xl sm:text-3xl tracking-tight">
+      <section className="mrs-container pb-16 lg:pb-24">
+        <div className="mrs-card p-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+            {trustItems.map(({ Icon, title, sub }) => (
+              <div key={title} className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-[12px] bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF] flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-heading font-semibold text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                    {title}
+                  </div>
+                  <div className="text-xs sm:text-sm text-[#475569] dark:text-[#9AA7BD] mt-0.5">
+                    {sub}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* 3. SOLUTION PILLARS (3 Equal-Height Cards)                            */}
+      {/* ===================================================================== */}
+      <section className="mrs-container pb-16 lg:pb-24">
+        <div className="mb-8 space-y-2">
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] dark:text-[#E8EEF7]">
             Three Distinct Solution Pillars
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className="text-sm sm:text-base text-[#475569] dark:text-[#9AA7BD]">
             Engineered workflows tailored for professionals, founders, and households.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          
-          {/* Pillar 1: M R S Services */}
-          <div
-            className={`p-6 rounded-2xl border transition-all duration-200 flex flex-col justify-between ${
-              isDark
-                ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/40 hover:shadow-[0_0_20px_rgba(34,211,238,0.1)]'
-                : 'bg-white border-slate-200 hover:border-cyan-500/40 hover:shadow-lg'
-            }`}
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 flex items-center justify-center mb-4">
-                <Cpu className="w-5 h-5" />
-              </div>
-              <div className="flex items-center justify-between mb-1">
-                <h3 className="font-heading font-bold text-lg">M R S Services</h3>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 font-bold border border-cyan-500/30">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Pillar 1 */}
+          <div className="mrs-card p-6 flex flex-col justify-between h-full">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-11 h-11 rounded-[12px] bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF] flex items-center justify-center">
+                  <Cpu className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF]">
                   {mrsCount} Services
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mb-4">
-                AI workflow automations, technical writing, WordPress speed audits, AnyDesk IT support, App Store publishing, and ATS CV rewrites.
-              </p>
-              <ul className="space-y-1.5 text-xs text-slate-400 mb-6">
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>AI &amp; Digital Productivity ($50–$100/hr)</span>
+
+              <div className="space-y-2">
+                <h3 className="font-heading font-semibold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
+                  M R S Services
+                </h3>
+                <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed">
+                  AI workflow automations, technical writing, WordPress management, IT troubleshooting, app publishing, and ATS CV rewrites.
+                </p>
+              </div>
+
+              <ul className="space-y-2.5 text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>AI &amp; Digital Productivity ($50–$100 / hour)</span>
                 </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Advanced ATS CV &amp; Resume ($15 / 1,500 TK)</span>
                 </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>App Store Publishing ($25 USD / 2,500 TK)</span>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>App Store Publishing ($25 / 2,500 TK)</span>
                 </li>
               </ul>
             </div>
 
             <Link
               to="/services/category/mrs-services"
-              className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/15 text-cyan-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="mt-6 w-full min-h-[48px] px-4 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-[#0F172A] dark:text-[#E8EEF7] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <span>Explore M R S Services</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
 
-          {/* Pillar 2: Gravatar Services */}
-          <div
-            className={`p-6 rounded-2xl border transition-all duration-200 flex flex-col justify-between ${
-              isDark
-                ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/40 hover:shadow-[0_0_20px_rgba(34,211,238,0.1)]'
-                : 'bg-white border-slate-200 hover:border-cyan-500/40 hover:shadow-lg'
-            }`}
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl border border-teal-500/30 bg-teal-500/10 text-teal-400 flex items-center justify-center mb-4">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div className="flex items-center justify-between mb-1">
-                <h3 className="font-heading font-bold text-lg">Gravatar Services</h3>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-teal-500/10 text-teal-400 font-bold border border-teal-500/30">
+          {/* Pillar 2 */}
+          <div className="mrs-card p-6 flex flex-col justify-between h-full">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-11 h-11 rounded-[12px] bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF] flex items-center justify-center">
+                  <Sparkles className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF]">
                   {grvCount} Services
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mb-4">
-                Global identity optimization, cryptographic email-avatar hash synchronization, profile personalization, and custom domain mapping.
-              </p>
-              <ul className="space-y-1.5 text-xs text-slate-400 mb-6">
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+
+              <div className="space-y-2">
+                <h3 className="font-heading font-semibold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
+                  Gravatar Services
+                </h3>
+                <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed">
+                  Global identity optimization, email-avatar hash synchronization, profile personalization, and custom domain mapping.
+                </p>
+              </div>
+
+              <ul className="space-y-2.5 text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Professional Identity Consultation ($25)</span>
                 </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Profile Personalization ($10–$20)</span>
                 </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Custom Domain Mapping ($15–$30)</span>
                 </li>
               </ul>
@@ -230,45 +295,45 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/services/category/gravatar-services"
-              className="w-full py-2.5 px-4 rounded-xl border border-teal-500/30 bg-teal-500/5 hover:bg-teal-500/15 text-teal-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="mt-6 w-full min-h-[48px] px-4 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-[#0F172A] dark:text-[#E8EEF7] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <span>Explore Gravatar Services</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
 
-          {/* Pillar 3: M R S IPTV */}
-          <div
-            className={`p-6 rounded-2xl border transition-all duration-200 flex flex-col justify-between ${
-              isDark
-                ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/40 hover:shadow-[0_0_20px_rgba(34,211,238,0.1)]'
-                : 'bg-white border-slate-200 hover:border-cyan-500/40 hover:shadow-lg'
-            }`}
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 flex items-center justify-center mb-4">
-                <Tv className="w-5 h-5" />
-              </div>
-              <div className="flex items-center justify-between mb-1">
-                <h3 className="font-heading font-bold text-lg">M R S IPTV</h3>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/30">
+          {/* Pillar 3 */}
+          <div className="mrs-card p-6 flex flex-col justify-between h-full">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-11 h-11 rounded-[12px] bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF] flex items-center justify-center">
+                  <Tv className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-[#EEF2F6] dark:bg-[#172033] text-[#0E7C86] dark:text-[#2CC4CF]">
                   VIP Plans
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mb-4">
-                1, 2, 6, and 12 month streaming pass coordination with device setup guidance across Smart TVs, FireStick, Android, iOS, and desktop players.
-              </p>
-              <ul className="space-y-1.5 text-xs text-slate-400 mb-6">
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+
+              <div className="space-y-2">
+                <h3 className="font-heading font-semibold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
+                  M R S IPTV
+                </h3>
+                <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed">
+                  1, 2, 6, and 12 month streaming pass coordination with device setup guidance across Smart TVs, Firestick, Android, iOS, and desktop.
+                </p>
+              </div>
+
+              <ul className="space-y-2.5 text-sm text-[#0F172A] dark:text-[#E8EEF7]">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>1, 2, 6, or 12 Month Plans</span>
                 </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Smart TV, Firestick, iOS & Android setup</span>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Smart TV, Firestick, iOS &amp; Android setup</span>
                 </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Private credentials delivered to client portal</span>
                 </li>
               </ul>
@@ -276,312 +341,242 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/iptv"
-              className="w-full py-2.5 px-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/15 text-emerald-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="mt-6 w-full min-h-[48px] px-4 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#EEF2F6]/60 dark:bg-[#172033] hover:border-[#0E7C86] dark:hover:border-[#2CC4CF] text-[#0F172A] dark:text-[#E8EEF7] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <span>Explore VIP Pass Plans</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
-
         </div>
       </section>
 
       {/* ===================================================================== */}
-      {/* 3. HOW IT WORKS (Choose → Quote → Pay → Verified → Delivered) */}
+      {/* 4. HOW IT WORKS (5-Step Connected Stepper)                            */}
       {/* ===================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div
-          className={`p-8 sm:p-10 rounded-2xl border ${
-            isDark ? 'bg-[#111B2E]/60 border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-wider block mb-1">
-              Deterministic Process
-            </span>
-            <h2 className="font-heading font-bold text-2xl sm:text-3xl tracking-tight">
+      <section className="mrs-container pb-16 lg:pb-24">
+        <div className="mrs-card p-6 sm:p-8 lg:p-10">
+          <div className="max-w-2xl mb-10 space-y-2">
+            <p className="text-sm font-medium text-[#0E7C86] dark:text-[#2CC4CF]">
+              Five transparent stages
+            </p>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] dark:text-[#E8EEF7]">
               {t.howItWorks}
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              From requirement intake to portal delivery in 5 transparent stages.
+            <p className="text-sm sm:text-base text-[#475569] dark:text-[#9AA7BD]">
+              From requirement intake to portal delivery without guesswork.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 relative">
-            
-            {/* Step 1 */}
-            <div className={`p-4 rounded-xl border text-center flex flex-col items-center ${isDark ? 'border-slate-700/40 bg-slate-900/30' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/40 text-cyan-500 font-mono font-bold text-xs flex items-center justify-center mb-2">
-                1
-              </div>
-              <h4 className="font-heading font-bold text-xs">{t.step1}</h4>
-              <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{t.step1Desc}</p>
+          {/* Desktop horizontal connected stepper */}
+          <div className="hidden lg:block relative">
+            <div
+              aria-hidden="true"
+              className="absolute top-5 left-[10%] right-[10%] h-0.5 bg-[#E2E8F0] dark:bg-[#1F2A3D]"
+            />
+            <div className="grid grid-cols-5 gap-6 relative">
+              {steps.map((step) => (
+                <div key={step.num} className="flex flex-col items-center text-center">
+                  <div className="w-10 h-10 rounded-full bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-heading font-bold text-sm flex items-center justify-center ring-4 ring-[#FFFFFF] dark:ring-[#111827] mb-4">
+                    {step.num}
+                  </div>
+                  <h3 className="font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+                    {step.title}
+                  </h3>
+                  <p className="text-sm text-[#475569] dark:text-[#9AA7BD] mt-1.5 leading-relaxed">
+                    {step.desc}
+                  </p>
+                </div>
+              ))}
             </div>
+          </div>
 
-            {/* Step 2 */}
-            <div className={`p-4 rounded-xl border text-center flex flex-col items-center ${isDark ? 'border-slate-700/40 bg-slate-900/30' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/40 text-cyan-500 font-mono font-bold text-xs flex items-center justify-center mb-2">
-                2
+          {/* Mobile / Tablet vertical connected stepper (No orphan step) */}
+          <div className="lg:hidden space-y-6 relative">
+            <div
+              aria-hidden="true"
+              className="absolute left-5 top-5 bottom-5 w-0.5 bg-[#E2E8F0] dark:bg-[#1F2A3D]"
+            />
+            {steps.map((step) => (
+              <div key={step.num} className="relative flex items-start gap-4 pl-14">
+                <div className="absolute left-0 top-0 w-10 h-10 rounded-full bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-[#0A0F1A] font-heading font-bold text-sm flex items-center justify-center ring-4 ring-[#FFFFFF] dark:ring-[#111827]">
+                  {step.num}
+                </div>
+                <div className="pt-1 space-y-1">
+                  <h3 className="font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7]">
+                    {step.title}
+                  </h3>
+                  <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed">
+                    {step.desc}
+                  </p>
+                </div>
               </div>
-              <h4 className="font-heading font-bold text-xs">{t.step2}</h4>
-              <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{t.step2Desc}</p>
-            </div>
-
-            {/* Step 3 */}
-            <div className={`p-4 rounded-xl border text-center flex flex-col items-center ${isDark ? 'border-slate-700/40 bg-slate-900/30' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/40 text-cyan-500 font-mono font-bold text-xs flex items-center justify-center mb-2">
-                3
-              </div>
-              <h4 className="font-heading font-bold text-xs">{t.step3}</h4>
-              <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{t.step3Desc}</p>
-            </div>
-
-            {/* Step 4 */}
-            <div className={`p-4 rounded-xl border text-center flex flex-col items-center ${isDark ? 'border-slate-700/40 bg-slate-900/30' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-500 font-mono font-bold text-xs flex items-center justify-center mb-2">
-                4
-              </div>
-              <h4 className="font-heading font-bold text-xs">{t.step4}</h4>
-              <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{t.step4Desc}</p>
-            </div>
-
-            {/* Step 5 */}
-            <div className={`p-4 rounded-xl border text-center flex flex-col items-center sm:col-span-2 lg:col-span-1 ${isDark ? 'border-slate-700/40 bg-slate-900/30' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-500 font-mono font-bold text-xs flex items-center justify-center mb-2">
-                5
-              </div>
-              <h4 className="font-heading font-bold text-xs">{t.step5}</h4>
-              <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{t.step5Desc}</p>
-            </div>
-
+            ))}
           </div>
         </div>
       </section>
 
       {/* ===================================================================== */}
-      {/* 4. FEATURED SERVICES GRID */}
+      {/* 5. FEATURED SOLUTIONS (6 ServiceCard Grid: 1 / 2 / 3 columns)        */}
       {/* ===================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h2 className="font-heading font-bold text-2xl tracking-tight">
+      <section className="mrs-container pb-16 lg:pb-24">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div className="space-y-1">
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] dark:text-[#E8EEF7]">
               {t.featuredServices}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Instant transparent pricing with quote or direct buy flow.
+            <p className="text-sm sm:text-base text-[#475569] dark:text-[#9AA7BD]">
+              Transparent rates with direct quote or instant purchase options.
             </p>
           </div>
 
           <Link
             to="/services"
-            className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#0E7C86] dark:text-[#2CC4CF] hover:underline whitespace-nowrap"
           >
             <span>{t.viewAllServices}</span>
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {featuredServices.map((svc) => (
-            <div
+            <ServiceCard
               key={svc.id}
-              className={`p-5 rounded-2xl border transition-all duration-200 flex flex-col justify-between ${
-                isDark
-                  ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/40'
-                  : 'bg-white border-slate-200 hover:border-cyan-500/40 hover:shadow-md'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
-                  <span className="font-semibold text-cyan-400">{svc.category}</span>
-                  <span className="font-mono">{svc.typicalTurnaround}</span>
-                </div>
-
-                <h3 className="font-heading font-bold text-base mb-2">
-                  {svc.name}
-                </h3>
-
-                <p className="text-xs text-slate-400 line-clamp-2 mb-4 leading-relaxed">
-                  {svc.shortDescription}
-                </p>
-
-                {/* Pricing Display */}
-                <div className={`p-3 rounded-xl border mb-4 flex items-center justify-between gap-2 ${
-                  isDark ? 'bg-slate-950/40 border-slate-800/80' : 'bg-slate-50 border-slate-200'
-                }`}>
-                  <div>
-                    <span className="text-[10px] text-slate-500 uppercase tracking-wider block">Rate</span>
-                    <span className="font-mono text-xs font-bold text-emerald-500">
-                      {svc.rateUSD}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-slate-500 uppercase tracking-wider block">BDT Equivalent</span>
-                    <span className={`font-mono text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      {svc.rateBDT}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className={`flex items-center gap-2 pt-2 border-t ${isDark ? 'border-slate-800/40' : 'border-slate-200'}`}>
-                <Link
-                  to={`/services/${svc.slug || svc.id}`}
-                  className={`flex-1 py-2 px-3 rounded-lg border text-xs font-medium text-center transition-colors ${
-                    isDark
-                      ? 'border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
-                      : 'border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  Details
-                </Link>
-
-                <Link
-                  to={`/order/${svc.serviceId || svc.id}`}
-                  className="flex-1 py-2 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs text-center transition-colors shadow-sm"
-                >
-                  {svc.priceType === 'fixed' || svc.priceType === 'plan' ? 'Buy Now' : 'Request Quote'}
-                </Link>
-              </div>
-
-            </div>
+              service={svc}
+              currency={currency}
+              buyNowLabel={t.buyNow}
+              requestQuoteLabel={t.requestQuote}
+            />
           ))}
         </div>
       </section>
 
       {/* ===================================================================== */}
-      {/* 5. GUIDES & TEMPLATES + CAMELLIA INTAKE */}
+      {/* 6. GUIDES (5 Cards: 1st spans 2 cols on sm/lg+ so zero empty slots)   */}
       {/* ===================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-heading font-bold text-2xl tracking-tight">
+      <section className="mrs-container pb-16 lg:pb-24 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] dark:text-[#E8EEF7]">
               Technical Guides &amp; Scoping Checklists
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Practical scoping documentation, DNS prep steps, and ATS CV checklists.
+            <p className="text-sm sm:text-base text-[#475569] dark:text-[#9AA7BD]">
+              Practical documentation, DNS preparation steps, and ATS resume checklists.
             </p>
           </div>
           <Link
             to="/guides"
-            className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#0E7C86] dark:text-[#2CC4CF] hover:underline whitespace-nowrap"
           >
             <span>Browse All {GUIDE_TEMPLATES.length} Guides</span>
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {GUIDE_TEMPLATES.map((guide) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {GUIDE_TEMPLATES.map((guide, idx) => (
             <Link
               key={guide.slug}
               to={`/guides/${guide.slug}`}
-              className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
-                isDark
-                  ? 'bg-[#111B2E] border-[#22314D] hover:border-cyan-500/40'
-                  : 'bg-white border-slate-200 hover:border-cyan-500/40 hover:shadow-md'
+              className={`mrs-card p-6 flex flex-col justify-between gap-4 hover:border-[#0E7C86]/60 dark:hover:border-[#2CC4CF]/60 transition-colors ${
+                idx === 0 ? 'sm:col-span-2' : ''
               }`}
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-mono text-cyan-500">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-sm text-[#0E7C86] dark:text-[#2CC4CF] font-medium">
                   <span>{guide.category}</span>
-                  <BookOpen className="w-3.5 h-3.5" />
+                  <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </div>
-                <h3 className="font-heading font-bold text-sm">{guide.title}</h3>
-                <p className="text-xs text-slate-400 line-clamp-2">{guide.directAnswer}</p>
+                <h3 className="font-heading font-semibold text-lg text-[#0F172A] dark:text-[#E8EEF7]">
+                  {guide.title}
+                </h3>
+                <p className="text-sm text-[#475569] dark:text-[#9AA7BD] leading-relaxed line-clamp-3">
+                  {guide.directAnswer}
+                </p>
               </div>
-              <span className="text-xs font-semibold text-cyan-400 inline-flex items-center gap-1">
+              <span className="text-sm font-semibold text-[#0E7C86] dark:text-[#2CC4CF] inline-flex items-center gap-1.5">
                 <span>Read guide</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </span>
             </Link>
           ))}
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div
-          className={`p-6 sm:p-8 rounded-2xl border flex flex-col md:flex-row items-center justify-between gap-6 ${
-            isDark
-              ? 'bg-gradient-to-r from-[#111B2E] via-[#16233B] to-[#111B2E] border-pink-500/30'
-              : 'bg-gradient-to-r from-pink-50 via-white to-pink-50 border-pink-200 shadow-sm'
-          }`}
-        >
-          <div className="flex items-center gap-4">
+      {/* ===================================================================== */}
+      {/* 7. CAMELLIA BANNER (Violet-Tinted Card)                               */}
+      {/* ===================================================================== */}
+      <section className="mrs-container pb-16 lg:pb-24">
+        <div className="rounded-[16px] border border-[#6D4AE8]/30 dark:border-[#A78BFA]/30 bg-[#6D4AE8]/5 dark:bg-[#A78BFA]/10 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="flex items-start sm:items-center gap-4">
             <CamelliaAvatar size={48} />
-            <div>
+            <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className={`font-heading font-bold text-lg ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                <h2 className="font-heading font-bold text-xl text-[#0F172A] dark:text-[#E8EEF7]">
                   Meet Camellia · M R S AI Assistant
-                </h3>
-                <span className="text-slate-500">·</span>
-                <span className="text-xs font-mono text-pink-500 font-semibold tracking-wide">
+                </h2>
+                <span className="text-xs sm:text-sm font-medium px-2.5 py-0.5 rounded-full bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/20 text-[#6D4AE8] dark:text-[#A78BFA]">
                   AI Service Coordinator
                 </span>
               </div>
-              <p className={`text-xs mt-1 max-w-xl leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Need immediate scoping advice or custom requirements? Camellia reviews your brief, checks catalog rates, clarifies payment details, and coordinates your order for timely delivery.
+              <p className="text-sm sm:text-base text-[#475569] dark:text-[#9AA7BD] max-w-2xl leading-relaxed">
+                Need scoping advice or custom requirements? Camellia reviews your brief, checks catalog rates, clarifies payment options, and prepares your order.
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={() => openConcierge()}
-            className="w-full md:w-auto px-6 py-3 rounded-xl bg-pink-500 hover:bg-pink-400 text-slate-950 font-heading font-bold text-sm flex items-center justify-center gap-2 transition-colors shrink-0 shadow-lg shadow-pink-500/20"
+            className="w-full md:w-auto min-h-[48px] px-6 rounded-[12px] bg-[#6D4AE8] hover:bg-[#5B38D6] dark:bg-[#A78BFA] dark:hover:bg-[#B79EFC] text-white dark:text-[#0A0F1A] font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-colors shrink-0"
           >
-            <CamelliaAvatar size={18} />
+            <CamelliaAvatar size={20} />
             <span>Start with Camellia</span>
           </button>
         </div>
       </section>
 
       {/* ===================================================================== */}
-      {/* 6. FINAL CTA & CALENDLY / DIRECT DESK */}
+      {/* 8. FINAL CTA                                                          */}
       {/* ===================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center pt-8">
-        <div className="max-w-2xl mx-auto space-y-4">
-          <h2 className="font-heading font-bold text-2xl sm:text-3xl tracking-tight">
+      <section className="mrs-container pb-16 lg:pb-24 text-center">
+        <div className="max-w-2xl mx-auto space-y-5">
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] dark:text-[#E8EEF7]">
             Ready to streamline your technical operations?
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Book an introductory scoping call or dispatch your requirements directly to the owner desk.
+          <p className="text-sm sm:text-base text-[#475569] dark:text-[#9AA7BD]">
+            Book an introductory scoping call or send your requirements directly to the owner desk.
           </p>
 
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
             <a
               href={settings.calendlyUrl}
               target="_blank"
               rel="noreferrer"
-              className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-2 transition-colors shadow-sm"
+              className="min-h-[48px] px-6 rounded-[12px] bg-[#0E7C86] hover:bg-[#0B656D] dark:bg-[#2CC4CF] dark:hover:bg-[#38D2DD] text-white dark:text-[#0A0F1A] font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <Calendar className="w-4 h-4" />
+              <Calendar className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t.bookCall}</span>
             </a>
 
             <a
               href={`mailto:${settings.ownerEmail}`}
-              className={`px-5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors ${
-                isDark
-                  ? 'bg-[#16233B] border-[#22314D] text-slate-200 hover:text-white'
-                  : 'bg-white border-slate-300 text-slate-800 hover:text-slate-950 shadow-sm'
-              }`}
+              className="min-h-[48px] px-6 rounded-[12px] border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] hover:bg-[#EEF2F6] dark:hover:bg-[#172033] text-[#0F172A] dark:text-[#E8EEF7] font-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <Mail className="w-4 h-4 text-cyan-400" />
+              <Mail className="w-4 h-4 text-[#0E7C86] dark:text-[#2CC4CF] shrink-0" aria-hidden="true" />
               <span>Direct Email ({settings.ownerEmail})</span>
             </a>
           </div>
 
-          <p className="text-[11px] font-mono text-slate-500 pt-2">
+          <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9AA7BD] pt-2">
             Catalog verified &amp; last updated:{' '}
             <time dateTime={CATALOG_LAST_UPDATED_ISO}>{CATALOG_LAST_UPDATED_DISPLAY}</time> ·{' '}
-            <Link to="/disclosure" className="text-cyan-400 hover:underline">
+            <Link to="/disclosure" className="text-[#0E7C86] dark:text-[#2CC4CF] font-medium hover:underline">
               Advertising Disclosure
             </Link>
           </p>
         </div>
       </section>
-
     </div>
   );
 };

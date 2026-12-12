@@ -266,7 +266,7 @@ export const ActionAdsConsole: React.FC = () => {
 
         <div className={`p-4 rounded-xl border ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
           <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider block">Tag & AI Telemetry</span>
-          <span className="text-xl font-heading font-extrabold text-pink-400 mt-1 block">
+          <span className="text-xl font-heading font-extrabold text-[#6D4AE8] dark:text-[#A78BFA] mt-1 block">
             {ads.filter((a) => a.status === 'active').length} / {ads.length} Live
           </span>
           <span className="text-[10px] text-slate-500">
@@ -295,7 +295,7 @@ export const ActionAdsConsole: React.FC = () => {
       <div className={`p-6 rounded-2xl border space-y-4 ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/60">
           <div className="flex items-center gap-2.5">
-            <Megaphone className="w-5 h-5 text-pink-400" />
+            <Megaphone className="w-5 h-5 text-[#0E7C86] dark:text-[#2CC4CF]" />
             <div>
               <h3 className="font-heading font-bold text-base text-inherit">
                 Sponsored Partner Ads (Run Mode Only)

@@ -131,7 +131,7 @@ export const DesignSystemAuditModal: React.FC<DesignSystemAuditModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-slate-800/80 bg-[#111B2E]">
           <div className="flex items-center gap-3">
-            <BrandLogo variant="icon" size="sm" showTagline={false} />
+            <BrandLogo variant="icon" size="sm" />
             <div>
               <div className="flex items-center gap-2">
                 <h3 id="audit-title" className="font-heading font-bold text-base text-white">

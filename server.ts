@@ -1,5 +1,4 @@
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -85,10 +84,6 @@ const PORT = serverConfig.port;
 const HOST = serverConfig.host;
 
 async function startServer() {
-  if (store instanceof FirestoreStore) {
-    await store.init();
-  }
-
   if (serverConfig.isProduction) {
     app.use((req, res, next) => {
       const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
@@ -109,6 +104,7 @@ async function startServer() {
   });
 
   if (!serverConfig.isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
@@ -125,6 +121,12 @@ async function startServer() {
   app.listen(PORT, HOST, () => {
     console.log(`M R S platform server listening on http://${HOST}:${PORT}`);
   });
+
+  if (store instanceof FirestoreStore) {
+    void store.init().catch((err) => {
+      console.warn('Background Firestore initialization warning:', err);
+    });
+  }
 }
 
 startServer().catch((err) => {

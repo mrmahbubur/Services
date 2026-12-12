@@ -29,28 +29,29 @@
     <meta name="twitter:image" content="https://mrs-services.ai.studio/brand/social/mrs_og_v1.png" />
     <link rel="icon" type="image/svg+xml" href="/brand/icons/mrs_icon_v1.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#0B1220" id="theme-color-meta" />
+    <meta name="theme-color" content="#F6F8FA" id="theme-color-meta" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
     <script>
       (function() {
         try {
           var saved = localStorage.getItem('mrs_theme');
-          var isDark = saved ? saved === 'dark' : true;
+          var isDark = saved === 'dark';
           var root = document.documentElement;
+          var meta = document.getElementById('theme-color-meta');
           if (isDark) {
             root.classList.add('dark');
             root.classList.remove('light');
             root.setAttribute('data-theme', 'dark');
             root.style.colorScheme = 'dark';
+            if (meta) meta.setAttribute('content', '#0A0F1A');
           } else {
             root.classList.remove('dark');
             root.classList.add('light');
             root.setAttribute('data-theme', 'light');
             root.style.colorScheme = 'light';
-            var meta = document.getElementById('theme-color-meta');
-            if (meta) meta.setAttribute('content', '#F6F8FC');
+            if (meta) meta.setAttribute('content', '#F6F8FA');
           }
         } catch (e) {}
       })();

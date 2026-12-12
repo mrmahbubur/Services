@@ -91,23 +91,23 @@ export const CamelliaAvatar: React.FC<{ size?: number; className?: string }> = (
   return (
     <div
       style={{ width: size, height: size }}
-      className={`rounded-full flex items-center justify-center shrink-0 bg-pink-500/10 border border-pink-400/40 text-pink-400 shadow-sm ${className}`}
+      className={`rounded-full flex items-center justify-center shrink-0 bg-[#6D4AE8]/10 dark:bg-[#A78BFA]/15 border border-[#6D4AE8]/30 dark:border-[#A78BFA]/35 text-[#6D4AE8] dark:text-[#A78BFA] ${className}`}
       title="Camellia · AI assistant"
     >
       <svg
         viewBox="0 0 24 24"
         width={size * 0.65}
         height={size * 0.65}
-        fill="currentColor"
+        fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
         <path
           d="M12 2C13.5 4.5 15.5 5 18 5C17.5 7.5 18 9.5 20.5 11C18.5 12.5 18 14.5 18 17C15.5 16.5 13.5 17 12 19.5C10.5 17 8.5 16.5 6 17C6 14.5 5.5 12.5 3.5 11C6 9.5 6.5 7.5 6 5C8.5 5 10.5 4.5 12 2Z"
-          fill="#F472B6"
+          fill="currentColor"
           opacity="0.85"
         />
-        <circle cx="12" cy="11.5" r="3.2" fill="#FBCFE8" />
-        <circle cx="12" cy="11.5" r="1.4" fill="#BE185D" />
+        <circle cx="12" cy="11.5" r="3.2" fill="#EDE9FE" />
+        <circle cx="12" cy="11.5" r="1.4" fill="#4C1D95" />
       </svg>
     </div>
   );

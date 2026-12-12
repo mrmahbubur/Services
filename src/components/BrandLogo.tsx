@@ -1,17 +1,16 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 
-export type BrandLogoVariant = 'full' | 'dark' | 'light' | 'icon' | 'mono';
+export type BrandLogoVariant = 'wordmark' | 'full' | 'dark' | 'light' | 'icon' | 'mono';
 
 interface BrandLogoProps {
   variant?: BrandLogoVariant;
   size?: 'sm' | 'md' | 'lg' | 'xl';
-  showTagline?: boolean;
   className?: string;
 }
 
 export const BrandLogo: React.FC<BrandLogoProps> = ({
-  variant = 'full',
+  variant = 'wordmark',
   size = 'md',
   className = '',
 }) => {
@@ -19,9 +18,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const isDark = theme === 'dark';
 
   const iconSizeMap = {
-    sm: 32,
-    md: 36,
-    lg: 44,
+    sm: 28,
+    md: 32,
+    lg: 40,
     xl: 48,
   };
 
@@ -43,6 +42,31 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         style={{ width: dim, height: dim }}
         className={`shrink-0 object-contain select-none ${className}`}
       />
+    );
+  }
+
+  // Clean wordmark ("MRS" + small "Ops" tag) anchored with the official /public/brand/ icon
+  if (variant === 'wordmark') {
+    const dim = iconSizeMap[size];
+    return (
+      <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+        <img
+          src="/brand/icons/mrs_icon_v1.svg"
+          alt="M R S"
+          width={dim}
+          height={dim}
+          style={{ width: dim, height: dim }}
+          className="shrink-0 object-contain"
+        />
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-heading font-bold tracking-tight text-lg text-[#0F172A] dark:text-[#E8EEF7]">
+            MRS
+          </span>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-[#EEF2F6] text-[#0E7C86] border border-[#E2E8F0] dark:bg-[#172033] dark:text-[#2CC4CF] dark:border-[#1F2A3D]">
+            Ops
+          </span>
+        </span>
+      </span>
     );
   }
 

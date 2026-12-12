@@ -141,6 +141,17 @@ export const AdminDashboardPage: React.FC = () => {
   const [issuedClientCreds, setIssuedClientCreds] = useState<{ clientId: string; pin: string; label: string } | null>(null);
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'submitted' | 'verified' | 'rejected'>('submitted');
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'inprogress' | 'delivered'>('all');
+  const [orderSearch, setOrderSearch] = useState('');
+
+  // Confirmation modal state for destructive / irreversible actions
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => Promise<unknown> | void;
+  } | null>(null);
+  const [confirmingAction, setConfirmingAction] = useState(false);
 
   // Modals state
   const [proofModalUrl, setProofModalUrl] = useState<string | null>(null);
@@ -306,6 +317,21 @@ export const AdminDashboardPage: React.FC = () => {
     setDeliverTitle('');
     setDeliverSummary('');
     setDeliverContent('');
+  };
+
+  const handleOrderStatusSelect = (order: OrderRecord, nextStatus: OrderStatus) => {
+    if (nextStatus === order.status) return;
+    if (nextStatus === 'Rejected' || nextStatus === 'Expired') {
+      setConfirmAction({
+        title: `Mark Order ${order.orderId} as ${nextStatus}?`,
+        message: `This will set ${order.serviceName} for ${order.clientName} (${order.clientId}) to "${nextStatus}". This updates the client portal immediately.`,
+        confirmLabel: `Confirm ${nextStatus}`,
+        danger: true,
+        onConfirm: () => updateOrderStatus(order.orderId, nextStatus),
+      });
+      return;
+    }
+    updateOrderStatus(order.orderId, nextStatus);
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -522,12 +548,12 @@ export const AdminDashboardPage: React.FC = () => {
 
         <button
           onClick={() => setAdminTab('camellia')}
-          className={`px-3.5 py-2 rounded-xl border flex items-center gap-1.5 transition-colors ${
+          className={`px-3.5 py-2 min-h-[44px] rounded-xl border flex items-center gap-1.5 transition-colors shrink-0 ${
             adminTab === 'camellia'
-              ? 'bg-pink-500 text-slate-950 font-bold border-pink-400 shadow-md ring-1 ring-pink-500/30'
+              ? 'bg-[#6D4AE8] text-white font-bold border-[#6D4AE8] shadow-md ring-1 ring-[#6D4AE8]/30'
               : isDark
-              ? 'bg-[#111B2E] border-[#22314D] text-pink-300 hover:text-white'
-              : 'bg-white border-slate-300 text-pink-600 hover:text-slate-950'
+              ? 'bg-[#111B2E] border-[#22314D] text-[#A78BFA] hover:text-white'
+              : 'bg-white border-slate-300 text-[#6D4AE8] hover:text-slate-950'
           }`}
         >
           <CamelliaAvatar size={16} />
@@ -952,129 +978,301 @@ export const AdminDashboardPage: React.FC = () => {
       {/* ===================================================================== */}
       {/* 3. ORDERS QUEUE */}
       {/* ===================================================================== */}
-      {adminTab === 'orders' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading font-bold text-base">Client Orders & SOW Scopes</h3>
-          </div>
+      {adminTab === 'orders' && (() => {
+        const filteredOrders = allOrders.filter((o) => {
+          const matchesFilter =
+            orderFilter === 'all'
+              ? true
+              : orderFilter === 'pending'
+              ? ['Pending', 'Awaiting payment', 'Payment submitted', 'NEEDS_INFO'].includes(o.status)
+              : orderFilter === 'inprogress'
+              ? ['Verified', 'In progress', 'On hold'].includes(o.status)
+              : ['Delivered', 'Completed', 'Rejected', 'Expired'].includes(o.status);
 
-          <div className={`rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
-            <table className="w-full text-xs text-left">
-              <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
-                <tr>
-                  <th className="p-3.5">OrderId</th>
-                  <th className="p-3.5">Client</th>
-                  <th className="p-3.5">Service</th>
-                  <th className="p-3.5">Details</th>
-                  <th className="p-3.5">Quote</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y ${isDark ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
-                {allOrders.map((o) => (
-                  <tr key={o.orderId} className={`transition-colors ${isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}`}>
-                    <td className="p-3.5 font-mono font-bold text-cyan-500 whitespace-nowrap">
-                      <div>{o.orderId}</div>
-                      {o.workState && (
-                        <div className="text-[10px] font-normal text-slate-400 mt-0.5">
-                          Stage {o.workState.activeStage}/8 · {o.workState.jobState}
+          const q = orderSearch.trim().toLowerCase();
+          const matchesSearch =
+            !q ||
+            o.orderId.toLowerCase().includes(q) ||
+            (o.clientName || '').toLowerCase().includes(q) ||
+            (o.clientId || '').toLowerCase().includes(q) ||
+            (o.serviceName || '').toLowerCase().includes(q);
+
+          return matchesFilter && matchesSearch;
+        });
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-heading font-bold text-base">Client Orders & SOW Scopes</h3>
+                <p className="text-xs text-slate-500">Showing {filteredOrders.length} of {allOrders.length} orders</p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative w-full sm:w-64 text-xs">
+                  <Search className="w-4 h-4 absolute left-3 top-3.5 text-slate-500" />
+                  <input
+                    type="text"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder="Search Order ID, client, service..."
+                    className={`w-full min-h-[44px] rounded-xl pl-9 pr-3 py-2 border ${
+                      isDark ? 'bg-[#111B2E] border-[#22314D] text-white' : 'bg-white border-slate-300 text-slate-900'
+                    }`}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'pending', label: 'Pending / Pay' },
+                    { id: 'inprogress', label: 'In Progress' },
+                    { id: 'delivered', label: 'Delivered / Closed' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setOrderFilter(tab.id as any)}
+                      className={`px-3 min-h-[44px] rounded-xl border font-semibold transition-colors ${
+                        orderFilter === tab.id
+                          ? 'bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-slate-950 border-transparent'
+                          : isDark
+                          ? 'bg-[#111B2E] border-[#22314D] text-slate-300 hover:text-white'
+                          : 'bg-white border-slate-300 text-slate-700 hover:text-slate-950'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {filteredOrders.length === 0 ? (
+              <div className={`p-8 rounded-2xl border border-dashed text-center text-xs text-slate-500 ${
+                isDark ? 'border-slate-800 bg-[#111B2E]/40' : 'border-slate-300 bg-slate-50'
+              }`}>
+                No orders match the current filter or search query.
+              </div>
+            ) : (
+              <>
+                {/* Mobile Card List (< lg) */}
+                <div className="lg:hidden space-y-3">
+                  {filteredOrders.map((o) => (
+                    <div
+                      key={o.orderId}
+                      className={`p-4 rounded-2xl border space-y-3 text-xs ${
+                        isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{o.orderId}</div>
+                          <div className={`font-bold text-sm truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{o.serviceName}</div>
+                          <div className="text-[11px] text-slate-500">{o.clientName} · <span className="font-mono">{o.clientId}</span></div>
                         </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-bold text-emerald-500 text-sm">${o.quoteAmount}</div>
+                          {o.workState && (
+                            <div className="text-[10px] font-mono text-slate-400">
+                              Stage {o.workState.activeStage}/8
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {o.details && (
+                        <p className={`text-[11px] line-clamp-2 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{o.details}</p>
                       )}
-                    </td>
-                    <td className="p-3.5">
-                      <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{o.clientName}</div>
-                      <div className="font-mono text-[10px] text-slate-500">{o.clientId}</div>
-                    </td>
-                    <td className="p-3.5 font-medium">{o.serviceName}</td>
-                    <td className={`p-3.5 max-w-xs ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                      <div className="truncate">{o.details}</div>
                       {o.blockerReason && (
-                        <div className="text-[10px] text-rose-400 truncate mt-0.5">Hold: {o.blockerReason}</div>
+                        <div className="text-[11px] text-rose-400">Hold: {o.blockerReason}</div>
                       )}
                       {o.missingInputs && o.missingInputs.length > 0 && (
-                        <div className="text-[10px] text-amber-400 truncate mt-0.5">
+                        <div className="text-[11px] text-amber-500">
                           Needs info ({o.missingInputs.length}): {o.missingInputs.join(', ')}
                         </div>
                       )}
-                      {o.isClockPaused && !o.blockerReason && !(o.missingInputs && o.missingInputs.length > 0) && (
-                        <div className="text-[10px] text-amber-400 truncate mt-0.5">Timer paused</div>
-                      )}
-                    </td>
-                    <td className="p-3.5 font-mono font-bold text-emerald-500">${o.quoteAmount}</td>
-                    <td className="p-3.5">
-                      <select
-                        value={o.status}
-                        onChange={(e: any) => updateOrderStatus(o.orderId, e.target.value)}
-                        className={`rounded px-2 py-1 text-[11px] font-bold border ${
-                          isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-100 border-slate-300 text-slate-900'
-                        }`}
-                      >
-                        <option value="Pending">Pending</option>
-                        <option value="Awaiting payment">Awaiting payment</option>
-                        <option value="Payment submitted">Payment submitted</option>
-                        <option value="Verified">Verified</option>
-                        <option value="In progress">In progress</option>
-                        <option value="On hold">On hold</option>
-                        <option value="NEEDS_INFO">Needs info</option>
-                        <option value="Delivered">Delivered</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Rejected">Rejected</option>
-                        <option value="Expired">Expired</option>
-                      </select>
-                    </td>
-                    <td className="p-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        {(o.revisionsUsed ?? 0) > 0 && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 border border-amber-500/30 text-amber-400">
-                            Rev {o.revisionsUsed}/{o.revisionsTotal || 2}
-                          </span>
-                        )}
+
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase text-slate-500 mb-1">Order Status</label>
+                        <select
+                          value={o.status}
+                          onChange={(e) => handleOrderStatusSelect(o, e.target.value as OrderStatus)}
+                          className={`w-full min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold border ${
+                            isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                          }`}
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="Awaiting payment">Awaiting payment</option>
+                          <option value="Payment submitted">Payment submitted</option>
+                          <option value="Verified">Verified</option>
+                          <option value="In progress">In progress</option>
+                          <option value="On hold">On hold</option>
+                          <option value="NEEDS_INFO">Needs info</option>
+                          <option value="Delivered">Delivered</option>
+                          <option value="Completed">Completed</option>
+                          <option value="Rejected">Rejected</option>
+                          <option value="Expired">Expired</option>
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
                         <button
                           onClick={() => executeOrderWorkEngine(o.orderId)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
-                          title="Run Server Real Work Engine & QC"
+                          className="min-h-[44px] px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5"
                         >
-                          <RefreshCw className="w-3 h-3 text-emerald-400" />
+                          <RefreshCw className="w-3.5 h-3.5" />
                           <span>Run Engine</span>
                         </button>
-
                         <button
                           onClick={() => setWorkEngineOrder(o)}
-                          className="px-2.5 py-1 rounded-lg bg-pink-500/15 border border-pink-500/30 text-pink-300 hover:bg-pink-500/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
-                          title="Open Section 7 Universal Work Engine (8 Stages)"
+                          className="min-h-[44px] px-3 rounded-xl bg-[#6D4AE8]/15 border border-[#6D4AE8]/30 text-[#6D4AE8] dark:text-[#A78BFA] font-bold text-xs flex items-center justify-center gap-1.5"
                         >
-                          <Layers className="w-3 h-3 text-pink-400" />
+                          <Layers className="w-3.5 h-3.5" />
                           <span>Work Engine</span>
                         </button>
-
                         <button
                           onClick={() => setDraftStudioOrder(o)}
-                          className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
-                          title="Open Camellia Studio with side-by-side QA"
+                          className="min-h-[44px] px-3 rounded-xl bg-[#0E7C86]/15 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-[#2CC4CF] font-bold text-xs flex items-center justify-center gap-1.5"
                         >
-                          <Sparkles className="w-3 h-3 text-cyan-400" />
+                          <Sparkles className="w-3.5 h-3.5" />
                           <span>Studio</span>
                         </button>
-
                         <button
                           onClick={() => {
                             setDeliverModalOrderId(o.orderId);
                             setDeliverTitle(`${o.serviceName} Final Deliverable`);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-[11px] transition-colors"
+                          className="min-h-[44px] px-3 rounded-xl bg-[#0E7C86] dark:bg-[#2CC4CF] text-white dark:text-slate-950 font-bold text-xs flex items-center justify-center"
                         >
                           Deliver
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table (>= lg) */}
+                <div className={`hidden lg:block rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+                  <table className="w-full text-xs text-left">
+                    <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
+                      <tr>
+                        <th className="p-3.5">OrderId</th>
+                        <th className="p-3.5">Client</th>
+                        <th className="p-3.5">Service</th>
+                        <th className="p-3.5">Details</th>
+                        <th className="p-3.5">Quote</th>
+                        <th className="p-3.5">Status</th>
+                        <th className="p-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isDark ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
+                      {filteredOrders.map((o) => (
+                        <tr key={o.orderId} className={`transition-colors ${isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}`}>
+                          <td className="p-3.5 font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF] whitespace-nowrap">
+                            <div>{o.orderId}</div>
+                            {o.workState && (
+                              <div className="text-[10px] font-normal text-slate-400 mt-0.5">
+                                Stage {o.workState.activeStage}/8 · {o.workState.jobState}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3.5">
+                            <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{o.clientName}</div>
+                            <div className="font-mono text-[10px] text-slate-500">{o.clientId}</div>
+                          </td>
+                          <td className="p-3.5 font-medium">{o.serviceName}</td>
+                          <td className={`p-3.5 max-w-xs ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                            <div className="truncate">{o.details}</div>
+                            {o.blockerReason && (
+                              <div className="text-[10px] text-rose-400 truncate mt-0.5">Hold: {o.blockerReason}</div>
+                            )}
+                            {o.missingInputs && o.missingInputs.length > 0 && (
+                              <div className="text-[10px] text-amber-400 truncate mt-0.5">
+                                Needs info ({o.missingInputs.length}): {o.missingInputs.join(', ')}
+                              </div>
+                            )}
+                            {o.isClockPaused && !o.blockerReason && !(o.missingInputs && o.missingInputs.length > 0) && (
+                              <div className="text-[10px] text-amber-400 truncate mt-0.5">Timer paused</div>
+                            )}
+                          </td>
+                          <td className="p-3.5 font-mono font-bold text-emerald-500">${o.quoteAmount}</td>
+                          <td className="p-3.5">
+                            <select
+                              value={o.status}
+                              onChange={(e) => handleOrderStatusSelect(o, e.target.value as OrderStatus)}
+                              className={`rounded-lg px-2.5 py-1.5 min-h-[36px] text-[11px] font-bold border ${
+                                isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-100 border-slate-300 text-slate-900'
+                              }`}
+                            >
+                              <option value="Pending">Pending</option>
+                              <option value="Awaiting payment">Awaiting payment</option>
+                              <option value="Payment submitted">Payment submitted</option>
+                              <option value="Verified">Verified</option>
+                              <option value="In progress">In progress</option>
+                              <option value="On hold">On hold</option>
+                              <option value="NEEDS_INFO">Needs info</option>
+                              <option value="Delivered">Delivered</option>
+                              <option value="Completed">Completed</option>
+                              <option value="Rejected">Rejected</option>
+                              <option value="Expired">Expired</option>
+                            </select>
+                          </td>
+                          <td className="p-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              {(o.revisionsUsed ?? 0) > 0 && (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 border border-amber-500/30 text-amber-400">
+                                  Rev {o.revisionsUsed}/{o.revisionsTotal || 2}
+                                </span>
+                              )}
+                              <button
+                                onClick={() => executeOrderWorkEngine(o.orderId)}
+                                className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                                title="Run Server Real Work Engine & QC"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>Run Engine</span>
+                              </button>
+
+                              <button
+                                onClick={() => setWorkEngineOrder(o)}
+                                className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-[#6D4AE8]/15 border border-[#6D4AE8]/30 text-[#6D4AE8] dark:text-[#A78BFA] hover:bg-[#6D4AE8]/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                                title="Open Section 7 Universal Work Engine (8 Stages)"
+                              >
+                                <Layers className="w-3 h-3" />
+                                <span>Work Engine</span>
+                              </button>
+
+                              <button
+                                onClick={() => setDraftStudioOrder(o)}
+                                className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-[#0E7C86]/15 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-[#2CC4CF] hover:bg-[#0E7C86]/25 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                                title="Open Camellia Studio with side-by-side QA"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                <span>Studio</span>
+                              </button>
+
+                              <button
+                                onClick={() => {
+                                  setDeliverModalOrderId(o.orderId);
+                                  setDeliverTitle(`${o.serviceName} Final Deliverable`);
+                                }}
+                                className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-[#0E7C86] dark:bg-[#2CC4CF] hover:opacity-90 text-white dark:text-slate-950 font-bold text-[11px] transition-colors"
+                              >
+                                Deliver
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ===================================================================== */}
       {/* 4. CLIENTS REGISTRY */}
@@ -1200,68 +1398,87 @@ export const AdminDashboardPage: React.FC = () => {
             </form>
           )}
 
-          <div className={`rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
-            <table className="w-full text-xs text-left">
-              <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
-                <tr>
-                  <th className="p-3.5">Client ID</th>
-                  <th className="p-3.5">Name</th>
-                  <th className="p-3.5">Contact</th>
-                  <th className="p-3.5">Country</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Registered</th>
-                  <th className="p-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y ${isDark ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
-                {allClients
-                  .filter((c) => {
-                    const q = clientSearch.toLowerCase();
-                    return c.clientId.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
-                  })
-                  .map((c) => (
-                    <tr key={c.clientId} className={`transition-colors ${isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}`}>
-                      <td className="p-3.5 font-mono font-bold text-cyan-500 whitespace-nowrap">{c.clientId}</td>
-                      <td className={`p-3.5 font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{c.name}</td>
-                      <td className={isDark ? 'p-3.5 text-slate-300' : 'p-3.5 text-slate-700'}>
-                        <div>{c.email}</div>
-                        <div className="text-[10px] text-slate-500">{c.whatsapp}</div>
-                      </td>
-                      <td className="p-3.5 text-slate-500">{c.country}</td>
-                      <td className="p-3.5">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+          {(() => {
+            const filteredClients = allClients.filter((c) => {
+              const q = clientSearch.toLowerCase();
+              return c.clientId.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
+            });
+
+            const askResetPin = (clientId: string, name: string) => {
+              setConfirmAction({
+                title: `Reset 6-Digit PIN for ${clientId}?`,
+                message: `The current portal PIN for ${name} will be invalidated immediately and replaced with a new PIN.`,
+                confirmLabel: 'Reset PIN',
+                danger: true,
+                onConfirm: async () => {
+                  try {
+                    const pin = await resetClientPin(clientId);
+                    setIssuedClientCreds({
+                      clientId,
+                      pin,
+                      label: 'Client PIN Rotated & Stored on Server',
+                    });
+                  } catch {}
+                },
+              });
+            };
+
+            const askToggleBlock = (clientId: string, name: string, isActive: boolean) => {
+              setConfirmAction({
+                title: `${isActive ? 'Block' : 'Unblock'} Client ${clientId}?`,
+                message: isActive
+                  ? `${name} will be blocked from signing in to the Client Portal until unblocked.`
+                  : `${name} will regain access to the Client Portal.`,
+                confirmLabel: isActive ? 'Block Client' : 'Unblock Client',
+                danger: isActive,
+                onConfirm: () => toggleClientBlock(clientId),
+              });
+            };
+
+            return (
+              <>
+                {/* Mobile Card List (< lg) */}
+                <div className="lg:hidden space-y-3">
+                  {filteredClients.map((c) => (
+                    <div
+                      key={c.clientId}
+                      className={`p-4 rounded-2xl border space-y-3 text-xs ${
+                        isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{c.clientId}</div>
+                          <div className={`font-bold text-sm truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{c.name}</div>
+                          <div className="text-[11px] text-slate-500 break-all">{c.email}</div>
+                          {c.whatsapp && <div className="text-[11px] text-slate-500">{c.whatsapp}</div>}
+                        </div>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                           c.status === 'active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
                         }`}>
                           {c.status}
                         </span>
-                      </td>
-                      <td className="p-3.5 font-mono text-[11px] text-slate-500">
-                        {new Date(c.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <span>{c.country}</span>
+                        <span className="font-mono">{new Date(c.createdAt).toLocaleDateString()}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
                         <button
-                          onClick={async () => {
-                            try {
-                              const pin = await resetClientPin(c.clientId);
-                              setIssuedClientCreds({
-                                clientId: c.clientId,
-                                pin,
-                                label: 'Client PIN Rotated & Stored on Server',
-                              });
-                            } catch {}
-                          }}
-                          className={`px-2 py-1 rounded border text-[11px] font-semibold ${
+                          onClick={() => askResetPin(c.clientId, c.name)}
+                          className={`flex-1 min-h-[44px] px-3 rounded-xl border text-xs font-semibold ${
                             isDark
                               ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700'
                               : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
                           }`}
-                          title="Generate new 6-digit access PIN"
                         >
                           Reset PIN
                         </button>
                         <button
-                          onClick={() => toggleClientBlock(c.clientId)}
-                          className={`px-2 py-1 rounded text-[11px] font-bold ${
+                          onClick={() => askToggleBlock(c.clientId, c.name, c.status === 'active')}
+                          className={`flex-1 min-h-[44px] px-3 rounded-xl text-xs font-bold ${
                             c.status === 'active'
                               ? 'bg-rose-500/10 border border-rose-500/30 text-rose-500 hover:bg-rose-500/20'
                               : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20'
@@ -1269,12 +1486,76 @@ export const AdminDashboardPage: React.FC = () => {
                         >
                           {c.status === 'active' ? 'Block' : 'Unblock'}
                         </button>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   ))}
-              </tbody>
-            </table>
-          </div>
+                </div>
+
+                {/* Desktop Table (>= lg) */}
+                <div className={`hidden lg:block rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+                  <table className="w-full text-xs text-left">
+                    <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
+                      <tr>
+                        <th className="p-3.5">Client ID</th>
+                        <th className="p-3.5">Name</th>
+                        <th className="p-3.5">Contact</th>
+                        <th className="p-3.5">Country</th>
+                        <th className="p-3.5">Status</th>
+                        <th className="p-3.5">Registered</th>
+                        <th className="p-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isDark ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
+                      {filteredClients.map((c) => (
+                        <tr key={c.clientId} className={`transition-colors ${isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}`}>
+                          <td className="p-3.5 font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF] whitespace-nowrap">{c.clientId}</td>
+                          <td className={`p-3.5 font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{c.name}</td>
+                          <td className={isDark ? 'p-3.5 text-slate-300' : 'p-3.5 text-slate-700'}>
+                            <div>{c.email}</div>
+                            <div className="text-[10px] text-slate-500">{c.whatsapp}</div>
+                          </td>
+                          <td className="p-3.5 text-slate-500">{c.country}</td>
+                          <td className="p-3.5">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              c.status === 'active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
+                            }`}>
+                              {c.status}
+                            </span>
+                          </td>
+                          <td className="p-3.5 font-mono text-[11px] text-slate-500">
+                            {new Date(c.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              onClick={() => askResetPin(c.clientId, c.name)}
+                              className={`px-2.5 py-1.5 min-h-[36px] rounded-lg border text-[11px] font-semibold ${
+                                isDark
+                                  ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700'
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                              }`}
+                              title="Generate new 6-digit access PIN"
+                            >
+                              Reset PIN
+                            </button>
+                            <button
+                              onClick={() => askToggleBlock(c.clientId, c.name, c.status === 'active')}
+                              className={`px-2.5 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold ${
+                                c.status === 'active'
+                                  ? 'bg-rose-500/10 border border-rose-500/30 text-rose-500 hover:bg-rose-500/20'
+                                  : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20'
+                              }`}
+                            >
+                              {c.status === 'active' ? 'Block' : 'Unblock'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -1444,7 +1725,63 @@ export const AdminDashboardPage: React.FC = () => {
             </form>
           )}
 
-          <div className={`rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+          {/* Mobile Card List (< lg) */}
+          <div className="lg:hidden space-y-3">
+            {allSubscriptions.map((sub) => (
+              <div
+                key={sub.subscriptionId}
+                className={`p-4 rounded-2xl border space-y-2.5 text-xs ${
+                  isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{sub.subscriptionId}</div>
+                    <div className="font-semibold text-sm">{sub.clientName} ({sub.clientId})</div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
+                    sub.status === 'active'
+                      ? 'bg-emerald-500/10 text-emerald-500'
+                      : sub.status === 'suspended'
+                      ? 'bg-amber-500/10 text-amber-500'
+                      : 'bg-rose-500/10 text-rose-500'
+                  }`}>
+                    {sub.status}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
+                  <span className="font-bold uppercase text-slate-700 dark:text-slate-300">{sub.plan}</span>
+                  <span>{new Date(sub.startDate).toLocaleDateString()} – {new Date(sub.endDate).toLocaleDateString()}</span>
+                </div>
+                <div className={`p-2 rounded-lg font-mono text-[11px] break-all ${isDark ? 'bg-slate-900/60 text-slate-300' : 'bg-slate-50 text-slate-700'}`}>
+                  {sub.credentials || 'Pending creation'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingSubId(sub.subscriptionId);
+                    setIptvClientId(sub.clientId);
+                    setIptvPlan((sub.plan as any) || '1-month');
+                    setIptvStatus((sub.status as any) || 'active');
+                    setIptvServerUrl(sub.serverUrl || '');
+                    setIptvCredentials(sub.credentials || '');
+                    setShowIptvForm(true);
+                  }}
+                  className={`w-full min-h-[44px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
+                    isDark
+                      ? 'bg-slate-800 border-slate-700 text-[#2CC4CF] hover:bg-slate-700'
+                      : 'bg-slate-100 border-slate-300 text-[#0E7C86] hover:bg-slate-200'
+                  }`}
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>Edit Subscription</span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table (>= lg) */}
+          <div className={`hidden lg:block rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
             <table className="w-full text-xs text-left">
               <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                 <tr>
@@ -1460,7 +1797,7 @@ export const AdminDashboardPage: React.FC = () => {
               <tbody className={`divide-y ${isDark ? 'divide-slate-800/40' : 'divide-slate-100'}`}>
                 {allSubscriptions.map((sub) => (
                   <tr key={sub.subscriptionId} className={`transition-colors ${isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}`}>
-                    <td className="p-3.5 font-mono text-cyan-500 font-bold whitespace-nowrap">{sub.subscriptionId}</td>
+                    <td className="p-3.5 font-mono text-[#0E7C86] dark:text-[#2CC4CF] font-bold whitespace-nowrap">{sub.subscriptionId}</td>
                     <td className="p-3.5 font-medium">{sub.clientName} ({sub.clientId})</td>
                     <td className="p-3.5 font-bold uppercase whitespace-nowrap">{sub.plan}</td>
                     <td className="p-3.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">
@@ -1492,10 +1829,10 @@ export const AdminDashboardPage: React.FC = () => {
                           setIptvCredentials(sub.credentials || '');
                           setShowIptvForm(true);
                         }}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                        className={`px-2.5 py-1.5 min-h-[36px] rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 ${
                           isDark
-                            ? 'bg-slate-800 border-slate-700 text-cyan-300 hover:bg-slate-700'
-                            : 'bg-slate-100 border-slate-300 text-cyan-700 hover:bg-slate-200'
+                            ? 'bg-slate-800 border-slate-700 text-[#2CC4CF] hover:bg-slate-700'
+                            : 'bg-slate-100 border-slate-300 text-[#0E7C86] hover:bg-slate-200'
                         }`}
                       >
                         <Edit2 className="w-3 h-3" />
@@ -1727,8 +2064,20 @@ export const AdminDashboardPage: React.FC = () => {
                     <span>Edit</span>
                   </button>
                   <button
-                    onClick={() => hideService(svc.id)}
-                    className={`px-3 py-1 rounded text-[11px] font-bold ${
+                    onClick={() => {
+                      if (svc.active) {
+                        setConfirmAction({
+                          title: `Hide "${svc.name}" from public catalog?`,
+                          message: 'Clients will no longer see this service in the public catalog until reactivated.',
+                          confirmLabel: 'Hide Service',
+                          danger: true,
+                          onConfirm: () => hideService(svc.id),
+                        });
+                      } else {
+                        hideService(svc.id);
+                      }
+                    }}
+                    className={`px-3 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold ${
                       svc.active
                         ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30'
                         : 'bg-rose-500/10 text-rose-500 border border-rose-500/30'
@@ -1904,7 +2253,48 @@ export const AdminDashboardPage: React.FC = () => {
             <span>Support Tickets Queue ({supportTickets.length})</span>
           </h3>
 
-          <div className={`rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+          {/* Mobile Card List (< lg) */}
+          <div className="lg:hidden space-y-3">
+            {supportTickets.length === 0 ? (
+              <div className={`p-6 rounded-2xl border border-dashed text-center text-xs text-slate-500 ${
+                isDark ? 'border-slate-800 bg-[#111B2E]/40' : 'border-slate-300 bg-slate-50'
+              }`}>
+                No open or historical support tickets reported yet.
+              </div>
+            ) : (
+              supportTickets.map((t) => (
+                <div
+                  key={t.id}
+                  className={`p-4 rounded-2xl border space-y-2.5 text-xs ${
+                    isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{t.id}</div>
+                      <div className="font-semibold text-sm">{t.device || 'General'} · <span className="text-slate-500">{t.issueType}</span></div>
+                    </div>
+                    <span className="font-mono text-[10px] text-slate-500 shrink-0">{new Date(t.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>{t.description}</p>
+                  <select
+                    value={t.status}
+                    onChange={(e) => updateTicketStatus(t.id, e.target.value as any)}
+                    className={`w-full min-h-[44px] rounded-xl px-3 py-2 border font-bold text-xs ${
+                      isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-100 border-slate-300 text-slate-900'
+                    }`}
+                  >
+                    <option value="open">open</option>
+                    <option value="investigating">investigating</option>
+                    <option value="resolved">resolved</option>
+                  </select>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table (>= lg) */}
+          <div className={`hidden lg:block rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
             <table className="w-full text-xs text-left">
               <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                 <tr>
@@ -1925,7 +2315,7 @@ export const AdminDashboardPage: React.FC = () => {
                 ) : (
                   supportTickets.map((t) => (
                     <tr key={t.id} className={isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}>
-                      <td className="p-3.5 font-mono font-bold text-cyan-500 whitespace-nowrap">{t.id}</td>
+                      <td className="p-3.5 font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF] whitespace-nowrap">{t.id}</td>
                       <td className="p-3.5">
                         <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.device || 'General'}</div>
                         <div className="text-[10px] text-slate-500">{t.issueType}</div>
@@ -1935,7 +2325,7 @@ export const AdminDashboardPage: React.FC = () => {
                         <select
                           value={t.status}
                           onChange={(e) => updateTicketStatus(t.id, e.target.value as any)}
-                          className={`rounded-lg px-2.5 py-1 border font-bold text-[11px] ${
+                          className={`rounded-lg px-2.5 py-1.5 min-h-[36px] border font-bold text-[11px] ${
                             isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-100 border-slate-300 text-slate-900'
                           }`}
                         >
@@ -2025,7 +2415,38 @@ export const AdminDashboardPage: React.FC = () => {
             </button>
           </form>
 
-          <div className={`rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+          {/* Mobile Card List (< lg) */}
+          <div className="lg:hidden space-y-3">
+            {expenses.length === 0 ? (
+              <div className={`p-6 rounded-2xl border border-dashed text-center text-xs text-slate-500 ${
+                isDark ? 'border-slate-800 bg-[#111B2E]/40' : 'border-slate-300 bg-slate-50'
+              }`}>
+                No operational expenses recorded yet.
+              </div>
+            ) : (
+              expenses.map((exp) => (
+                <div
+                  key={exp.id}
+                  className={`p-4 rounded-2xl border space-y-1.5 text-xs ${
+                    isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{exp.id}</span>
+                    <span className="font-mono font-bold text-rose-500 text-sm">${Number(exp.amountUSD).toFixed(2)}</span>
+                  </div>
+                  <div className={`font-semibold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{exp.title}</div>
+                  <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
+                    <span className="uppercase">{exp.category}</span>
+                    <span>{exp.date}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table (>= lg) */}
+          <div className={`hidden lg:block rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
             <table className="w-full text-xs text-left">
               <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                 <tr>
@@ -2046,7 +2467,7 @@ export const AdminDashboardPage: React.FC = () => {
                 ) : (
                   expenses.map((exp) => (
                     <tr key={exp.id} className={isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}>
-                      <td className="p-3.5 font-mono text-cyan-500">{exp.id}</td>
+                      <td className="p-3.5 font-mono text-[#0E7C86] dark:text-[#2CC4CF]">{exp.id}</td>
                       <td className="p-3.5 font-mono text-slate-500">{exp.date}</td>
                       <td className={`p-3.5 font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{exp.title}</td>
                       <td className="p-3.5 font-mono uppercase text-slate-500">{exp.category}</td>
@@ -2253,22 +2674,22 @@ export const AdminDashboardPage: React.FC = () => {
 
               <div className={`p-3 rounded-xl border space-y-2 ${isDark ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 <span className="text-[10px] uppercase font-mono text-slate-500 font-bold">Theme Colors & Fonts</span>
-                <div className="grid grid-cols-4 gap-2 text-center text-[10px] font-mono">
-                  <div className="p-1.5 rounded-lg border border-slate-700 bg-[#0B1220]">
-                    <div className="text-[9px] text-slate-400">Primary</div>
-                    <div className="text-cyan-400 font-bold">#0B1220</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[10px] font-mono">
+                  <div className="p-1.5 rounded-lg border border-slate-700 bg-[#0A0F1A]">
+                    <div className="text-[9px] text-slate-400">Canvas</div>
+                    <div className="text-[#2CC4CF] font-bold">#0A0F1A</div>
                   </div>
-                  <div className="p-1.5 rounded-lg border border-slate-700 bg-cyan-500 text-slate-950 font-bold">
-                    <div className="text-[9px] text-slate-900">Accent</div>
-                    <div>#06B6D4</div>
+                  <div className="p-1.5 rounded-lg border border-slate-700 bg-[#0E7C86] text-white font-bold">
+                    <div className="text-[9px] text-white/80">Primary</div>
+                    <div>#0E7C86</div>
                   </div>
-                  <div className="p-1.5 rounded-lg border border-slate-700 bg-pink-500 text-slate-950 font-bold">
-                    <div className="text-[9px] text-slate-900">Camellia</div>
-                    <div>#F472B6</div>
+                  <div className="p-1.5 rounded-lg border border-slate-700 bg-[#6D4AE8] text-white font-bold">
+                    <div className="text-[9px] text-white/80">Camellia</div>
+                    <div>#6D4AE8</div>
                   </div>
-                  <div className="p-1.5 rounded-lg border border-slate-700 bg-emerald-500 text-slate-950 font-bold">
-                    <div className="text-[9px] text-slate-900">Success</div>
-                    <div>#10B981</div>
+                  <div className="p-1.5 rounded-lg border border-slate-700 bg-emerald-600 text-white font-bold">
+                    <div className="text-[9px] text-white/80">Success</div>
+                    <div>#16A34A</div>
                   </div>
                 </div>
                 <div className="text-[10px] text-slate-500 pt-1">
@@ -2320,7 +2741,30 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="space-y-4">
           <h3 className="font-heading font-bold text-base">Immutable Audit Ledger</h3>
 
-          <div className={`rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
+          {/* Mobile Card List (< lg) */}
+          <div className="lg:hidden space-y-3">
+            {allAuditLogs.map((log) => (
+              <div
+                key={log.id}
+                className={`p-4 rounded-2xl border space-y-1.5 text-xs font-mono ${
+                  isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200 shadow-sm'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{log.action}</span>
+                  <span className="text-amber-500">{log.targetId}</span>
+                </div>
+                <div className={`font-sans text-xs ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{log.details}</div>
+                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
+                  <span>{log.performedBy}</span>
+                  <span>{new Date(log.timestamp).toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table (>= lg) */}
+          <div className={`hidden lg:block rounded-2xl border overflow-x-auto ${isDark ? 'bg-[#111B2E] border-[#22314D]' : 'bg-white border-slate-200'}`}>
             <table className="w-full text-xs text-left">
               <thead className={`border-b font-mono ${isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
                 <tr>
@@ -2335,7 +2779,7 @@ export const AdminDashboardPage: React.FC = () => {
                 {allAuditLogs.map((log) => (
                   <tr key={log.id} className={isDark ? 'hover:bg-slate-900/30' : 'hover:bg-slate-50'}>
                     <td className="p-3.5 text-slate-500 whitespace-nowrap">{new Date(log.timestamp).toLocaleString()}</td>
-                    <td className="p-3.5 font-bold text-cyan-500">{log.action}</td>
+                    <td className="p-3.5 font-bold text-[#0E7C86] dark:text-[#2CC4CF]">{log.action}</td>
                     <td className={`p-3.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{log.performedBy}</td>
                     <td className="p-3.5 text-amber-500">{log.targetId}</td>
                     <td className={`p-3.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{log.details}</td>
@@ -2474,10 +2918,11 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Section 7 Universal Work Engine Modal (8 Stages) */}
       {workEngineOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="max-w-5xl w-full max-h-[94vh] overflow-y-auto rounded-2xl bg-[#0B1220] border border-pink-500/40 p-4 sm:p-6 shadow-2xl relative">
+          <div className="max-w-5xl w-full max-h-[94vh] overflow-y-auto rounded-2xl bg-[#0A0F1A] border border-[#6D4AE8]/40 p-4 sm:p-6 shadow-2xl relative">
             <button
               onClick={() => setWorkEngineOrder(null)}
-              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-white z-10"
+              aria-label="Close Work Engine Modal"
+              className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-white z-10"
             >
               ✕
             </button>
@@ -2493,6 +2938,69 @@ export const AdminDashboardPage: React.FC = () => {
               }
               onClose={() => setWorkEngineOrder(null)}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog for Destructive / Irreversible Actions */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-confirm-title"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <div className={`max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-2xl ${
+            isDark ? 'bg-[#111827] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <div className="flex items-start gap-3">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                confirmAction.danger
+                  ? 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
+                  : 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+              }`}>
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="admin-confirm-title" className="font-heading font-bold text-base">
+                  {confirmAction.title}
+                </h3>
+                <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {confirmAction.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={confirmingAction}
+                onClick={() => setConfirmAction(null)}
+                className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold ${
+                  isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={confirmingAction}
+                onClick={async () => {
+                  setConfirmingAction(true);
+                  try {
+                    await confirmAction.onConfirm();
+                    setConfirmAction(null);
+                  } finally {
+                    setConfirmingAction(false);
+                  }
+                }}
+                className={`min-h-[44px] px-4 rounded-xl text-xs font-bold text-white disabled:opacity-50 ${
+                  confirmAction.danger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-[#0E7C86] hover:opacity-90'
+                }`}
+              >
+                {confirmingAction ? 'Applying...' : confirmAction.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}
