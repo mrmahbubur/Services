@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   ShieldAlert,
@@ -25,28 +25,71 @@ import {
   ExternalLink,
   Wrench,
   Receipt,
+  Zap,
+  Sparkles,
+  ShieldCheck,
+  Layers,
+  Mail,
+  Server,
+  Database,
+  Megaphone,
 } from 'lucide-react';
 import { OrderStatus, ServiceItem, PaymentRecord, OrderRecord } from '../types';
-import { AutomationControlCenter } from '../components/AutomationControlCenter';
-import { OrderAiDraftStudio } from '../components/AiDraftStudio';
-import { ShareKitTab } from '../components/ShareKitTab';
-import { PaymentVerificationConsole } from '../components/PaymentVerificationConsole';
-import { CamelliaDesk } from '../components/CamelliaDesk';
-import { GoLiveGate } from '../components/GoLiveGate';
 import { CamelliaAvatar } from '../services/camelliaService';
-import { Zap, Sparkles, ShieldCheck, Layers } from 'lucide-react';
-import { WorkCompletionModal } from '../components/WorkCompletionModal';
 import { BrandLogo } from '../components/BrandLogo';
 import { BRAND_KIT } from '../services/workEngineService';
-import { DesignSystemAuditModal } from '../components/DesignSystemAuditModal';
-import { GmailIntegrationConsole } from '../components/GmailIntegrationConsole';
-import { AutonomousOperationsConsole } from '../components/AutonomousOperationsConsole';
-import { SupabaseConsole } from '../components/SupabaseConsole';
-import { Context7Console } from '../components/Context7Console';
-import { VibeSecConsole } from '../components/VibeSecConsole';
-import { ActionAdsConsole } from '../components/ActionAdsConsole';
-import { AdminAutoVerifyConsole } from '../components/AdminAutoVerifyConsole';
-import { Mail, Server, Database, Megaphone } from 'lucide-react';
+
+const AutomationControlCenter = lazy(() =>
+  import('../components/AutomationControlCenter').then((m) => ({ default: m.AutomationControlCenter }))
+);
+const OrderAiDraftStudio = lazy(() =>
+  import('../components/AiDraftStudio').then((m) => ({ default: m.OrderAiDraftStudio }))
+);
+const ShareKitTab = lazy(() =>
+  import('../components/ShareKitTab').then((m) => ({ default: m.ShareKitTab }))
+);
+const PaymentVerificationConsole = lazy(() =>
+  import('../components/PaymentVerificationConsole').then((m) => ({ default: m.PaymentVerificationConsole }))
+);
+const CamelliaDesk = lazy(() =>
+  import('../components/CamelliaDesk').then((m) => ({ default: m.CamelliaDesk }))
+);
+const GoLiveGate = lazy(() =>
+  import('../components/GoLiveGate').then((m) => ({ default: m.GoLiveGate }))
+);
+const WorkCompletionModal = lazy(() =>
+  import('../components/WorkCompletionModal').then((m) => ({ default: m.WorkCompletionModal }))
+);
+const DesignSystemAuditModal = lazy(() =>
+  import('../components/DesignSystemAuditModal').then((m) => ({ default: m.DesignSystemAuditModal }))
+);
+const GmailIntegrationConsole = lazy(() =>
+  import('../components/GmailIntegrationConsole').then((m) => ({ default: m.GmailIntegrationConsole }))
+);
+const AutonomousOperationsConsole = lazy(() =>
+  import('../components/AutonomousOperationsConsole').then((m) => ({ default: m.AutonomousOperationsConsole }))
+);
+const SupabaseConsole = lazy(() =>
+  import('../components/SupabaseConsole').then((m) => ({ default: m.SupabaseConsole }))
+);
+const Context7Console = lazy(() =>
+  import('../components/Context7Console').then((m) => ({ default: m.Context7Console }))
+);
+const VibeSecConsole = lazy(() =>
+  import('../components/VibeSecConsole').then((m) => ({ default: m.VibeSecConsole }))
+);
+const ActionAdsConsole = lazy(() =>
+  import('../components/ActionAdsConsole').then((m) => ({ default: m.ActionAdsConsole }))
+);
+const AdminAutoVerifyConsole = lazy(() =>
+  import('../components/AdminAutoVerifyConsole').then((m) => ({ default: m.AdminAutoVerifyConsole }))
+);
+
+const AdminPanelFallback: React.FC = () => (
+  <div className="p-8 rounded-2xl border border-[#E2E8F0] dark:border-[#1F2A3D] bg-[#FFFFFF] dark:bg-[#111827] text-center text-xs font-mono text-[#475569] dark:text-[#9AA7BD]">
+    Loading admin module…
+  </div>
+);
 
 export const AdminDashboardPage: React.FC = () => {
   const {
@@ -139,7 +182,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [newClientPin, setNewClientPin] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
   const [issuedClientCreds, setIssuedClientCreds] = useState<{ clientId: string; pin: string; label: string } | null>(null);
-  const [paymentFilter, setPaymentFilter] = useState<'all' | 'submitted' | 'verified' | 'rejected'>('submitted');
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'inprogress' | 'delivered'>('all');
   const [orderSearch, setOrderSearch] = useState('');
 
@@ -919,61 +961,40 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* CAMELLIA AUTONOMOUS OPERATIONS DESK */}
-      {/* ===================================================================== */}
-      {adminTab === 'camellia' && <CamelliaDesk />}
+      <Suspense fallback={<AdminPanelFallback />}>
+        {/* CAMELLIA AUTONOMOUS OPERATIONS DESK */}
+        {adminTab === 'camellia' && <CamelliaDesk />}
 
-      {/* ===================================================================== */}
-      {/* PRODUCTION GO-LIVE GATE (13 CHECKS) */}
-      {/* ===================================================================== */}
-      {adminTab === 'golive' && <GoLiveGate />}
+        {/* PRODUCTION GO-LIVE GATE (13 CHECKS) */}
+        {adminTab === 'golive' && <GoLiveGate />}
 
-      {/* ===================================================================== */}
-      {/* AUTOMATION ENGINE CONTROL CENTER */}
-      {/* ===================================================================== */}
-      {adminTab === 'automation' && <AutomationControlCenter />}
+        {/* AUTOMATION ENGINE CONTROL CENTER */}
+        {adminTab === 'automation' && <AutomationControlCenter />}
 
-      {/* ===================================================================== */}
-      {/* SECTION 16: AUTONOMOUS OPERATIONS & SELF-HEALING CONSOLE */}
-      {/* ===================================================================== */}
-      {adminTab === 'autonomous' && <AutonomousOperationsConsole />}
+        {/* SECTION 16: AUTONOMOUS OPERATIONS & SELF-HEALING CONSOLE */}
+        {adminTab === 'autonomous' && <AutonomousOperationsConsole />}
 
-      {/* ===================================================================== */}
-      {/* SUPABASE POSTGRESQL ARCHITECTURE & CONNECTION CONSOLE */}
-      {/* ===================================================================== */}
-      {adminTab === 'supabase' && <SupabaseConsole />}
+        {/* SUPABASE POSTGRESQL ARCHITECTURE & CONNECTION CONSOLE */}
+        {adminTab === 'supabase' && <SupabaseConsole />}
 
-      {/* ===================================================================== */}
-      {/* CONTEXT7: 7-DIMENSION OPERATIONAL GROUNDING MANIFEST */}
-      {/* ===================================================================== */}
-      {adminTab === 'context7' && <Context7Console />}
+        {/* CONTEXT7: 7-DIMENSION OPERATIONAL GROUNDING MANIFEST */}
+        {adminTab === 'context7' && <Context7Console />}
 
-      {/* ===================================================================== */}
-      {/* VIBESEC: ENTERPRISE SECURITY AUDIT & HEADERS CONSOLE */}
-      {/* ===================================================================== */}
-      {adminTab === 'vibesec' && <VibeSecConsole />}
+        {/* VIBESEC: ENTERPRISE SECURITY AUDIT & HEADERS CONSOLE */}
+        {adminTab === 'vibesec' && <VibeSecConsole />}
 
-      {/* ===================================================================== */}
-      {/* LIVE ACTION ENGINE & SPONSORED ADS CONSOLE (RUN MODE) */}
-      {/* ===================================================================== */}
-      {adminTab === 'ads' && <ActionAdsConsole />}
+        {/* LIVE ACTION ENGINE & SPONSORED ADS CONSOLE (RUN MODE) */}
+        {adminTab === 'ads' && <ActionAdsConsole />}
 
-      {/* ===================================================================== */}
-      {/* SECTION 15: GMAIL INTEGRATION & UNIFIED EMAIL INBOX */}
-      {/* ===================================================================== */}
-      {adminTab === 'email' && <GmailIntegrationConsole />}
+        {/* SECTION 15: GMAIL INTEGRATION & UNIFIED EMAIL INBOX */}
+        {adminTab === 'email' && <GmailIntegrationConsole />}
 
-      {/* ===================================================================== */}
-      {/* ===================================================================== */}
-      {/* LITE 6 EVIDENCE MODE AUTO-VERIFY CONSOLE */}
-      {/* ===================================================================== */}
-      {adminTab === 'auto-verify' && <AdminAutoVerifyConsole />}
+        {/* LITE 6 EVIDENCE MODE AUTO-VERIFY CONSOLE */}
+        {adminTab === 'auto-verify' && <AdminAutoVerifyConsole />}
 
-      {/* ===================================================================== */}
-      {/* 2. PAYMENTS QUEUE - AUTHORITATIVE VERIFICATION CONSOLE */}
-      {/* ===================================================================== */}
-      {adminTab === 'payments' && <PaymentVerificationConsole />}
+        {/* 2. PAYMENTS QUEUE - AUTHORITATIVE VERIFICATION CONSOLE */}
+        {adminTab === 'payments' && <PaymentVerificationConsole />}
+      </Suspense>
 
       {/* ===================================================================== */}
       {/* 3. ORDERS QUEUE */}
@@ -2704,8 +2725,8 @@ export const AdminDashboardPage: React.FC = () => {
                 Official Logo Variants (Minimum size 120px with letter-height clear space)
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3 rounded-xl bg-[#0B1220] border border-slate-800 flex flex-col items-center justify-center gap-2">
-                  <span className="text-[10px] text-slate-400 font-mono">Full / Dark Theme</span>
+                <div className="p-3 rounded-xl bg-[#0A0F1A] border border-[#1F2A3D] flex flex-col items-center justify-center gap-2">
+                  <span className="text-[10px] text-[#9AA7BD] font-mono">Full / Dark Theme</span>
                   <BrandLogo variant="full" size="md" />
                 </div>
                 <div className="p-3 rounded-xl bg-white border border-slate-200 flex flex-col items-center justify-center gap-2">
@@ -2793,11 +2814,20 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* Proof Viewer Modal */}
       {proofModalUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="max-w-xl w-full bg-slate-900 p-4 rounded-2xl border border-slate-700 space-y-3">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className={`max-w-xl w-full p-4 rounded-2xl border space-y-3 ${
+            isDark ? 'bg-[#111827] border-[#1F2A3D] text-[#E8EEF7]' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
             <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-white">Receipt Screenshot Proof</span>
-              <button onClick={() => setProofModalUrl(null)} className="text-slate-400 hover:text-white">✕</button>
+              <span className="font-bold text-xs">Receipt Screenshot Proof</span>
+              <button
+                type="button"
+                aria-label="Close Proof Modal"
+                onClick={() => setProofModalUrl(null)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-[#0E7C86] dark:hover:text-white"
+              >
+                ✕
+              </button>
             </div>
             <img src={proofModalUrl} alt="Receipt Proof" className="max-h-[70vh] w-full object-contain rounded-xl" />
           </div>
@@ -2806,28 +2836,36 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* Reject Payment Reason Modal */}
       {rejectModalPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="max-w-md w-full bg-slate-900 p-5 rounded-2xl border border-slate-700 space-y-4 text-xs">
-            <h3 className="font-bold text-sm text-white">Reject Payment {rejectModalPayment.trxId}</h3>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className={`max-w-md w-full p-5 rounded-2xl border space-y-4 text-xs ${
+            isDark ? 'bg-[#111827] border-[#1F2A3D] text-[#E8EEF7]' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <h3 className="font-bold text-sm">Reject Payment {rejectModalPayment.trxId}</h3>
             <div>
-              <label className="block text-slate-400 mb-1">Reason for Rejection *</label>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">Reason for Rejection *</label>
               <textarea
                 rows={3}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white"
+                className={`w-full border rounded-xl p-2.5 ${
+                  isDark ? 'bg-[#0A0F1A] border-[#1F2A3D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setRejectModalPayment(null)}
-                className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300"
+                className={`min-h-[44px] px-4 rounded-xl border font-semibold ${
+                  isDark ? 'border-slate-700 text-slate-300' : 'border-slate-300 text-slate-700'
+                }`}
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirmReject}
-                className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold"
               >
                 Confirm Rejection
               </button>
@@ -2838,49 +2876,61 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* Deliver Work Modal */}
       {deliverModalOrderId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="max-w-lg w-full bg-slate-900 p-6 rounded-2xl border border-slate-700 space-y-4 text-xs">
-            <h3 className="font-bold text-sm text-white">Publish Deliverable for {deliverModalOrderId}</h3>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className={`max-w-lg w-full p-6 rounded-2xl border space-y-4 text-xs ${
+            isDark ? 'bg-[#111827] border-[#1F2A3D] text-[#E8EEF7]' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <h3 className="font-bold text-sm">Publish Deliverable for {deliverModalOrderId}</h3>
             <div>
-              <label className="block text-slate-400 mb-1">Deliverable Title *</label>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">Deliverable Title *</label>
               <input
                 type="text"
                 value={deliverTitle}
                 onChange={(e) => setDeliverTitle(e.target.value)}
                 placeholder="e.g. ATS Resume Final Bundle or App Publishing Checklist"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                className={`w-full border rounded-xl px-3 py-2.5 ${
+                  isDark ? 'bg-[#0A0F1A] border-[#1F2A3D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Summary Note</label>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">Summary Note</label>
               <input
                 type="text"
                 value={deliverSummary}
                 onChange={(e) => setDeliverSummary(e.target.value)}
                 placeholder="Short summary for the client..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                className={`w-full border rounded-xl px-3 py-2.5 ${
+                  isDark ? 'bg-[#0A0F1A] border-[#1F2A3D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">File / Deliverable Content *</label>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">File / Deliverable Content *</label>
               <textarea
                 rows={6}
                 value={deliverContent}
                 onChange={(e) => setDeliverContent(e.target.value)}
                 placeholder="Paste code, markdown summary, resume copy, or credentials..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 font-mono text-white"
+                className={`w-full border rounded-xl p-2.5 font-mono ${
+                  isDark ? 'bg-[#0A0F1A] border-[#1F2A3D] text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
+                type="button"
                 onClick={() => setDeliverModalOrderId(null)}
-                className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300"
+                className={`min-h-[44px] px-4 rounded-xl border font-semibold ${
+                  isDark ? 'border-slate-700 text-slate-300' : 'border-slate-300 text-slate-700'
+                }`}
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirmDeliver}
-                className="px-4 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold"
+                className="min-h-[44px] px-4 rounded-xl bg-[#0E7C86] hover:bg-[#0B656D] dark:bg-[#2CC4CF] dark:hover:bg-[#38D2DD] text-white dark:text-[#0A0F1A] font-bold"
               >
                 Publish Deliverable
               </button>
@@ -2891,53 +2941,62 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* AI Draft Studio Modal */}
       {draftStudioOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="max-w-5xl w-full max-h-[92vh] overflow-y-auto rounded-2xl bg-[#0B1220] border border-cyan-500/40 p-4 sm:p-6 shadow-2xl relative">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className={`max-w-5xl w-full max-h-[92vh] overflow-y-auto rounded-2xl border p-4 sm:p-6 shadow-2xl relative ${
+            isDark ? 'bg-[#0A0F1A] border-[#2CC4CF]/40' : 'bg-white border-slate-200'
+          }`}>
             <button
+              type="button"
+              aria-label="Close AI Draft Studio"
               onClick={() => setDraftStudioOrder(null)}
-              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               ✕
             </button>
-            <OrderAiDraftStudio
-              order={draftStudioOrder}
-              service={
-                services.find(
-                  (s) =>
-                    s.id === draftStudioOrder.serviceId ||
-                    s.serviceId === draftStudioOrder.serviceId ||
-                    s.slug === draftStudioOrder.serviceId
-                ) || services[0]
-              }
-              onDeliverCompleted={() => setDraftStudioOrder(null)}
-            />
+            <Suspense fallback={<AdminPanelFallback />}>
+              <OrderAiDraftStudio
+                order={draftStudioOrder}
+                service={
+                  services.find(
+                    (s) =>
+                      s.id === draftStudioOrder.serviceId ||
+                      s.serviceId === draftStudioOrder.serviceId ||
+                      s.slug === draftStudioOrder.serviceId
+                  ) || services[0]
+                }
+                onDeliverCompleted={() => setDraftStudioOrder(null)}
+              />
+            </Suspense>
           </div>
         </div>
       )}
 
       {/* Section 7 Universal Work Engine Modal (8 Stages) */}
       {workEngineOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
           <div className="max-w-5xl w-full max-h-[94vh] overflow-y-auto rounded-2xl bg-[#0A0F1A] border border-[#6D4AE8]/40 p-4 sm:p-6 shadow-2xl relative">
             <button
+              type="button"
               onClick={() => setWorkEngineOrder(null)}
               aria-label="Close Work Engine Modal"
               className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-white z-10"
             >
               ✕
             </button>
-            <WorkCompletionModal
-              order={workEngineOrder}
-              service={
-                services.find(
-                  (s) =>
-                    s.id === workEngineOrder.serviceId ||
-                    s.serviceId === workEngineOrder.serviceId ||
-                    s.slug === workEngineOrder.serviceId
-                ) || services[0]
-              }
-              onClose={() => setWorkEngineOrder(null)}
-            />
+            <Suspense fallback={<AdminPanelFallback />}>
+              <WorkCompletionModal
+                order={workEngineOrder}
+                service={
+                  services.find(
+                    (s) =>
+                      s.id === workEngineOrder.serviceId ||
+                      s.serviceId === workEngineOrder.serviceId ||
+                      s.slug === workEngineOrder.serviceId
+                  ) || services[0]
+                }
+                onClose={() => setWorkEngineOrder(null)}
+              />
+            </Suspense>
           </div>
         </div>
       )}
@@ -3006,10 +3065,14 @@ export const AdminDashboardPage: React.FC = () => {
       )}
 
       {/* Section 13.10 Design System Quality Audit Modal */}
-      <DesignSystemAuditModal
-        isOpen={isDesignAuditOpen}
-        onClose={() => setIsDesignAuditOpen(false)}
-      />
+      {isDesignAuditOpen && (
+        <Suspense fallback={null}>
+          <DesignSystemAuditModal
+            isOpen={isDesignAuditOpen}
+            onClose={() => setIsDesignAuditOpen(false)}
+          />
+        </Suspense>
+      )}
 
     </div>
   );

@@ -44,6 +44,18 @@ export const ServiceDetailPage: React.FC = () => {
   const [showShareModal, setShowShareModal] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
+  React.useEffect(() => {
+    if (!showShareModal && !showQrModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowShareModal(false);
+        setShowQrModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showShareModal, showQrModal]);
+
   const service = services.find(
     (s) =>
       s.id === id ||
@@ -628,7 +640,7 @@ export const ServiceDetailPage: React.FC = () => {
 
       {/* Share Modal */}
       {showShareModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="mrs-card w-full max-w-sm p-6 text-center space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
               <span className="font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7]">
@@ -683,7 +695,7 @@ export const ServiceDetailPage: React.FC = () => {
 
       {/* QR Modal */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="mrs-card w-full max-w-xs p-6 text-center space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#1F2A3D]">
               <span className="font-heading font-semibold text-base text-[#0F172A] dark:text-[#E8EEF7]">

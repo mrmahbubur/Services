@@ -800,8 +800,8 @@ export function installMrsCore(app: Express, options: MrsCoreOptions = {}) {
         'Automate. Deliver. Grow. Browse professional technical and digital solutions, request quotes, Client ID & PIN portal access, and verified payment processing.',
       start_url: '/',
       display: 'standalone',
-      background_color: '#0B1220',
-      theme_color: '#0B1220',
+      background_color: '#0A0F1A',
+      theme_color: '#0E7C86',
       icons: [
         {
           src: '/brand/icons/mrs_icon_v1.svg',
