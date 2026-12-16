@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { AppProvider, useApp } from './context/AppContext';
 import { trackPageView } from './utils/analytics';
 import { Navbar } from './components/Navbar';
@@ -178,6 +179,7 @@ export function App() {
       <AppProvider>
         <BrowserRouter>
           <AppRoutes />
+          <SpeedInsights />
         </BrowserRouter>
       </AppProvider>
     </ErrorBoundary>
