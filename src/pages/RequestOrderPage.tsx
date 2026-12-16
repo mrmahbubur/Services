@@ -40,6 +40,7 @@ export const RequestOrderPage: React.FC = () => {
     services,
     settings,
     currency,
+    theme,
     createOrder,
     submitPaymentProof,
     currentClient,
@@ -698,7 +699,7 @@ export const RequestOrderPage: React.FC = () => {
               <ProjectFileUploadZone
                 files={secureDocuments}
                 onFilesChange={handleSecureFilesChange}
-                isDark={document.documentElement.classList.contains('dark')}
+                isDark={theme === 'dark'}
                 maxFiles={6}
                 maxSizeBytes={5 * 1024 * 1024}
               />

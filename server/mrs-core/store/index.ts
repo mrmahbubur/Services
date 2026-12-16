@@ -190,6 +190,7 @@ function isConnectivityOrAuthError(err: any): boolean {
   const msg = String(err?.message || err || '');
   return (
     code === 4 ||
+    code === 5 ||
     code === 7 ||
     code === 14 ||
     code === 16 ||
@@ -201,7 +202,7 @@ function isConnectivityOrAuthError(err: any): boolean {
     code === 'EHOSTUNREACH' ||
     code === 'ENETUNREACH' ||
     code === 'EPIPE' ||
-    /PERMISSION_DENIED|UNAUTHENTICATED|DEADLINE_EXCEEDED|UNAVAILABLE|Missing or insufficient permissions|Could not load the default credentials|Could not refresh access token|metadata\.google\.internal|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|socket hang up|fetch failed|init_timeout|firestore_timeout/i.test(
+    /PERMISSION_DENIED|UNAUTHENTICATED|DEADLINE_EXCEEDED|UNAVAILABLE|NOT_FOUND|does not exist|Missing or insufficient permissions|Could not load the default credentials|Could not refresh access token|metadata\.google\.internal|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|socket hang up|fetch failed|init_timeout|firestore_timeout/i.test(
       msg
     )
   );
@@ -280,6 +281,8 @@ export class FirestoreStore implements IStore {
       const msg = String(err?.message || err || '');
       const reason = /timeout|DEADLINE_EXCEEDED|ETIMEDOUT/i.test(msg)
         ? 'Cloud Firestore connection timed out'
+        : /NOT_FOUND|does not exist/i.test(msg) || err?.code === 5
+        ? 'Cloud Firestore database not found or uninitialized'
         : /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|UNAVAILABLE|fetch failed|socket/i.test(
             msg
           )

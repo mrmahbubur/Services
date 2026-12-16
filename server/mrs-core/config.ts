@@ -97,8 +97,19 @@ export function getServerConfig(): ServerConfig {
       ''
     ).trim(),
     gmailRefreshToken: (process.env.GOOGLE_GMAIL_REFRESH_TOKEN || '').trim(),
-    supabaseUrl: (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim(),
-    supabaseKey: (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim(),
+    supabaseUrl: (
+      process.env.VITE_SUPABASE_URL ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      process.env.SUPABASE_URL ||
+      ''
+    ).trim(),
+    supabaseKey: (
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      ''
+    ).trim(),
     allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
       .split(',')
       .map((s) => s.trim())

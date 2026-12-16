@@ -3302,6 +3302,29 @@ Reply concisely and helpfully.`;
     return res.json({ success: true, token, email: OWNER_EMAIL });
   });
 
+  app.get('/api/auth/session-status', async (req: Request, res: Response) => {
+    const adminToken = extractBearerToken(req, 'mrs_admin_session');
+    const adminPayload = adminToken ? verifyToken(adminToken) : null;
+    const adminAuthenticated = Boolean(adminPayload?.isAdmin);
+
+    const clientToken = extractBearerToken(req, 'mrs_session');
+    const clientPayload = clientToken ? verifyToken(clientToken) : null;
+    let clientAuthenticated = false;
+    if (clientPayload?.clientId) {
+      const client = await store.get<ClientRecord>('clients', clientPayload.clientId);
+      if (
+        client &&
+        !client.blocked &&
+        client.trustTier !== 'blocked' &&
+        (clientPayload.tokenVersion || 1) === (client.tokenVersion || 1)
+      ) {
+        clientAuthenticated = true;
+      }
+    }
+
+    return res.json({ clientAuthenticated, adminAuthenticated });
+  });
+
   app.get('/api/admin/session', adminAuth, (_req: Request, res: Response) => {
     return res.json({ ok: true, email: OWNER_EMAIL });
   });
@@ -5401,15 +5424,27 @@ Return valid JSON:
     });
   });
 
-  app.get('/api/admin/supabase/status', adminAuth, (_req: Request, res: Response) => {
+  app.get('/api/admin/supabase/status', adminAuth, async (_req: Request, res: Response) => {
     const liveCfg = getServerConfig();
     const url = liveCfg.supabaseUrl;
     const key = liveCfg.supabaseKey;
     const configured = Boolean(url && key);
+    let schemaReady = false;
+    if (configured && res.locals.supabase) {
+      try {
+        const { error } = await res.locals.supabase
+          .from('mrs_orders')
+          .select('order_id')
+          .limit(1);
+        schemaReady = !error;
+      } catch {
+        schemaReady = false;
+      }
+    }
     return res.json({
       configured,
-      url: url ? `${url.slice(0, 18)}...` : null,
-      schemaReady: true,
+      url: url ? `${url.slice(0, 26)}...` : null,
+      schemaReady,
       database: 'PostgreSQL',
       rlsEnabled: true,
       syncActive: configured,

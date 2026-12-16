@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient as createSsrBrowserClient } from '../../utils/supabase/client';
 
 export interface SupabaseConfig {
   url?: string;
@@ -9,13 +10,18 @@ export interface SupabaseConfig {
   tableCount?: number;
 }
 
-// Client-side Supabase instance
-let supabaseClient: SupabaseClient | null = null;
+const env = typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : undefined;
+const supabaseUrl = (env?.VITE_SUPABASE_URL || env?.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+const supabaseAnonKey = (
+  env?.VITE_SUPABASE_ANON_KEY ||
+  env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  ''
+).trim();
 
-const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) || '';
-const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_ANON_KEY) || '';
+// Client-side Supabase instance (backed by @supabase/ssr browser helper when running in browser)
+let supabaseClient: SupabaseClient | null = createSsrBrowserClient();
 
-if (supabaseUrl && supabaseAnonKey) {
+if (!supabaseClient && typeof window !== 'undefined' && supabaseUrl && supabaseAnonKey) {
   try {
     supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
       auth: { persistSession: true, autoRefreshToken: true },
@@ -25,14 +31,15 @@ if (supabaseUrl && supabaseAnonKey) {
   }
 }
 
-export const getSupabaseClient = (): SupabaseClient | null => supabaseClient;
+export const getSupabaseClient = (): SupabaseClient | null =>
+  supabaseClient || createSsrBrowserClient();
 
 /**
  * Checks connection to configured Supabase database
  */
 export async function testSupabaseConnection(url?: string, key?: string): Promise<{ ok: boolean; message: string; latencyMs: number }> {
-  const targetUrl = url || supabaseUrl;
-  const targetKey = key || supabaseAnonKey;
+  const targetUrl = (url || supabaseUrl).trim();
+  const targetKey = (key || supabaseAnonKey).trim();
 
   if (!targetUrl || !targetKey) {
     return {
@@ -44,12 +51,26 @@ export async function testSupabaseConnection(url?: string, key?: string): Promis
 
   const start = Date.now();
   try {
-    const client = createClient(targetUrl, targetKey);
-    const { error } = await client.from('mrs_orders').select('id').limit(1);
+    const client = (!url && !key && getSupabaseClient()) || createClient(targetUrl, targetKey);
+    const { error } = await client.from('mrs_orders').select('order_id').limit(1);
     const latencyMs = Date.now() - start;
 
-    if (error && error.code !== 'PGRST116' && !error.message.includes('relation "mrs_orders" does not exist')) {
+    const isMissingTable =
+      error?.code === 'PGRST116' ||
+      error?.code === 'PGRST205' ||
+      error?.message?.includes('relation "mrs_orders" does not exist') ||
+      error?.message?.includes('schema cache');
+
+    if (error && !isMissingTable) {
       return { ok: false, message: `Supabase query rejected: ${error.message}`, latencyMs };
+    }
+
+    if (isMissingTable) {
+      return {
+        ok: true,
+        message: 'Connected to Supabase PostgreSQL cluster. Run the SQL migration below in Supabase SQL Editor to create the mrs_* tables.',
+        latencyMs,
+      };
     }
 
     return {

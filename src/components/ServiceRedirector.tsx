@@ -30,7 +30,7 @@ export const ShortLinkRedirect: React.FC = () => {
   }, [serviceId, services, navigate]);
 
   return (
-    <div className="min-h-[50vh] flex items-center justify-center text-xs font-mono text-cyan-400">
+    <div className="min-h-[50vh] flex items-center justify-center text-xs font-mono text-[#0E7C86] dark:text-[#2CC4CF]">
       Routing permanent Service ID {serviceId}...
     </div>
   );
@@ -60,7 +60,7 @@ export const DirectOrderRedirect: React.FC = () => {
   }, [serviceId, services, navigate]);
 
   return (
-    <div className="min-h-[50vh] flex items-center justify-center text-xs font-mono text-cyan-400">
+    <div className="min-h-[50vh] flex items-center justify-center text-xs font-mono text-[#0E7C86] dark:text-[#2CC4CF]">
       Opening direct order form for {serviceId}...
     </div>
   );

@@ -11,13 +11,18 @@ import { installProductionStaticRouting } from './server/mrs-core/staticRouting.
 import { createGeminiClient } from './server/mrs-core/ai/client.js';
 import { parseServiceAccountJson } from './server/mrs-core/utils/dataUri.js';
 import { getServerConfig, resolveTrustedRequestHost } from './server/mrs-core/config.js';
-
-dotenv.config();
-
-const serverConfig = getServerConfig();
+import { supabaseSessionMiddleware } from './utils/supabase/middleware.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const envLocalPath = path.join(__dirname, '.env.local');
+if (fs.existsSync(envLocalPath)) {
+  dotenv.config({ path: envLocalPath });
+}
+dotenv.config();
+
+const serverConfig = getServerConfig();
 
 const ai: GoogleGenAI | null = createGeminiClient(serverConfig.geminiApiKey);
 
@@ -97,6 +102,8 @@ async function startServer() {
       next();
     });
   }
+
+  app.use(supabaseSessionMiddleware);
 
   installMrsCore(app, {
     store,

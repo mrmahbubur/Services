@@ -787,16 +787,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
       .catch(() => {});
 
-    fetch('/api/admin/session')
-      .then((res) => {
-        if (res.ok) {
+    fetch('/api/auth/session-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((status) => {
+        if (!status) return;
+        if (status.adminAuthenticated) {
           setIsAdmin(true);
           refreshAdminData();
         }
+        if (status.clientAuthenticated) {
+          refreshPortalData();
+        }
       })
       .catch(() => {});
-
-    refreshPortalData();
   }, [refreshAdminData, refreshPortalData]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
