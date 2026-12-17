@@ -21,6 +21,14 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        sync: false
       - key: MRS_INGEST_SECRET
         generateValue: true
       - key: MRS_SMS_SIGNING_KEY

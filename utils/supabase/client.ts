@@ -7,6 +7,7 @@ function readBrowserSupabaseConfig(): { url: string; key: string } {
   const env = typeof import.meta !== 'undefined' ? (import.meta.env as Record<string, string | undefined>) : undefined;
   const url = (env?.VITE_SUPABASE_URL || env?.NEXT_PUBLIC_SUPABASE_URL || '').trim();
   const key = (
+    env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
     env?.VITE_SUPABASE_ANON_KEY ||
     env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     ''

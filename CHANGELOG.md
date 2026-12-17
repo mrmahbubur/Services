@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-17 — Supabase SSR, `@supabase/server` & PostgreSQL Dual-Persistence
+- Installed `@supabase/ssr` and `@supabase/server` and integrated Express cookie session refresh (`utils/supabase/middleware.ts`, `lib/supabase/*`) with JWKS Bearer/API-key verification.
+- Added `ReplicatedStore` (`server/mrs-core/store/supabaseMirror.ts`) to asynchronously mirror store mutations to Supabase PostgreSQL tables (`mrs_orders`, `mrs_clients`, `mrs_invoices`, `mrs_payments`, `mrs_deliverables`, `mrs_audit_logs`, `mrs_store_records`) when `SUPABASE_SECRET_KEY` is configured.
+- Upgraded `SUPABASE_SQL_SCHEMA` (v3.0 with indexes, `updated_at` triggers, and strict RLS policies) and enhanced `SupabaseConsole` with live per-table diagnostics, SQL Editor shortcut, and one-click `/api/admin/supabase/sync` backfill.
+
 ## 2026-12-05 — Google Tag & Analytics Integration
 - Installed Google Tag (`GTM-5QRH2ZQK`) immediately after `<head>` in `index.html` and configured Google Analytics measurement ID (`G-1JQB5TPQJD`).
 - Updated `Content-Security-Policy` in `server/mrs-core/security/vibesec.ts` to permit Google Tag Manager and Google Analytics requests while maintaining strict framing and script controls.

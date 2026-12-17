@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import dns from 'dns';
 import { GoogleGenAI } from '@google/genai';
 import { IStore, FirestoreStore, FileStore, MemoryStore } from './store/index.js';
+import { probeSupabaseStatus, backfillStoreToSupabase } from './store/supabaseMirror.js';
 import { createGeminiClient, resolveGeminiModel, generateWithRetry } from './ai/client.js';
 import { CATALOG_SERVICES } from './orders/catalog.js';
 import { evaluatePaymentMatch, normalizeTrx } from './payments/matcher.js';
@@ -5425,30 +5426,13 @@ Return valid JSON:
   });
 
   app.get('/api/admin/supabase/status', adminAuth, async (_req: Request, res: Response) => {
-    const liveCfg = getServerConfig();
-    const url = liveCfg.supabaseUrl;
-    const key = liveCfg.supabaseKey;
-    const configured = Boolean(url && key);
-    let schemaReady = false;
-    if (configured && res.locals.supabase) {
-      try {
-        const { error } = await res.locals.supabase
-          .from('mrs_orders')
-          .select('order_id')
-          .limit(1);
-        schemaReady = !error;
-      } catch {
-        schemaReady = false;
-      }
-    }
-    return res.json({
-      configured,
-      url: url ? `${url.slice(0, 26)}...` : null,
-      schemaReady,
-      database: 'PostgreSQL',
-      rlsEnabled: true,
-      syncActive: configured,
-    });
+    const diagnostics = await probeSupabaseStatus();
+    return res.json(diagnostics);
+  });
+
+  app.post('/api/admin/supabase/sync', adminAuth, async (_req: Request, res: Response) => {
+    const result = await backfillStoreToSupabase(store);
+    return res.status(result.ok ? 200 : 400).json(result);
   });
 
   const handleLiveHealthProbe = async (req: Request, res: Response) => {

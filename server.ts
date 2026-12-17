@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import { initializeApp, applicationDefault, cert, getApps, getApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { installMrsCore, FirestoreStore, FileStore } from './server/mrs-core/index.js';
+import { ReplicatedStore } from './server/mrs-core/store/supabaseMirror.js';
 import { installProductionStaticRouting } from './server/mrs-core/staticRouting.js';
 import { createGeminiClient } from './server/mrs-core/ai/client.js';
 import { parseServiceAccountJson } from './server/mrs-core/utils/dataUri.js';
@@ -81,9 +82,10 @@ try {
 const app = express();
 app.disable('x-powered-by');
 
-const store = db
+const primaryStore = db
   ? new FirestoreStore(db, { projectId: firebaseProjectId, databaseId: firebaseDbId })
   : new FileStore();
+const store = new ReplicatedStore(primaryStore);
 
 const PORT = serverConfig.port;
 const HOST = serverConfig.host;
@@ -129,8 +131,8 @@ async function startServer() {
     console.log(`M R S platform server listening on http://${HOST}:${PORT}`);
   });
 
-  if (store instanceof FirestoreStore) {
-    void store.init().catch((err) => {
+  if (primaryStore instanceof FirestoreStore) {
+    void primaryStore.init().catch((err) => {
       console.warn('Background Firestore initialization warning:', err);
     });
   }

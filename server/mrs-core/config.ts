@@ -36,7 +36,15 @@ export interface ServerConfig {
   gmailRefreshToken: string;
   supabaseUrl: string;
   supabaseKey: string;
+  supabaseServiceRoleKey: string;
+  supabaseJwksUrl: string;
   allowedOrigins: string[];
+}
+
+function sanitizeSecretEnv(raw: string | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || /[•*]/.test(trimmed)) return '';
+  return trimmed;
 }
 
 export function getServerConfig(): ServerConfig {
@@ -98,17 +106,27 @@ export function getServerConfig(): ServerConfig {
     ).trim(),
     gmailRefreshToken: (process.env.GOOGLE_GMAIL_REFRESH_TOKEN || '').trim(),
     supabaseUrl: (
+      process.env.SUPABASE_URL ||
       process.env.VITE_SUPABASE_URL ||
       process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      process.env.SUPABASE_URL ||
       ''
     ).trim(),
     supabaseKey: (
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
       process.env.VITE_SUPABASE_ANON_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.SUPABASE_PUBLISHABLE_KEY ||
       process.env.SUPABASE_ANON_KEY ||
       ''
+    ).trim(),
+    supabaseServiceRoleKey: sanitizeSecretEnv(
+      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+    ),
+    supabaseJwksUrl: (
+      process.env.SUPABASE_JWKS_URL ||
+      ((process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)
+        ? `${(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '')}/auth/v1/.well-known/jwks.json`
+        : '')
     ).trim(),
     allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
       .split(',')

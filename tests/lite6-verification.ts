@@ -12,6 +12,8 @@ import http from 'node:http';
 import express from 'express';
 import { Jimp } from 'jimp';
 import { installMrsCore, MemoryStore } from '../server/mrs-core/index.js';
+import { ReplicatedStore } from '../server/mrs-core/store/supabaseMirror.js';
+import { resolveSupabaseServerEnv } from '../lib/supabase/server.js';
 import { installProductionStaticRouting } from '../server/mrs-core/staticRouting.js';
 import { GENERIC_CLIENT_CORRECTION_MSG, OFFICIAL_METHOD_SPECS } from '../server/mrs-core/payments/aiVerifier.js';
 import { CATALOG_SERVICES } from '../server/mrs-core/orders/catalog.js';
@@ -1703,7 +1705,67 @@ async function run() {
 
     console.log('  [PASS] 18. Real Human Work Engine: PDF/DOCX/HTML/CSV/ZIP exports, timesheet, CRs, guided tasks, binary upload & delivery sign-off');
 
-    console.log('\nALL 18 VERIFICATION TESTS PASSED (18/18).');
+    // =========================================================================
+    // SCENARIO 19: Supabase SSR + @supabase/server Env, Mask Filter & Admin API
+    // =========================================================================
+    const prevEnv = {
+      SUPABASE_URL: process.env.SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+      SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      SUPABASE_JWKS_URL: process.env.SUPABASE_JWKS_URL,
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
+      VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY,
+      VITE_SUPABASE_PUBLISHABLE_KEY: process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    };
+    try {
+      process.env.SUPABASE_URL = 'https://example.supabase.co';
+      process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test_key';
+      process.env.SUPABASE_SECRET_KEY = 'sb_secret_6D3Ye••••••••••••••••••••';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = '';
+      process.env.SUPABASE_JWKS_URL = 'https://example.supabase.co/auth/v1/.well-known/jwks.json';
+
+      const envCheck = resolveSupabaseServerEnv();
+      assert.equal(envCheck.error, null, 'resolveSupabaseServerEnv must resolve valid SUPABASE_URL');
+      assert.equal(envCheck.data?.url, 'https://example.supabase.co');
+      assert.equal(envCheck.data?.publishableKeys?.default, 'sb_publishable_test_key');
+      assert.equal(Object.keys(envCheck.data?.secretKeys || {}).length, 0, 'Masked bullet secret key must be ignored');
+      assert.ok(envCheck.data?.jwks instanceof URL, 'JWKS URL must resolve cleanly');
+
+      // ReplicatedStore preserves full primary IStore behavior cleanly offline
+      const memPrimary = new MemoryStore();
+      const replicated = new ReplicatedStore(memPrimary);
+      await replicated.set('orders', 'REP-1', { orderId: 'REP-1', status: 'In Progress' });
+      const fetchedRep = await replicated.get<any>('orders', 'REP-1');
+      assert.equal(fetchedRep?.orderId, 'REP-1');
+
+      // Clear Supabase URL briefly to verify offline deterministic admin status & sync guard
+      delete process.env.SUPABASE_URL;
+      delete process.env.VITE_SUPABASE_URL;
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+      const unauthSupaStatus = await api('GET', '/api/admin/supabase/status');
+      assert.equal(unauthSupaStatus.status, 401, 'Unauthenticated Supabase status check must fail with 401');
+
+      const authSupaStatus = await api('GET', '/api/admin/supabase/status', undefined, adminToken);
+      assert.equal(authSupaStatus.status, 200);
+      assert.equal(authSupaStatus.data.configured, false);
+
+      const authSupaSync = await api('POST', '/api/admin/supabase/sync', {}, adminToken);
+      assert.equal(authSupaSync.status, 400);
+      assert.equal(authSupaSync.data.ok, false);
+    } finally {
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+
+    console.log('  [PASS] 19. @supabase/server env resolution, masked secret sanitization, ReplicatedStore & Admin Supabase gates');
+
+    console.log('\nALL 19 VERIFICATION TESTS PASSED (19/19).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));
