@@ -36,6 +36,7 @@ import {
   sendDeliverableReadyEmail,
   sendContactInquiryNoticeEmail,
   sendAdminNoticeEmail,
+  sendLettrTestEmail,
 } from './payments/mailer.js';
 import { parseOperatorSms, parsePaymentEmail } from './payments/readers.js';
 import {
@@ -6038,6 +6039,33 @@ Return valid JSON:
     const domainParam = typeof req.query?.domain === 'string' ? req.query.domain : undefined;
     const diagnostics = await verifyLettrDomainSetup(domainParam);
     return res.json(diagnostics);
+  });
+
+  app.post('/api/admin/email/test', adminAuth, async (req: Request, res: Response) => {
+    const transport = getEmailTransportStatus();
+    if (!transport.configured) {
+      return res.status(501).json({
+        success: false,
+        error:
+          'LETTR_API_KEY (or SMTP credentials) is not configured in environment secrets yet.',
+      });
+    }
+    const targetTo = typeof req.body?.to === 'string' ? req.body.to.trim() : undefined;
+    const sandbox = typeof req.body?.sandbox === 'boolean' ? req.body.sandbox : undefined;
+    const result = await sendLettrTestEmail(store, { to: targetTo, sandbox });
+    if (!result.sent) {
+      return res.status(502).json({
+        success: false,
+        provider: result.provider,
+        fromAddress: result.fromAddress,
+        error: result.detail,
+      });
+    }
+    await recordAudit('LETTR_TEST_EMAIL_SENT', OWNER_EMAIL, result.detail, result.messageId || 'test');
+    return res.json({
+      success: true,
+      ...result,
+    });
   });
 
   app.get('/api/admin/gmail/status', adminAuth, async (_req: Request, res: Response) => {

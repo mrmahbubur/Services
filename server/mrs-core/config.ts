@@ -27,6 +27,7 @@ export interface ServerConfig {
   resendApiKey: string;
   lettrApiKey: string;
   lettrSendingDomain: string;
+  lettrSandbox: boolean;
   emailTransport: string;
   smtpHost: string;
   smtpPort: number;
@@ -125,6 +126,7 @@ export function getServerConfig(): ServerConfig {
         .replace(/^.*@/, '')
         .replace(/\/+$/, '')
         .toLowerCase() || 'mail.mrs-services.ai.studio',
+    lettrSandbox: process.env.LETTR_SANDBOX === 'true',
     emailTransport: (process.env.EMAIL_TRANSPORT || process.env.MAIL_MAILER || '').trim().toLowerCase(),
     smtpHost,
     smtpPort: Number.isFinite(smtpPort) && smtpPort > 0 ? smtpPort : 587,

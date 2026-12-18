@@ -45,6 +45,7 @@ export interface EmailDispatchParams {
   tag?: string;
   idempotencyKey?: string;
   replyTo?: string;
+  sandbox?: boolean;
 }
 
 export interface EmailDispatchResult {
@@ -52,6 +53,8 @@ export interface EmailDispatchResult {
   provider: EmailProvider;
   status: 'sent' | 'pending_mailer_config' | 'failed';
   messageId?: string;
+  fromAddress?: string;
+  sandboxUsed?: boolean;
   detail: string;
   attempts?: number;
   sentAt: string;
@@ -178,18 +181,28 @@ function formatLettrError(error: LettrError): string {
   return error.message;
 }
 
+function getLettrErrorCode(error: LettrError): string | undefined {
+  if (error.type === 'api') return error.error_code;
+  if (error.type === 'validation') return error.error_code;
+  return undefined;
+}
+
 async function sendViaLettrSdkWithRetry(
   apiKey: string,
   request: SendEmailRequest,
   idempotencyKey?: string,
   maxRetries = 2
-): Promise<{ ok: true; requestId: string; attempts: number } | { ok: false; detail: string; attempts: number }> {
+): Promise<
+  | { ok: true; requestId: string; attempts: number }
+  | { ok: false; detail: string; errorCode?: string; attempts: number }
+> {
   const client = getLettrClient(apiKey);
   const validKey =
     idempotencyKey && isValidIdempotencyKey(idempotencyKey) ? idempotencyKey : undefined;
 
   let attempts = 0;
   let lastDetail = 'Unknown Lettr error';
+  let lastErrorCode: string | undefined;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     attempts = attempt + 1;
@@ -203,8 +216,9 @@ async function sendViaLettrSdkWithRetry(
       }
       if (error) {
         lastDetail = formatLettrError(error);
+        lastErrorCode = getLettrErrorCode(error);
         if (!isRetryableLettrError(error) || attempt === maxRetries) {
-          return { ok: false, detail: lastDetail, attempts };
+          return { ok: false, detail: lastDetail, errorCode: lastErrorCode, attempts };
         }
         const delayMs =
           error.type === 'api' && typeof error.retry_after === 'number'
@@ -215,13 +229,13 @@ async function sendViaLettrSdkWithRetry(
     } catch (err: any) {
       lastDetail = err?.message || 'Unexpected Lettr SDK failure';
       if (attempt === maxRetries) {
-        return { ok: false, detail: lastDetail, attempts };
+        return { ok: false, detail: lastDetail, errorCode: lastErrorCode, attempts };
       }
       await sleep(350 * Math.pow(2, attempt));
     }
   }
 
-  return { ok: false, detail: lastDetail, attempts };
+  return { ok: false, detail: lastDetail, errorCode: lastErrorCode, attempts };
 }
 
 function isRetryableSmtpError(err: any): boolean {
@@ -297,7 +311,8 @@ function resolveDefaultFromAddress(cfg: ServerConfig, activeProvider: EmailProvi
   if (cfg.smtpFrom) return cfg.smtpFrom;
   if (cfg.emailFrom) return cfg.emailFrom;
   if (activeProvider === 'lettr' || activeProvider === 'lettr_smtp' || cfg.lettrApiKey || /lettr\.com$/i.test(cfg.smtpHost)) {
-    return `M R S Services <noreply@${cfg.lettrSendingDomain}>`;
+    const domain = cfg.lettrSandbox ? 'dev.uselettr.com' : cfg.lettrSendingDomain;
+    return `M R S Services <noreply@${domain}>`;
   }
   return `M R S Services <${cfg.ownerEmail}>`;
 }
@@ -583,11 +598,13 @@ export async function dispatchBackendEmail(
 
   // 1. Official Lettr SDK (Primary when LETTR_API_KEY is configured and EMAIL_TRANSPORT !== 'smtp')
   if (cfg.lettrApiKey && cfg.emailTransport !== 'smtp') {
-    const sender = parseSenderAddress(fromAddress, ownerEmail);
+    const sender = params.sandbox
+      ? { email: 'noreply@dev.uselettr.com', name: 'M R S Services' }
+      : parseSenderAddress(fromAddress, ownerEmail);
     const idempKey = params.idempotencyKey || outboxId;
-    const lettrReq: SendEmailRequest = {
-      from: sender.email,
-      ...(sender.name ? { from_name: sender.name } : {}),
+    const buildLettrRequest = (fromEmail: string, fromName?: string): SendEmailRequest => ({
+      from: fromEmail,
+      ...(fromName ? { from_name: fromName } : {}),
       to: [cleanTo],
       reply_to: replyTo,
       subject: params.subject,
@@ -595,16 +612,51 @@ export async function dispatchBackendEmail(
       text: params.text,
       tag: params.tag || params.kind,
       options: { transactional: true },
-    };
+    });
 
-    const sendRes = await sendViaLettrSdkWithRetry(cfg.lettrApiKey, lettrReq, idempKey);
+    let usedFromEmail = sender.email;
+    let sandboxUsed = Boolean(params.sandbox || cfg.lettrSandbox || /@dev\.uselettr\.com$/i.test(sender.email));
+    let sendRes = await sendViaLettrSdkWithRetry(
+      cfg.lettrApiKey,
+      buildLettrRequest(sender.email, sender.name),
+      idempKey
+    );
+
+    // Automatic Lettr Sandbox fallback: if sending domain isn't verified/live yet, retry once via dev.uselettr.com
+    if (
+      sendRes.ok === false &&
+      (sendRes.errorCode === 'unconfigured_domain' || sendRes.errorCode === 'invalid_domain') &&
+      !/@dev\.uselettr\.com$/i.test(sender.email)
+    ) {
+      const sbFrom = 'noreply@dev.uselettr.com';
+      const sbIdempKey = `${idempKey}_sb`.slice(0, 255);
+      const sbRes = await sendViaLettrSdkWithRetry(
+        cfg.lettrApiKey,
+        buildLettrRequest(sbFrom, sender.name || 'M R S Services'),
+        sbIdempKey
+      );
+      if (sbRes.ok === true) {
+        usedFromEmail = sbFrom;
+        sandboxUsed = true;
+        sendRes = {
+          ok: true,
+          requestId: sbRes.requestId,
+          attempts: sendRes.attempts + sbRes.attempts,
+        };
+      }
+    }
+
     if (sendRes.ok === true) {
       const result: EmailDispatchResult = {
         sent: true,
         provider: 'lettr',
         status: 'sent',
         messageId: sendRes.requestId,
-        detail: `Delivered via Lettr SDK to ${cleanTo}`,
+        fromAddress: usedFromEmail,
+        sandboxUsed,
+        detail: sandboxUsed
+          ? `Delivered via Lettr SDK (sandbox ${usedFromEmail}) targeting ${cleanTo}`
+          : `Delivered via Lettr SDK to ${cleanTo}`,
         attempts: sendRes.attempts,
         sentAt: nowIso,
       };
@@ -616,6 +668,7 @@ export async function dispatchBackendEmail(
       sent: false,
       provider: 'lettr',
       status: 'failed',
+      fromAddress: usedFromEmail,
       detail: `Lettr SDK dispatch failed after ${sendRes.attempts} attempt(s): ${sendRes.detail}`,
       attempts: sendRes.attempts,
       sentAt: nowIso,
@@ -1184,5 +1237,52 @@ export async function sendAdminNoticeEmail(
     text: cleanBody,
     html,
     kind: 'notice',
+  });
+}
+
+export async function sendLettrTestEmail(
+  store: IStore,
+  opts: {
+    to?: string;
+    sandbox?: boolean;
+  } = {}
+): Promise<EmailDispatchResult> {
+  const cfg = getServerConfig();
+  const target = String(opts.to || cfg.ownerEmail).trim();
+  const sentAt = formatDhakaDateTime(new Date());
+  const useSandbox = Boolean(opts.sandbox ?? cfg.lettrSandbox);
+
+  const subject = '[M R S] Lettr Transactional Email Test';
+  const text = [
+    'M R S Services — Lettr Integration Test',
+    '',
+    `Dispatched At : ${sentAt}`,
+    `Intended To   : ${target}`,
+    `Sandbox Mode  : ${useSandbox ? 'Enabled (from dev.uselettr.com -> Lettr account inbox)' : 'Auto (verified domain with sandbox fallback)'}`,
+    '',
+    'Note: With a Lettr sandbox lttr_ key, emails send from dev.uselettr.com and deliver to your own Lettr inbox regardless of the To address.',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #0B1220; color: #E6EDF7; border: 1px solid #22314D; border-radius: 16px; padding: 24px;">
+      <h2 style="margin: 0 0 8px; color: #22D3EE; font-size: 18px;">Lettr Transactional Test Email</h2>
+      <p style="margin: 0 0 14px; color: #8FA3C0; font-size: 14px;">Your M R S backend successfully dispatched a test message via Lettr.</p>
+      <div style="background: #111B2E; border: 1px solid #22314D; border-radius: 12px; padding: 14px; font-size: 13px; line-height: 1.7;">
+        <div><strong>Target Recipient:</strong> ${escapeEmailHtml(target)}</div>
+        <div><strong>Timestamp:</strong> ${escapeEmailHtml(sentAt)}</div>
+        <div><strong>Mode:</strong> ${useSandbox ? 'Sandbox (dev.uselettr.com)' : 'Live / Auto-Sandbox'}</div>
+      </div>
+      <p style="margin-top: 14px; font-size: 12px; color: #8FA3C0;">When using a Lettr sandbox key, emails deliver only to your own Lettr inbox regardless of the recipient address.</p>
+    </div>
+  `;
+
+  return dispatchBackendEmail(store, {
+    to: target,
+    subject,
+    text,
+    html,
+    kind: 'notice',
+    tag: 'lettr_test',
+    sandbox: useSandbox,
   });
 }

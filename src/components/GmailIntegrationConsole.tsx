@@ -39,6 +39,7 @@ export const GmailIntegrationConsole: React.FC = () => {
   const [bridgeLastSeen, setBridgeLastSeen] = useState<string | null>(null);
   const [domainCheck, setDomainCheck] = useState<any | null>(null);
   const [isCheckingDomain, setIsCheckingDomain] = useState(false);
+  const [isSendingTest, setIsSendingTest] = useState(false);
   const [dnsSpecs, setDnsSpecs] = useState<Array<{ record: string; type: string; host: string; value: string }>>([]);
   const [copiedRecordKey, setCopiedRecordKey] = useState<string | null>(null);
   const [messages, setMessages] = useState<ServerGmailMessage[]>([]);
@@ -180,6 +181,35 @@ export const GmailIntegrationConsole: React.FC = () => {
     }
   };
 
+  const handleSendTestEmail = async () => {
+    setIsSendingTest(true);
+    try {
+      const targetTo = recipientEmail.trim() || mailbox;
+      const res = await fetch('/api/admin/email/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: targetTo }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Test Email Failed', data.error || 'Add LETTR_API_KEY to environment secrets first.', 'warning');
+        return;
+      }
+      showToast(
+        data.sandboxUsed ? 'Sandbox Test Email Sent' : 'Test Email Sent',
+        data.sandboxUsed
+          ? `Sent via dev.uselettr.com (${data.messageId || 'queued'}). Sandbox keys deliver only to your Lettr inbox.`
+          : `Delivered via ${data.provider} (${data.messageId || 'queued'}) to ${targetTo}.`,
+        'success'
+      );
+      void loadMailbox();
+    } catch (err: any) {
+      showToast('Network Error', err?.message || 'Failed to dispatch test email.', 'error');
+    } finally {
+      setIsSendingTest(false);
+    }
+  };
+
   const providerLabel =
     activeProvider === 'lettr'
       ? 'Lettr SDK Active'
@@ -219,13 +249,21 @@ export const GmailIntegrationConsole: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Sender: <span className="font-mono text-slate-200">{fromAddress}</span> · Lettr / SMTP Outbox ({outboxCount} logged) · Bridge:{' '}
-                <span className="font-mono text-slate-300">{bridgeLastSeen ? new Date(bridgeLastSeen).toLocaleString() : 'Offline'}</span>
+                Sender: <span className="font-mono text-slate-200">{fromAddress}</span> · Lettr / SMTP Outbox ({outboxCount} logged) · Sandbox keys send via <span className="font-mono text-slate-300">dev.uselettr.com</span> to your own inbox
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSendTestEmail}
+              disabled={isSendingTest}
+              className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 border border-emerald-500/30 transition-colors"
+            >
+              <Send className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isSendingTest ? 'Sending Test...' : 'Send Test Email'}</span>
+            </button>
             <button
               type="button"
               onClick={handleCheckDomainDns}

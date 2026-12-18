@@ -1977,6 +1977,51 @@ async function run() {
       assert.equal(domainCheckRes.data.lettrApi.checked, true);
       assert.equal(domainCheckRes.data.lettrApi.domainStatus, 'approved');
       assert.equal(domainCheckRes.data.lettrApi.dkimStatus, 'valid');
+
+      // 6) Lettr sandbox fallback (unconfigured_domain -> auto-retry via noreply@dev.uselettr.com) + /api/admin/email/test
+      const unauthTestRes = await api('POST', '/api/admin/email/test', {});
+      assert.equal(unauthTestRes.status, 401);
+
+      const sandboxCalls: Array<{ from: string; idempotencyKey: string }> = [];
+      lettrFetchInterceptor = async (_url, init) => {
+        const headers = new Headers(init?.headers || {});
+        const body = JSON.parse(String(init?.body || '{}'));
+        sandboxCalls.push({
+          from: body.from,
+          idempotencyKey: headers.get('Idempotency-Key') || '',
+        });
+        if (body.from !== 'noreply@dev.uselettr.com') {
+          return new Response(
+            JSON.stringify({
+              message: 'Sending domain is not configured for sandbox key',
+              error_code: 'unconfigured_domain',
+            }),
+            { status: 422, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            message: 'Sandbox email queued',
+            data: { request_id: 'req_lettr_sandbox_1', accepted: 1, rejected: 0 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const testEmailRes = await api(
+        'POST',
+        '/api/admin/email/test',
+        { to: 'sandbox-check@example.com' },
+        adminToken
+      );
+      assert.equal(testEmailRes.status, 200);
+      assert.equal(testEmailRes.data.provider, 'lettr');
+      assert.equal(testEmailRes.data.sandboxUsed, true);
+      assert.equal(testEmailRes.data.fromAddress, 'noreply@dev.uselettr.com');
+      assert.equal(testEmailRes.data.messageId, 'req_lettr_sandbox_1');
+      assert.equal(sandboxCalls.length, 2, 'Primary unconfigured_domain must fall back once to dev.uselettr.com');
+      assert.equal(sandboxCalls[1].from, 'noreply@dev.uselettr.com');
+      assert.ok(sandboxCalls[1].idempotencyKey.endsWith('_sb'), 'Sandbox retry must use separate _sb idempotency key');
     } finally {
       lettrFetchInterceptor = null;
       for (const [k, v] of Object.entries(prevMailEnv)) {
