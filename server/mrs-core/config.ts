@@ -25,9 +25,13 @@ export interface ServerConfig {
   gravatarApiKey: string;
   gravatarProfileSlug: string;
   resendApiKey: string;
+  lettrApiKey: string;
+  lettrSendingDomain: string;
+  emailTransport: string;
   smtpHost: string;
   smtpPort: number;
   smtpSecure: boolean;
+  smtpRequireTls: boolean;
   smtpUser: string;
   smtpPass: string;
   smtpFrom: string;
@@ -64,7 +68,28 @@ export function getServerConfig(): ServerConfig {
       ? process.argv[hostArgIndex + 1]
       : '0.0.0.0';
 
-  const smtpPort = Number(process.env.SMTP_PORT || 587);
+  const lettrApiKey = sanitizeSecretEnv(process.env.LETTR_API_KEY);
+  const smtpHost = (process.env.SMTP_HOST || process.env.MAIL_HOST || '').trim();
+  const isLettrSmtp = /lettr\.com$/i.test(smtpHost) || /^smtp\.lettr\.com$/i.test(smtpHost);
+  const rawSmtpPort = process.env.SMTP_PORT || process.env.MAIL_PORT;
+  const smtpPort = Number(rawSmtpPort || (isLettrSmtp ? 465 : 587));
+  const smtpEncryption = (
+    process.env.SMTP_ENCRYPTION ||
+    process.env.MAIL_ENCRYPTION ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const smtpPass =
+    sanitizeSecretEnv(
+      process.env.SMTP_PASSWORD || process.env.SMTP_PASS || process.env.MAIL_PASSWORD
+    ) || (isLettrSmtp ? lettrApiKey : '');
+  const smtpUser = (
+    process.env.SMTP_USERNAME ||
+    process.env.SMTP_USER ||
+    process.env.MAIL_USERNAME ||
+    (isLettrSmtp && (smtpPass || lettrApiKey) ? 'lettr' : '')
+  ).trim();
 
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
@@ -91,14 +116,29 @@ export function getServerConfig(): ServerConfig {
     firebaseServiceAccount: (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim(),
     gravatarApiKey: (process.env.GRAVATAR_API_KEY || '').trim(),
     gravatarProfileSlug: (process.env.GRAVATAR_PROFILE_SLUG || 'mrxshahin').trim(),
-    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
-    smtpHost: (process.env.SMTP_HOST || '').trim(),
+    resendApiKey: sanitizeSecretEnv(process.env.RESEND_API_KEY),
+    lettrApiKey,
+    lettrSendingDomain:
+      (process.env.LETTR_SENDING_DOMAIN || 'mail.mrs-services.ai.studio')
+        .trim()
+        .replace(/^https?:\/\//i, '')
+        .replace(/^.*@/, '')
+        .replace(/\/+$/, '')
+        .toLowerCase() || 'mail.mrs-services.ai.studio',
+    emailTransport: (process.env.EMAIL_TRANSPORT || process.env.MAIL_MAILER || '').trim().toLowerCase(),
+    smtpHost,
     smtpPort: Number.isFinite(smtpPort) && smtpPort > 0 ? smtpPort : 587,
-    smtpSecure: smtpPort === 465 || process.env.SMTP_SECURE === 'true',
-    smtpUser: (process.env.SMTP_USER || '').trim(),
-    smtpPass: (process.env.SMTP_PASS || '').trim(),
-    smtpFrom: (process.env.SMTP_FROM || '').trim(),
-    emailFrom: (process.env.EMAIL_FROM || '').trim(),
+    smtpSecure:
+      smtpPort === 465 ||
+      process.env.SMTP_SECURE === 'true' ||
+      (smtpEncryption === 'ssl' && smtpPort !== 587),
+    smtpRequireTls:
+      smtpPort !== 465 &&
+      (smtpEncryption === 'tls' || smtpEncryption === 'starttls' || isLettrSmtp),
+    smtpUser,
+    smtpPass,
+    smtpFrom: (process.env.SMTP_FROM || process.env.MAIL_FROM_ADDRESS || '').trim(),
+    emailFrom: (process.env.EMAIL_FROM || process.env.MAIL_FROM_ADDRESS || '').trim(),
     gmailOAuthToken: (
       process.env.GMAIL_OAUTH_TOKEN ||
       process.env.GOOGLE_GMAIL_ACCESS_TOKEN ||

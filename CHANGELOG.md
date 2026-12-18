@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-18 — Lettr Transactional Email SDK & Lettr SMTP Integration
+- Installed the official `lettr` Node SDK (`github.com/lettr-com/lettr-node`) and integrated it as the primary transactional email transport in `server/mrs-core/payments/mailer.ts` alongside Lettr SMTP (`smtp.lettr.com:465` TLS / `587` STARTTLS) via Nodemailer.
+- Added masked placeholder sanitization (`sanitizeSecretEnv`), retry with exponential backoff (`idempotency_in_progress`, `send_error`, `transmission_failed`, network/4xx transient errors), and `Idempotency-Key` support across signup, order receipt, payment verification & activation codes, PIN reset notices, deliverable notifications, contact inquiries, and Admin outbound replies.
+- Added `/api/admin/email/status`, updated `/api/admin/gmail/status` and `/api/admin/gmail/send` to report and dispatch through active Lettr/SMTP transports, and updated `GmailIntegrationConsole` and `.env.example`.
+
 ## 2026-12-17 — Supabase SSR, `@supabase/server` & PostgreSQL Dual-Persistence
 - Installed `@supabase/ssr` and `@supabase/server` and integrated Express cookie session refresh (`utils/supabase/middleware.ts`, `lib/supabase/*`) with JWKS Bearer/API-key verification.
 - Added `ReplicatedStore` (`server/mrs-core/store/supabaseMirror.ts`) to asynchronously mirror store mutations to Supabase PostgreSQL tables (`mrs_orders`, `mrs_clients`, `mrs_invoices`, `mrs_payments`, `mrs_deliverables`, `mrs_audit_logs`, `mrs_store_records`) when `SUPABASE_SECRET_KEY` is configured.

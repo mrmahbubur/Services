@@ -53,7 +53,7 @@ Full-stack service catalog, Client ID & PIN portal, automated evidence-based pay
 | `MRS_SMS_SIGNING_KEY` | Production webhooks | HMAC-SHA256 secret for `/api/ingest/sms` |
 | `MRS_SMS_BEARER_TOKEN` | Optional | Static Bearer token for Android SMS forwarder webhooks |
 | `MRS_CRON_SECRET` | Optional | Bearer secret for `/api/cron/tick` |
-| `RESEND_API_KEY` / `SMTP_*` | Optional | Outbound transactional and activation email transport |
+| `LETTR_API_KEY` / `SMTP_*` / `RESEND_API_KEY` | Optional | Outbound transactional and activation email via Lettr SDK (`lettr`), Lettr SMTP (`smtp.lettr.com`), or fallback providers |
 | `GRAVATAR_API_KEY` / `GRAVATAR_PROFILE_SLUG` | Optional | Live Gravatar v3 owner profile sync |
 | `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_JWKS_URL` | Optional | Server-side `@supabase/server` cluster probing & JWKS JWT verification |
 | `SUPABASE_SECRET_KEY` | Optional | Server-only Supabase secret key enabling automatic PostgreSQL replication & backfill |

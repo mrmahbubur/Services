@@ -18,6 +18,8 @@ import { installProductionStaticRouting } from '../server/mrs-core/staticRouting
 import { GENERIC_CLIENT_CORRECTION_MSG, OFFICIAL_METHOD_SPECS } from '../server/mrs-core/payments/aiVerifier.js';
 import { CATALOG_SERVICES } from '../server/mrs-core/orders/catalog.js';
 import { hashPasswordScrypt, verifyPasswordScrypt } from '../server/mrs-core/security/auth.js';
+import { getServerConfig } from '../server/mrs-core/config.js';
+import { getEmailTransportStatus } from '../server/mrs-core/payments/mailer.js';
 import {
   sanitizeHostHeader,
   resolveTrustedRequestHost,
@@ -165,9 +167,13 @@ async function run() {
   process.env.MRS_ADMIN_PASSWORD = 'test-admin-password-2026';
 
   const sentEmails: Array<{ to: string[]; subject: string; text: string; html: string }> = [];
+  let lettrFetchInterceptor: ((url: string, init?: any) => Promise<Response>) | null = null;
   const origFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = typeof input === 'string' ? input : input?.url || '';
+    if (lettrFetchInterceptor && url.startsWith('https://app.lettr.com/api/')) {
+      return lettrFetchInterceptor(url, init);
+    }
     if (url.startsWith('https://api.resend.com/emails')) {
       const parsed = JSON.parse(String(init?.body || '{}'));
       sentEmails.push(parsed);
@@ -1010,6 +1016,30 @@ async function run() {
           }),
           ''
         );
+
+        const prevAppUrl = process.env.APP_URL;
+        process.env.APP_URL = 'https://ais-dev-demo123.asia-southeast1.run.app';
+        try {
+          assert.equal(
+            validateCorsOriginRequest({
+              origin: 'https://ais-pre-demo123.asia-southeast1.run.app',
+              host: 'ais-pre-demo123.asia-southeast1.run.app',
+            }).allowed,
+            true,
+            'Paired Shared App URL must be trusted for the same APP_URL hash'
+          );
+          assert.equal(
+            validateCorsOriginRequest({
+              origin: 'https://ais-pre-other999.asia-southeast1.run.app',
+              host: 'ais-pre-other999.asia-southeast1.run.app',
+            }).allowed,
+            false,
+            'Unrelated Cloud Run host must still be rejected'
+          );
+        } finally {
+          if (prevAppUrl !== undefined) process.env.APP_URL = prevAppUrl;
+          else delete process.env.APP_URL;
+        }
       } finally {
         if (prevAllowedOrigins !== undefined) process.env.ALLOWED_ORIGINS = prevAllowedOrigins;
         else delete process.env.ALLOWED_ORIGINS;
@@ -1765,7 +1795,199 @@ async function run() {
 
     console.log('  [PASS] 19. @supabase/server env resolution, masked secret sanitization, ReplicatedStore & Admin Supabase gates');
 
-    console.log('\nALL 19 VERIFICATION TESTS PASSED (19/19).');
+    // =========================================================================
+    // SCENARIO 20: Lettr SDK & Lettr SMTP Transactional Email Integration
+    // =========================================================================
+    const prevMailEnv = {
+      LETTR_API_KEY: process.env.LETTR_API_KEY,
+      EMAIL_TRANSPORT: process.env.EMAIL_TRANSPORT,
+      EMAIL_FROM: process.env.EMAIL_FROM,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USERNAME: process.env.SMTP_USERNAME,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_ENCRYPTION: process.env.SMTP_ENCRYPTION,
+    };
+
+    try {
+      // 1) Masked placeholder secrets must never be accepted
+      process.env.LETTR_API_KEY = 'lttr_edf10df••••';
+      process.env.SMTP_HOST = 'smtp.lettr.com';
+      process.env.SMTP_PASSWORD = 'lttr_edf10df••••';
+      delete process.env.SMTP_PORT;
+      delete process.env.SMTP_USERNAME;
+      const maskedCfg = getServerConfig();
+      assert.equal(maskedCfg.lettrApiKey, '', 'Masked LETTR_API_KEY placeholder must be ignored');
+      assert.equal(maskedCfg.smtpPass, '', 'Masked SMTP_PASSWORD placeholder must be ignored');
+
+      // 2) Valid Lettr key + SMTP_HOST=smtp.lettr.com auto-resolves TLS 465 + user='lettr'
+      process.env.LETTR_API_KEY = 'lttr_test_live_mock_key';
+      process.env.EMAIL_FROM = 'M R S <hello@verified-mrs.example>';
+      delete process.env.SMTP_PASSWORD;
+      const lettrSmtpCfg = getServerConfig();
+      assert.equal(lettrSmtpCfg.lettrApiKey, 'lttr_test_live_mock_key');
+      assert.equal(lettrSmtpCfg.smtpHost, 'smtp.lettr.com');
+      assert.equal(lettrSmtpCfg.smtpPort, 465);
+      assert.equal(lettrSmtpCfg.smtpSecure, true);
+      assert.equal(lettrSmtpCfg.smtpUser, 'lettr');
+      assert.equal(lettrSmtpCfg.smtpPass, 'lttr_test_live_mock_key');
+
+      process.env.EMAIL_TRANSPORT = 'smtp';
+      assert.equal(getEmailTransportStatus().activeProvider, 'lettr_smtp');
+      delete process.env.EMAIL_TRANSPORT;
+      process.env.MAIL_MAILER = 'smtp';
+      assert.equal(getEmailTransportStatus().activeProvider, 'lettr_smtp');
+      delete process.env.MAIL_MAILER;
+      assert.equal(getEmailTransportStatus().activeProvider, 'lettr');
+
+      process.env.SMTP_PORT = '587';
+      process.env.SMTP_ENCRYPTION = 'tls';
+      const startTlsCfg = getServerConfig();
+      assert.equal(startTlsCfg.smtpPort, 587);
+      assert.equal(startTlsCfg.smtpSecure, false);
+      assert.equal(startTlsCfg.smtpRequireTls, true);
+      delete process.env.SMTP_PORT;
+      delete process.env.SMTP_ENCRYPTION;
+
+      // 3) Mock Lettr HTTP endpoint with transient 500 on first send -> automatic retry w/ same Idempotency-Key
+      const lettrCalls: Array<{
+        auth: string;
+        idempotencyKey: string;
+        body: any;
+      }> = [];
+      let injectTransientOnce = true;
+
+      lettrFetchInterceptor = async (_url, init) => {
+        const headers = new Headers(init?.headers || {});
+        const auth = headers.get('Authorization') || '';
+        const idempotencyKey = headers.get('Idempotency-Key') || '';
+        const body = JSON.parse(String(init?.body || '{}'));
+        lettrCalls.push({ auth, idempotencyKey, body });
+
+        if (injectTransientOnce) {
+          injectTransientOnce = false;
+          return new Response(
+            JSON.stringify({ message: 'Transient upstream error', error_code: 'send_error' }),
+            { status: 500, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            message: 'Email queued',
+            data: { request_id: `req_lettr_${lettrCalls.length}`, accepted: 1, rejected: 0 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const emailStatusRes = await api('GET', '/api/admin/email/status', undefined, adminToken);
+      assert.equal(emailStatusRes.status, 200);
+      assert.equal(emailStatusRes.data.activeProvider, 'lettr');
+      assert.equal(emailStatusRes.data.lettrSdkConfigured, true);
+      assert.equal(emailStatusRes.data.lettrSmtpConfigured, true);
+
+      // Admin direct outbound email via Lettr SDK (tests retry + same idempotency key + Bearer token)
+      const adminSendRes = await api(
+        'POST',
+        '/api/admin/gmail/send',
+        {
+          to: 'client.lettr@example.com',
+          subject: 'Lettr Integration Verification Notice',
+          body: 'Hello from M R S via official Lettr SDK.',
+        },
+        adminToken
+      );
+      assert.equal(adminSendRes.status, 200);
+      assert.equal(adminSendRes.data.provider, 'lettr');
+      assert.equal(adminSendRes.data.messageId, 'req_lettr_2');
+      assert.equal(lettrCalls.length, 2, 'Transient send_error must trigger exactly 1 retry');
+      assert.equal(lettrCalls[0].auth, 'Bearer lttr_test_live_mock_key');
+      assert.ok(lettrCalls[0].idempotencyKey.length > 0, 'Lettr SDK call must send Idempotency-Key header');
+      assert.equal(lettrCalls[0].idempotencyKey, lettrCalls[1].idempotencyKey, 'Retry must reuse the exact same Idempotency-Key');
+      assert.equal(lettrCalls[1].body.from, 'hello@verified-mrs.example');
+      assert.equal(lettrCalls[1].body.from_name, 'M R S');
+
+      // Signup welcome email + PIN reset notice + contact inquiry via Lettr SDK
+      const regLettr = await api('POST', '/api/portal/register', {
+        name: 'Lettr Signup User',
+        email: 'lettr.signup@example.com',
+      });
+      assert.equal(regLettr.status, 201);
+
+      const pinChangeLettr = await api(
+        'POST',
+        '/api/portal/change-pin',
+        { currentPin: regLettr.data.plainPin, newPin: '654321' },
+        regLettr.data.token
+      );
+      assert.equal(pinChangeLettr.status, 200);
+
+      const contactLettr = await api('POST', '/api/contact', {
+        name: 'Prospect Lettr',
+        email: 'prospect@example.com',
+        message: 'Checking Lettr contact routing.',
+      });
+      assert.equal(contactLettr.status, 201);
+
+      const sentTags = lettrCalls.map((c) => c.body.tag);
+      assert.ok(sentTags.includes('welcome_signup'), 'Signup must dispatch welcome_signup via Lettr');
+      assert.ok(sentTags.includes('pin_reset'), 'PIN update must dispatch pin_reset via Lettr');
+      assert.ok(sentTags.includes('contact_inquiry'), 'Contact inquiry must dispatch contact_inquiry via Lettr');
+
+      const outboxRes = await api('GET', '/api/admin/email-outbox', undefined, adminToken);
+      assert.equal(outboxRes.status, 200);
+      assert.ok(
+        outboxRes.data.outbox.some((e: any) => e.provider === 'lettr' && e.status === 'sent' && e.kind === 'welcome_signup'),
+        'Outbox must log sent Lettr signup receipt'
+      );
+      // 4) Default sender falls back to verified Lettr domain mail.mrs-services.ai.studio when EMAIL_FROM is omitted
+      delete process.env.EMAIL_FROM;
+      const defaultLettrStatus = getEmailTransportStatus();
+      assert.equal(defaultLettrStatus.sendingDomain, 'mail.mrs-services.ai.studio');
+      assert.ok(defaultLettrStatus.fromAddress.includes('noreply@mail.mrs-services.ai.studio'));
+
+      // 5) Admin domain diagnostics endpoint checks DNS + Lettr verify API behind adminAuth
+      const unauthDomainRes = await api('GET', '/api/admin/email/domain-check');
+      assert.equal(unauthDomainRes.status, 401);
+
+      lettrFetchInterceptor = async (url) => {
+        if (url.includes('/domains/mail.mrs-services.ai.studio/verify')) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                domain: 'mail.mrs-services.ai.studio',
+                dkim_status: 'valid',
+                cname_status: 'valid',
+                dmarc_status: 'valid',
+                spf_status: 'valid',
+                is_primary_domain: true,
+                ownership_verified: '2026-12-18T00:55:00Z',
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ message: 'Not mocked' }), { status: 404 });
+      };
+      const domainCheckRes = await api('GET', '/api/admin/email/domain-check', undefined, adminToken);
+      assert.equal(domainCheckRes.status, 200);
+      assert.equal(domainCheckRes.data.domain, 'mail.mrs-services.ai.studio');
+      assert.equal(domainCheckRes.data.expectedRecords.length, 3);
+      assert.ok(domainCheckRes.data.dns.dkim.expected.includes('MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA'));
+      assert.equal(domainCheckRes.data.lettrApi.checked, true);
+      assert.equal(domainCheckRes.data.lettrApi.domainStatus, 'approved');
+      assert.equal(domainCheckRes.data.lettrApi.dkimStatus, 'valid');
+    } finally {
+      lettrFetchInterceptor = null;
+      for (const [k, v] of Object.entries(prevMailEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+
+    console.log('  [PASS] 20. Lettr SDK & Lettr SMTP integration: config guard, retries, idempotency keys & transactional routes');
+
+    console.log('\nALL 20 VERIFICATION TESTS PASSED (20/20).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

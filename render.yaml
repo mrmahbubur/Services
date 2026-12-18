@@ -19,6 +19,20 @@ services:
         sync: false
       - key: APP_URL
         sync: false
+      - key: LETTR_API_KEY
+        sync: false
+      - key: LETTR_SENDING_DOMAIN
+        value: mail.mrs-services.ai.studio
+      - key: EMAIL_FROM
+        value: M R S Services <noreply@mail.mrs-services.ai.studio>
+      - key: SMTP_HOST
+        value: smtp.lettr.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USERNAME
+        value: lettr
+      - key: SMTP_PASSWORD
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: SUPABASE_URL

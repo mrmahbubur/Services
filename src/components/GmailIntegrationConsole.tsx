@@ -10,8 +10,10 @@ import {
   Check,
   ShieldAlert,
   Inbox,
+  Copy,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 export interface ServerGmailMessage {
   id: string;
@@ -30,7 +32,15 @@ export const GmailIntegrationConsole: React.FC = () => {
 
   const [mailbox, setMailbox] = useState(settings.ownerEmail || 'mr216873@gmail.com');
   const [configured, setConfigured] = useState(false);
+  const [activeProvider, setActiveProvider] = useState<string>('none');
+  const [fromAddress, setFromAddress] = useState<string>('M R S Services <noreply@mail.mrs-services.ai.studio>');
+  const [sendingDomain, setSendingDomain] = useState<string>('mail.mrs-services.ai.studio');
+  const [outboxCount, setOutboxCount] = useState<number>(0);
   const [bridgeLastSeen, setBridgeLastSeen] = useState<string | null>(null);
+  const [domainCheck, setDomainCheck] = useState<any | null>(null);
+  const [isCheckingDomain, setIsCheckingDomain] = useState(false);
+  const [dnsSpecs, setDnsSpecs] = useState<Array<{ record: string; type: string; host: string; value: string }>>([]);
+  const [copiedRecordKey, setCopiedRecordKey] = useState<string | null>(null);
   const [messages, setMessages] = useState<ServerGmailMessage[]>([]);
   const [filter, setFilter] = useState<'all' | 'payment_notice' | 'quarantine'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -45,14 +55,25 @@ export const GmailIntegrationConsole: React.FC = () => {
   const loadMailbox = useCallback(async () => {
     setIsSyncing(true);
     try {
-      const [statusRes, msgRes] = await Promise.all([
+      const [statusRes, msgRes, dnsSpecRes] = await Promise.all([
         fetch('/api/admin/gmail/status'),
         fetch('/api/admin/gmail/messages'),
+        fetch('/assets/aistudio/mail.mrs-services.ai.studio-dns-records_536f5fd4.json').catch(() => null),
       ]);
+      if (dnsSpecRes && dnsSpecRes.ok) {
+        const specData = await dnsSpecRes.json().catch(() => null);
+        if (specData && Array.isArray(specData.records)) {
+          setDnsSpecs(specData.records);
+        }
+      }
       if (statusRes.ok) {
         const s = await statusRes.json();
         setMailbox(s.mailbox || settings.ownerEmail);
         setConfigured(Boolean(s.configured));
+        setActiveProvider(String(s.activeProvider || (s.configured ? 'gmail' : 'none')));
+        if (s.emailTransport?.fromAddress) setFromAddress(String(s.emailTransport.fromAddress));
+        if (s.emailTransport?.sendingDomain) setSendingDomain(String(s.emailTransport.sendingDomain));
+        setOutboxCount(Number(s.outboxCount || 0));
         setBridgeLastSeen(s.collectorBridgeLastSeen || null);
       }
       if (msgRes.ok) {
@@ -64,7 +85,7 @@ export const GmailIntegrationConsole: React.FC = () => {
         }
       }
     } catch (err) {
-      console.warn('Gmail console load warning:', err);
+      console.warn('Mailbox console load warning:', err);
     } finally {
       setIsSyncing(false);
     }
@@ -123,11 +144,12 @@ export const GmailIntegrationConsole: React.FC = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast('Send Blocked / Not Configured', data.error || 'Gmail OAuth outbound token missing.', 'warning');
+        showToast('Send Blocked / Not Configured', data.error || 'Configure LETTR_API_KEY or Lettr SMTP credentials.', 'warning');
         return;
       }
-      showToast('Email Sent', `Sent to ${data.recipient} (${data.signedAs}).`, 'success');
+      showToast('Email Sent', `Dispatched via ${data.provider || 'mailer'} to ${data.recipient}.`, 'success');
       setReplyText('');
+      void loadMailbox();
     } catch (err: any) {
       showToast('Network Error', err?.message || 'Failed to send email.', 'error');
     } finally {
@@ -135,46 +157,152 @@ export const GmailIntegrationConsole: React.FC = () => {
     }
   };
 
+  const handleCheckDomainDns = async () => {
+    setIsCheckingDomain(true);
+    try {
+      const res = await fetch('/api/admin/email/domain-check');
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        setDomainCheck(data);
+        const allDnsOk = Boolean(data.dns?.cname?.ok && data.dns?.dkim?.ok && data.dns?.dmarc?.ok);
+        showToast(
+          allDnsOk ? 'Domain DNS Verified' : 'DNS Propagation Check Complete',
+          allDnsOk
+            ? `${data.domain} CNAME, DKIM & DMARC records resolved.`
+            : `${data.domain}: CNAME=${data.dns?.cname?.ok ? 'OK' : 'Pending'}, DKIM=${data.dns?.dkim?.ok ? 'OK' : 'Pending'}, DMARC=${data.dns?.dmarc?.ok ? 'OK' : 'Pending'}`,
+          allDnsOk ? 'success' : 'warning'
+        );
+      }
+    } catch (err: any) {
+      showToast('DNS Check Failed', err?.message || 'Unable to inspect domain DNS.', 'error');
+    } finally {
+      setIsCheckingDomain(false);
+    }
+  };
+
+  const providerLabel =
+    activeProvider === 'lettr'
+      ? 'Lettr SDK Active'
+      : activeProvider === 'lettr_smtp'
+      ? 'Lettr SMTP Active (smtp.lettr.com)'
+      : activeProvider === 'smtp'
+      ? 'SMTP Transport Active'
+      : activeProvider === 'resend'
+      ? 'Resend API Active'
+      : activeProvider === 'gmail'
+      ? 'Gmail OAuth Active'
+      : 'Outbound Mailer Not Configured';
+
   return (
     <div className="space-y-6">
       {/* Mailbox Header */}
-      <div className="p-5 rounded-2xl border border-cyan-500/30 bg-[#0F172A] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
-            <Mail className="w-6 h-6" />
-          </div>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-heading font-bold text-base text-white">Official Business Mailbox</h3>
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/40">
-                {mailbox}
-              </span>
-              <span
-                className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold border ${
-                  configured
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                }`}
-              >
-                {configured ? 'OAuth Token Active' : 'OAuth Outbound Not Configured'}
-              </span>
+      <div className="p-5 rounded-2xl border border-cyan-500/30 bg-[#0F172A] space-y-4 shadow-lg">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+              <Mail className="w-6 h-6" />
             </div>
-            <p className="text-xs text-slate-400">
-              Live `/api/ingest/email` Collector & Gemini Composer · Bridge last seen:{' '}
-              <span className="font-mono text-slate-300">{bridgeLastSeen ? new Date(bridgeLastSeen).toLocaleString() : 'Never reported'}</span>
-            </p>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-heading font-bold text-base text-white">Official Business Mailbox</h3>
+                <span className="font-mono text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/40">
+                  {mailbox}
+                </span>
+                <span
+                  className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold border ${
+                    configured
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {providerLabel}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                Sender: <span className="font-mono text-slate-200">{fromAddress}</span> · Lettr / SMTP Outbox ({outboxCount} logged) · Bridge:{' '}
+                <span className="font-mono text-slate-300">{bridgeLastSeen ? new Date(bridgeLastSeen).toLocaleString() : 'Offline'}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCheckDomainDns}
+              disabled={isCheckingDomain}
+              className="px-3.5 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 border border-cyan-500/30 transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{isCheckingDomain ? 'Checking DNS...' : `Verify ${sendingDomain}`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={loadMailbox}
+              disabled={isSyncing}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Refreshing...' : 'Refresh Inbox'}</span>
+            </button>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={loadMailbox}
-          disabled={isSyncing}
-          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition-colors self-start md:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{isSyncing ? 'Refreshing...' : 'Refresh Inbox'}</span>
-        </button>
+        {(domainCheck || dnsSpecs.length > 0) && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-slate-800 text-xs">
+            {[
+              { label: 'CNAME (Return-Path)', item: domainCheck?.dns?.cname, spec: dnsSpecs.find((r) => r.type === 'CNAME') },
+              { label: 'DKIM (scph1226._domainkey)', item: domainCheck?.dns?.dkim, spec: dnsSpecs.find((r) => r.record === 'DKIM') },
+              { label: 'DMARC (_dmarc)', item: domainCheck?.dns?.dmarc, spec: dnsSpecs.find((r) => r.record === 'DMARC') },
+            ].map((row) => {
+              const hostText = row.item?.host || row.spec?.host || '';
+              const valueText = row.item?.expected || row.spec?.value || '';
+              const verified = Boolean(row.item?.ok);
+              const badgeText = domainCheck ? (verified ? 'VERIFIED' : 'PENDING') : row.spec?.type || 'DNS';
+              return (
+                <div
+                  key={row.label}
+                  className={`p-3 rounded-xl border ${
+                    domainCheck
+                      ? verified
+                        ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200'
+                        : 'border-amber-500/30 bg-amber-500/5 text-amber-200'
+                      : 'border-slate-800 bg-slate-900/60 text-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-semibold gap-2">
+                    <span className="truncate">{row.label}</span>
+                    <span className="font-mono text-[11px] shrink-0">{badgeText}</span>
+                  </div>
+                  <div className="mt-1 font-mono text-[11px] text-slate-400 truncate" title={hostText}>
+                    {hostText}
+                  </div>
+                  {valueText && (
+                    <div className="mt-2 flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                      <span className="font-mono text-[10px] text-slate-300 truncate" title={valueText}>
+                        {valueText}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextToClipboard(valueText);
+                          if (ok) {
+                            setCopiedRecordKey(row.label);
+                            showToast('Copied DNS Value', `${row.label} record value copied.`, 'success');
+                            setTimeout(() => setCopiedRecordKey(null), 1800);
+                          }
+                        }}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-cyan-300 flex items-center gap-1 shrink-0"
+                      >
+                        {copiedRecordKey === row.label ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedRecordKey === row.label ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Main Mailbox Grid */}
@@ -330,7 +458,13 @@ export const GmailIntegrationConsole: React.FC = () => {
                   className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center gap-2 transition-colors shadow-sm"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSending ? 'Sending...' : configured ? 'Send via Gmail OAuth' : 'Attempt Send'}</span>
+                  <span>
+                    {isSending
+                      ? 'Sending...'
+                      : configured
+                      ? `Send via ${activeProvider === 'lettr' ? 'Lettr' : activeProvider === 'lettr_smtp' ? 'Lettr SMTP' : activeProvider.toUpperCase()}`
+                      : 'Attempt Send'}
+                  </span>
                 </button>
               </div>
             </div>

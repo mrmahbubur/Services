@@ -10,6 +10,7 @@ import {
   Zap,
   Info,
 } from 'lucide-react';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface Context7Dimension {
   dimensionNumber: number;
@@ -55,11 +56,13 @@ export const Context7Console: React.FC = () => {
     fetchManifest();
   }, []);
 
-  const handleCopyPrompt = () => {
+  const handleCopyPrompt = async () => {
     if (manifest?.runtimeGroundingPrompt) {
-      navigator.clipboard.writeText(manifest.runtimeGroundingPrompt);
-      setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 2000);
+      const ok = await copyTextToClipboard(manifest.runtimeGroundingPrompt);
+      if (ok) {
+        setCopiedPrompt(true);
+        setTimeout(() => setCopiedPrompt(false), 2000);
+      }
     }
   };
 

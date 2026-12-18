@@ -26,7 +26,17 @@ import {
 } from './payments/aiVerifier.js';
 import { inspectAndSanitizeEvidence, detectMagicMime } from './payments/imageInspector.js';
 import { stripBase64DataUriPrefix, parseBase64DataUrl } from './utils/dataUri.js';
-import { sendActivationOrVerificationEmail } from './payments/mailer.js';
+import {
+  getEmailTransportStatus,
+  verifyLettrDomainSetup,
+  sendActivationOrVerificationEmail,
+  sendOrderConfirmationEmail,
+  sendClientSignupEmail,
+  sendPinResetNoticeEmail,
+  sendDeliverableReadyEmail,
+  sendContactInquiryNoticeEmail,
+  sendAdminNoticeEmail,
+} from './payments/mailer.js';
 import { parseOperatorSms, parsePaymentEmail } from './payments/readers.js';
 import {
   processOrderJob,
@@ -1353,6 +1363,17 @@ Respond as JSON with exact keys:
     };
     await store.set('contact_inquiries', inquiryId, record);
     await recordAudit('CONTACT_INQUIRY_RECEIVED', record.email, `Direct message ${inquiryId} logged for ${OWNER_EMAIL}`, inquiryId);
+    try {
+      await sendContactInquiryNoticeEmail(store, {
+        ownerEmail: OWNER_EMAIL,
+        senderName: record.name,
+        senderEmail: record.email,
+        inquiryId,
+        message: record.message,
+      });
+    } catch (mailErr) {
+      console.error('[Contact Inquiry Email Error]', mailErr);
+    }
     return res.status(201).json({ success: true, inquiryId, routedTo: OWNER_EMAIL });
   });
 
@@ -1551,6 +1572,22 @@ Respond as JSON with exact keys:
 
     await recordAudit('CREATE_ORDER', client.clientId, `Order ${order.id} placed for ${service.name} ($${priceUSD})`, order.id);
     await logCamelliaActivity('order_registered', 'order', order.id, `Registered ${order.id} for ${service.name} ($${priceUSD})`);
+    try {
+      await sendOrderConfirmationEmail(store, {
+        clientEmail: client.email,
+        clientName: client.name,
+        clientId: client.clientId,
+        orderId: order.id,
+        invoiceId: invoice.invoiceId,
+        paymentReferenceCode: invoice.paymentReferenceCode,
+        serviceName: service.name,
+        amountUSD: priceUSD,
+        amountBDT: priceBDT,
+        isNewClient,
+      });
+    } catch (mailErr) {
+      console.error('[Order Confirmation Email Error]', mailErr);
+    }
 
     return res.status(201).json({
       order,
@@ -1604,6 +1641,15 @@ Respond as JSON with exact keys:
     };
     await store.set('clients', client.clientId, client);
     await recordAudit('CLIENT_REGISTERED', client.clientId, `Server Client ID ${client.clientId} created for ${cleanEmail}`, client.clientId);
+    try {
+      await sendClientSignupEmail(store, {
+        clientEmail: client.email,
+        clientName: client.name,
+        clientId: client.clientId,
+      });
+    } catch (mailErr) {
+      console.error('[Client Signup Email Error]', mailErr);
+    }
 
     const token = generateToken({ clientId: client.clientId, email: client.email, tokenVersion: 1 });
     setSessionCookie(req, res, 'mrs_session', token);
@@ -1692,6 +1738,16 @@ Respond as JSON with exact keys:
     const freshToken = generateToken({ clientId: client.clientId, email: client.email, tokenVersion: nextVersion });
     setSessionCookie(req, res, 'mrs_session', freshToken);
     await recordAudit('CLIENT_CHANGE_PIN', client.clientId, `Client ${client.clientId} rotated PIN on server`, client.clientId);
+    try {
+      await sendPinResetNoticeEmail(store, {
+        clientEmail: client.email,
+        clientName: client.name,
+        clientId: client.clientId,
+        initiatedBy: 'client',
+      });
+    } catch (mailErr) {
+      console.error('[PIN Change Email Error]', mailErr);
+    }
     return res.json({ success: true, token: freshToken, message: 'PIN updated and persisted on server.' });
   });
 
@@ -3845,6 +3901,20 @@ Reply concisely and helpfully.`;
     const updatedOrder = await syncOrderAfterJobRun(order, job);
 
     await recordAudit('EXECUTE_ORDER_ENGINE', OWNER_EMAIL, `Executed work engine for ${order.id} -> ${job.state}`, order.id);
+    if (result.deliverables.length > 0 && updatedOrder.state === 'delivered' && updatedOrder.clientEmail) {
+      try {
+        await sendDeliverableReadyEmail(store, {
+          clientEmail: updatedOrder.clientEmail,
+          clientName: updatedOrder.clientName,
+          orderId: updatedOrder.id,
+          serviceName: updatedOrder.serviceName,
+          deliverableTitle: result.deliverables[0].title || 'Deliverable Package',
+          locked: Boolean(updatedOrder.deliverablesLocked),
+        });
+      } catch (mailErr) {
+        console.error('[Engine Deliverable Email Error]', mailErr);
+      }
+    }
     return res.json({
       success: true,
       job,
@@ -3939,6 +4009,20 @@ Reply concisely and helpfully.`;
       });
     }
     await recordAudit('DELIVERABLE_PUBLISHED', OWNER_EMAIL, `Deliverable ${del.id} published for ${order.id}`, order.id);
+    if (updatedOrder.clientEmail) {
+      try {
+        await sendDeliverableReadyEmail(store, {
+          clientEmail: updatedOrder.clientEmail,
+          clientName: updatedOrder.clientName,
+          orderId: updatedOrder.id,
+          serviceName: updatedOrder.serviceName,
+          deliverableTitle: del.title,
+          locked,
+        });
+      } catch (mailErr) {
+        console.error('[Deliverable Published Email Error]', mailErr);
+      }
+    }
     return res.status(201).json({ success: true, deliverable: del, order: updatedOrder });
   });
 
@@ -4029,6 +4113,20 @@ Reply concisely and helpfully.`;
     }
 
     await recordAudit('DELIVERABLE_FILE_UPLOADED', OWNER_EMAIL, `Uploaded deliverable ${del.fileName} for ${order.id}`, order.id);
+    if (publishNow && updatedOrder.clientEmail) {
+      try {
+        await sendDeliverableReadyEmail(store, {
+          clientEmail: updatedOrder.clientEmail,
+          clientName: updatedOrder.clientName,
+          orderId: updatedOrder.id,
+          serviceName: updatedOrder.serviceName,
+          deliverableTitle: del.title,
+          locked,
+        });
+      } catch (mailErr) {
+        console.error('[Deliverable Upload Email Error]', mailErr);
+      }
+    }
     const { base64Data: _omit, ...safeDel } = del;
     return res.status(201).json({ success: true, deliverable: safeDel, order: updatedOrder });
   });
@@ -4208,6 +4306,15 @@ Reply concisely and helpfully.`;
     };
     await store.set('clients', record.clientId, record);
     await recordAudit('OWNER_CREATE_CLIENT', OWNER_EMAIL, `Created Client ID ${record.clientId} (${record.email})`, record.clientId);
+    try {
+      await sendClientSignupEmail(store, {
+        clientEmail: record.email,
+        clientName: record.name,
+        clientId: record.clientId,
+      });
+    } catch (mailErr) {
+      console.error('[Admin Create Client Email Error]', mailErr);
+    }
     const { pinHash: _p, ...sanitized } = record;
     return res.status(201).json({ success: true, client: sanitized, plainPin });
   });
@@ -4227,6 +4334,18 @@ Reply concisely and helpfully.`;
       tokenVersion: (client.tokenVersion || 1) + 1,
     });
     await recordAudit('OWNER_RESET_PIN', OWNER_EMAIL, `Reset PIN for client ${client.clientId}`, client.clientId);
+    if (client.email) {
+      try {
+        await sendPinResetNoticeEmail(store, {
+          clientEmail: client.email,
+          clientName: client.name,
+          clientId: client.clientId,
+          initiatedBy: 'owner',
+        });
+      } catch (mailErr) {
+        console.error('[Owner Reset PIN Email Error]', mailErr);
+      }
+    }
     return res.json({ success: true, clientId: client.clientId, plainPin });
   });
 
@@ -5905,17 +6024,35 @@ Return valid JSON:
     return res.json({ success: true });
   });
 
-  // Real Gmail status, ingested messages, and Gemini draft composer
+  // Email transport status (Lettr SDK / Lettr SMTP / Resend / Gmail OAuth) & ingested messages
+  app.get('/api/admin/email/status', adminAuth, async (_req: Request, res: Response) => {
+    const transport = getEmailTransportStatus();
+    const outbox = await store.list<any>('email_outbox');
+    return res.json({
+      ...transport,
+      outboxCount: outbox.length,
+    });
+  });
+
+  app.get('/api/admin/email/domain-check', adminAuth, async (req: Request, res: Response) => {
+    const domainParam = typeof req.query?.domain === 'string' ? req.query.domain : undefined;
+    const diagnostics = await verifyLettrDomainSetup(domainParam);
+    return res.json(diagnostics);
+  });
+
   app.get('/api/admin/gmail/status', adminAuth, async (_req: Request, res: Response) => {
-    const liveCfg = getServerConfig();
     const bridges = await getBridges();
-    const configured = Boolean(liveCfg.gmailRefreshToken || liveCfg.gmailOAuthToken);
+    const transport = getEmailTransportStatus();
     const ledgers = await store.list<LedgerRecord>('ledger', (l) => l.channel === 'email');
     const quarantine = await store.list<any>('quarantine');
+    const outbox = await store.list<any>('email_outbox');
     return res.json({
       mailbox: OWNER_EMAIL,
-      configured,
-      status: configured ? 'connected' : 'not_configured',
+      configured: transport.configured,
+      status: transport.configured ? 'connected' : 'not_configured',
+      activeProvider: transport.activeProvider,
+      emailTransport: transport,
+      outboxCount: outbox.length,
       collectorBridgeLastSeen: bridges.email.lastSeen,
       ingestedEmailsCount: ledgers.length,
       quarantineCount: quarantine.length,
@@ -5979,19 +6116,42 @@ Owner instruction: ${String(instruction || 'Respond politely and clearly.').slic
 
   app.post('/api/admin/gmail/send', adminAuth, async (req: Request, res: Response) => {
     const { to, subject, body } = req.body || {};
-    if (!to || !subject || !body) {
-      return res.status(400).json({ success: false, error: 'to, subject, and body are required' });
+    const cleanTo = String(to || '').trim();
+    const cleanSubject = String(subject || '').trim();
+    const cleanBody = String(body || '').trim();
+    if (!cleanTo || !cleanTo.includes('@') || !cleanSubject || !cleanBody) {
+      return res.status(400).json({ success: false, error: 'Valid recipient email, subject, and body are required' });
     }
-    const liveCfg = getServerConfig();
-    const configured = Boolean(liveCfg.gmailRefreshToken || liveCfg.gmailOAuthToken);
-    if (!configured) {
+    const transport = getEmailTransportStatus();
+    if (!transport.configured) {
       return res.status(501).json({
         success: false,
-        error: 'Outbound Gmail OAuth sending is not configured (GOOGLE_GMAIL_REFRESH_TOKEN missing). Copy the draft to Gmail manually.',
+        error:
+          'No outbound email transport configured. Add LETTR_API_KEY (or SMTP_HOST=smtp.lettr.com with SMTP_USERNAME=lettr and SMTP_PASSWORD) in server Secrets.',
       });
     }
-    await recordAudit('EMAIL_SENT', OWNER_EMAIL, `Sent email to ${to} (${subject})`, String(to));
-    return res.json({ success: true, recipient: to, signedAs: 'Camellia, M R S AI assistant', dispatchedAt: new Date().toISOString() });
+    const dispatchRes = await sendAdminNoticeEmail(store, {
+      to: cleanTo,
+      subject: cleanSubject,
+      body: cleanBody,
+      replyTo: OWNER_EMAIL,
+    });
+    if (!dispatchRes.sent) {
+      return res.status(502).json({
+        success: false,
+        provider: dispatchRes.provider,
+        error: dispatchRes.detail || 'Outbound email delivery failed.',
+      });
+    }
+    await recordAudit('EMAIL_SENT', OWNER_EMAIL, `Sent email via ${dispatchRes.provider} to ${cleanTo} (${cleanSubject})`, cleanTo);
+    return res.json({
+      success: true,
+      recipient: cleanTo,
+      provider: dispatchRes.provider,
+      messageId: dispatchRes.messageId,
+      signedAs: 'Camellia, M R S AI assistant',
+      dispatchedAt: dispatchRes.sentAt,
+    });
   });
 
   // ===========================================================================

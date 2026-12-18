@@ -10,6 +10,8 @@ export const createMiddlewareClient = (req: Request, res: Response) => {
   return createClient({ req, res });
 };
 
+const STATIC_ASSET_EXT_RE = /\.(?:js|mjs|cjs|ts|tsx|jsx|css|scss|map|png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|eot|webmanifest|json|xml|txt)$/i;
+
 /**
  * Express middleware composing @supabase/ssr (cookie session refresh) and
  * @supabase/server (JWKS Bearer/API-key verification and admin/context clients).
@@ -19,6 +21,21 @@ export async function supabaseSessionMiddleware(
   res: Response,
   next: NextFunction
 ): Promise<void> {
+  const reqPath = req.path || '';
+  if (
+    !reqPath.startsWith('/api/') &&
+    (reqPath.startsWith('/@') ||
+      reqPath.startsWith('/node_modules/') ||
+      reqPath.startsWith('/src/') ||
+      reqPath.startsWith('/utils/') ||
+      reqPath.startsWith('/lib/') ||
+      reqPath.startsWith('/assets/') ||
+      reqPath.startsWith('/brand/') ||
+      STATIC_ASSET_EXT_RE.test(reqPath))
+  ) {
+    return next();
+  }
+
   const supabase = createClient({ req, res });
   res.locals.supabase = supabase;
   res.locals.supabaseAdmin = createSupabaseAdminClient();

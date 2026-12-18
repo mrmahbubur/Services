@@ -1,0 +1,23 @@
+{
+  "domain": "mail.mrs-services.ai.studio",
+  "records": [
+    {
+      "record": "Return-Path",
+      "type": "CNAME",
+      "host": "mail.mrs-services.ai.studio",
+      "value": "sparkpostmail.com"
+    },
+    {
+      "record": "DKIM",
+      "type": "TXT",
+      "host": "scph1226._domainkey.mail.mrs-services.ai.studio",
+      "value": "v=DKIM1;k=rsa;h=sha256;p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr0TWLi7AVsCQa2s3PwdvAjKgRdXYU6Lfo2h3+Jh8LDgERy2Ws+xPCRm+gx8qDhf3+QKmxEFZ45G1+9J/wHwSd4npcgKAmgeCDVQtjXDvnwHbvZf7L0wS6PnSejBLlV0piageDTJICD7LPM0AwZXhLSMXx56DYvb97HLHrlw/IWpgzP4NZx5D/AT7BH3MPxLsb5Vion1oEyw5APgPROnTtju4S5u1wYwBAYUuyNVLdS+a+d/LDFyrJ5/iUXT44RH3GW7sKdFXoYSg7vcb/0EIkmE15qV3NJYKlnPZkjAo5bTCPK5BXOezRxMveBCzhBWcUD9dMgyB/VXJfpxB5o+BKwIDAQAB"
+    },
+    {
+      "record": "DMARC",
+      "type": "TXT",
+      "host": "_dmarc.mail.mrs-services.ai.studio",
+      "value": "v=DMARC1;p=none;"
+    }
+  ]
+}

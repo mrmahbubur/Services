@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { testSupabaseConnection, SUPABASE_SQL_SCHEMA } from '../services/supabaseService';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface TableDiagnostic {
   name: string;
@@ -149,10 +150,12 @@ export const SupabaseConsole: React.FC = () => {
     }
   };
 
-  const handleCopySql = () => {
-    navigator.clipboard.writeText(SUPABASE_SQL_SCHEMA);
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2000);
+  const handleCopySql = async () => {
+    const ok = await copyTextToClipboard(SUPABASE_SQL_SCHEMA);
+    if (ok) {
+      setCopiedSql(true);
+      setTimeout(() => setCopiedSql(false), 2000);
+    }
   };
 
   const badgeLabel = !status?.configured

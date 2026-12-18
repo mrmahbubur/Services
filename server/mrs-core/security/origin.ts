@@ -120,7 +120,19 @@ function isInternalProxyHost(hostWithPort: string): boolean {
 function getConfiguredOriginHosts(cfg: ServerConfig): { hosts: Set<string>; origins: Set<string> } {
   const hosts = new Set<string>();
   const origins = new Set<string>();
-  for (const candidate of [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins]) {
+  const candidates = [cfg.appUrl, cfg.renderExternalUrl, ...cfg.allowedOrigins];
+
+  // If APP_URL is an AI Studio Cloud Run dev/shared URL, also permit its paired dev/pre host for the exact same applet hash
+  if (cfg.appUrl) {
+    const cleanAppUrl = cfg.appUrl.trim().replace(/\/+$/, '');
+    const aisMatch = cleanAppUrl.match(/^https:\/\/ais-(dev|pre)-([a-z0-9-]+)\.([a-z0-9-]+\.run\.app)$/i);
+    if (aisMatch) {
+      const altMode = aisMatch[1].toLowerCase() === 'dev' ? 'pre' : 'dev';
+      candidates.push(`https://ais-${altMode}-${aisMatch[2]}.${aisMatch[3]}`);
+    }
+  }
+
+  for (const candidate of candidates) {
     if (!candidate) continue;
     const normalizedCandidate = candidate.trim().replace(/\/+$/, '');
     const cleanOrigin = sanitizeOriginHeader(normalizedCandidate);

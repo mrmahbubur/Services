@@ -112,6 +112,10 @@ async function startServer() {
     ai,
   });
 
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ success: false, error: 'API route not found' });
+  });
+
   if (!serverConfig.isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -121,9 +125,6 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(__dirname, 'dist');
-    app.all('/api/*', (_req, res) => {
-      res.status(404).json({ error: 'API route not found' });
-    });
     installProductionStaticRouting(app, distPath);
   }
 
