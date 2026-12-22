@@ -2032,7 +2032,188 @@ async function run() {
 
     console.log('  [PASS] 20. Lettr SDK & Lettr SMTP integration: config guard, retries, idempotency keys & transactional routes');
 
-    console.log('\nALL 20 VERIFICATION TESTS PASSED (20/20).');
+    // -----------------------------------------------------------------------
+    // TEST 21: Complete A-to-Z Work Process with Human Expert Checkup Gate
+    // -----------------------------------------------------------------------
+    const hcOrderData = await createOrder({
+      name: 'Human Checkup Client',
+      email: 'humancheck@example.com',
+      serviceId: 'S-MRS-01',
+    });
+    const hcOrderId = hcOrderData.order.orderId;
+    const hcToken = hcOrderData.token;
+
+    const cleanDraftV1 = [
+      '# Executive Automation Summary — Invoice Reconciliation',
+      '',
+      'This deliverable documents the completed end-to-end invoice reconciliation workflow, including automated input parsing, duplicate detection rules, exception routing, and operator verification procedures for monthly closing cycles.',
+      '',
+      '## Key Outputs Verified',
+      '- Input schema validation rules documented and tested against sample ledger exports.',
+      '- Exception queue triggers when amount variance exceeds 1% or vendor code is unmapped.',
+      '- Operator SOP written with clear escalation checkpoints before final ledger sign-off.',
+    ].join('\n');
+
+    await api('POST', `/api/admin/orders/${hcOrderId}/action-log`, {
+      workingDraft: cleanDraftV1,
+      activeStage: 6,
+      checkpointApproved: true,
+    }, adminToken);
+
+    // 1. Strict Stage 7 delivery blocked without human checkup sign-off
+    const blockedNoHc = await api('POST', `/api/admin/orders/${hcOrderId}/deliverables`, {
+      title: 'Premature Deliverable',
+      summary: 'Attempted before human checkup',
+      content: cleanDraftV1,
+      requireHumanCheckup: true,
+    }, adminToken);
+    assert.equal(blockedNoHc.status, 409);
+    assert.equal(blockedNoHc.data.code, 'human_checkup_required');
+
+    // 2. Approving human checkup with unchecked items must fail 409
+    const incompleteHc = await api('POST', `/api/admin/orders/${hcOrderId}/human-checkup`, {
+      reviewerName: 'Lead QA Specialist',
+      verdict: 'approved',
+      notes: 'Checking partial items',
+      checkedItems: {
+        scopeAligned: true,
+        accuracyVerified: true,
+        privacyRedacted: false,
+        formattingReviewed: true,
+        clientOwnedNeutral: true,
+        serviceChecklistComplete: true,
+      },
+      workingDraft: cleanDraftV1,
+    }, adminToken);
+    assert.equal(incompleteHc.status, 409);
+    assert.equal(incompleteHc.data.code, 'checkup_incomplete');
+
+    // 3. Requesting changes sends job back to Stage 4 rework loop and blocks delivery
+    const reqChangesRes = await api('POST', `/api/admin/orders/${hcOrderId}/human-checkup`, {
+      reviewerName: 'Lead QA Specialist',
+      verdict: 'changes_requested',
+      notes: 'Add concrete rollback steps and retention policy before approving.',
+      checkedItems: {
+        scopeAligned: true,
+        accuracyVerified: false,
+        privacyRedacted: true,
+        formattingReviewed: true,
+        clientOwnedNeutral: true,
+        serviceChecklistComplete: false,
+      },
+      workingDraft: cleanDraftV1,
+    }, adminToken);
+    assert.equal(reqChangesRes.status, 200);
+    assert.equal(reqChangesRes.data.workState.activeStage, 4, 'changes_requested must route back to Stage 4');
+    assert.equal(reqChangesRes.data.workState.state, 'owner_task');
+
+    const blockedRejected = await api('POST', `/api/admin/orders/${hcOrderId}/deliverables`, {
+      title: 'Blocked After Rejection',
+      summary: 'Should remain blocked',
+      content: cleanDraftV1,
+    }, adminToken);
+    assert.equal(blockedRejected.status, 409);
+    assert.equal(blockedRejected.data.code, 'human_checkup_rejected');
+
+    // 4. Revise draft & approve all 6 human checkup criteria
+    const cleanDraftV2 = `${cleanDraftV1}\n\n## Rollback & Retention Policy\n- All batch changes write a reversible snapshot prior to ledger commit.\n- Temporary client exports are retained for 30 days and purged automatically after sign-off.`;
+    const approvedHc = await api('POST', `/api/admin/orders/${hcOrderId}/human-checkup`, {
+      reviewerName: 'Lead QA Specialist',
+      verdict: 'approved',
+      notes: 'INTERNAL_SECRET_QA_NOTE: Verified rollback steps and retention wording thoroughly.',
+      checkedItems: {
+        scopeAligned: true,
+        accuracyVerified: true,
+        privacyRedacted: true,
+        formattingReviewed: true,
+        clientOwnedNeutral: true,
+        serviceChecklistComplete: true,
+      },
+      workingDraft: cleanDraftV2,
+    }, adminToken);
+    assert.equal(approvedHc.status, 200);
+    assert.equal(approvedHc.data.humanCheckup.score, 100);
+    assert.equal(approvedHc.data.workState.activeStage, 7);
+    assert.equal(approvedHc.data.isCheckupStale, false);
+
+    // 5. Editing draft after approval marks checkup stale and blocks release
+    const cleanDraftV3 = `${cleanDraftV2}\n- Post-approval minor edit added to test SHA-256 staleness detection.`;
+    await api('POST', `/api/admin/orders/${hcOrderId}/action-log`, { workingDraft: cleanDraftV3 }, adminToken);
+
+    const staleState = await api('GET', `/api/admin/orders/${hcOrderId}/work-state`, undefined, adminToken);
+    assert.equal(staleState.status, 200);
+    assert.equal(staleState.data.isCheckupStale, true, 'Draft modification after sign-off must flag checkup stale');
+
+    const blockedStale = await api('POST', `/api/admin/orders/${hcOrderId}/deliverables`, {
+      title: 'Stale Draft Deliverable',
+      summary: 'Should be blocked due to fingerprint mismatch',
+      content: cleanDraftV3,
+      requireHumanCheckup: true,
+    }, adminToken);
+    assert.equal(blockedStale.status, 409);
+    assert.equal(blockedStale.data.code, 'human_checkup_stale');
+
+    // 6. Re-approve updated draft & deliver cleanly with requireHumanCheckup: true
+    const reApproved = await api('POST', `/api/admin/orders/${hcOrderId}/human-checkup`, {
+      reviewerName: 'Senior Owner Reviewer',
+      verdict: 'approved',
+      notes: 'INTERNAL_ONLY_RECHECK: Approved updated final copy.',
+      checkedItems: {
+        scopeAligned: true,
+        accuracyVerified: true,
+        privacyRedacted: true,
+        formattingReviewed: true,
+        clientOwnedNeutral: true,
+        serviceChecklistComplete: true,
+      },
+      workingDraft: cleanDraftV3,
+    }, adminToken);
+    assert.equal(reApproved.status, 200);
+    assert.equal(reApproved.data.humanCheckupHistory.length, 3);
+
+    const finalDeliver = await api('POST', `/api/admin/orders/${hcOrderId}/deliverables`, {
+      title: 'Verified A-to-Z Reconciliation Package',
+      summary: 'Delivered after fresh human expert checkup approval.',
+      content: cleanDraftV3,
+      format: 'md',
+      requireHumanCheckup: true,
+    }, adminToken);
+    assert.equal(finalDeliver.status, 201);
+    assert.equal(finalDeliver.data.humanCheckupVerified, true);
+
+    // 7. Client portal sees approval score but NEVER internal reviewer notes
+    const clientOrderView = await api('GET', `/api/orders/${hcOrderId}`, undefined, hcToken);
+    assert.equal(clientOrderView.status, 200);
+    assert.equal(clientOrderView.data.order.workState.humanCheckup.verdict, 'approved');
+    assert.equal(clientOrderView.data.order.workState.humanCheckup.score, 100);
+    assert.equal(clientOrderView.data.order.workState.humanCheckup.notes, '', 'Internal reviewer notes must be stripped for client');
+
+    // 8. Admin A-to-Z audit report includes full history & readiness matrix
+    await api('POST', `/api/admin/orders/${hcOrderId}/action-log`, {
+      executionTasks: [{
+        id: 'TSK-HC-1',
+        title: 'Reconcile ledger schema',
+        mode: 'DIRECT',
+        status: 'COMPLETED',
+        doneCondition: 'Validated',
+        estimatedMinutes: 30,
+        completed: true,
+        orderIndex: 1,
+      }],
+    }, adminToken);
+    await api('POST', `/api/admin/orders/${hcOrderId}/close`, {}, adminToken);
+
+    const reportRes = await api('GET', `/api/admin/orders/${hcOrderId}/a-to-z-report`, undefined, adminToken);
+    assert.equal(reportRes.status, 200);
+    assert.equal(reportRes.data.readiness.length, 8);
+    assert.equal(reportRes.data.completedStages, 8, 'All 8 A-to-Z stages must be complete after close');
+    assert.equal(reportRes.data.completionPct, 100);
+    assert.equal(reportRes.data.humanCheckupHistory.length, 3);
+    assert.ok(reportRes.data.draftFingerprint && reportRes.data.draftFingerprint.length === 16);
+
+    console.log('  [PASS] 21. Complete A-to-Z work process with human checkup, rework loop, staleness guard & audit report');
+
+    console.log('\nALL 21 VERIFICATION TESTS PASSED (21/21).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

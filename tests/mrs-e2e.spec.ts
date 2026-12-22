@@ -30,7 +30,7 @@ test.describe('M R S Services — Playwright MCP End-to-End Test Suite', () => {
     expect(res.ok()).toBeTruthy();
 
     const data = await res.json();
-    expect(data.services.length).toBe(16);
+    expect(data.services.length).toBe(22);
     const cvService = data.services.find((s: any) => s.serviceId === 'S-MRS-06');
     expect(cvService).toBeDefined();
     expect(cvService.rateUSD).toBe(15);

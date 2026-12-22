@@ -84,6 +84,12 @@ export const SERVICE_ID_ALIASES: Record<string, string> = {
   'virtual-assistance': 'S-MRS-10',
   'data-entry': 'S-MRS-11',
   'online-learning': 'S-MRS-12',
+  'seo-audit': 'S-MRS-13',
+  'email-deliverability': 'S-MRS-14',
+  'workflow-automation': 'S-MRS-15',
+  'ai-assistant-setup': 'S-MRS-16',
+  'linkedin-career-kit': 'S-MRS-17',
+  'security-hardening': 'S-MRS-18',
   'gravatar-identity': 'S-GRV-01',
   'gravatar-personalization': 'S-GRV-02',
   'gravatar-custom-domain': 'S-GRV-03',
@@ -106,6 +112,12 @@ export function isClientOwnedDeliverable(serviceId: string): boolean {
     'S-MRS-09', // Graphics Design
     'S-MRS-11', // Data Entry
     'S-MRS-12', // Online Learning Resources
+    'S-MRS-13', // Technical SEO & Core Web Vitals Audit
+    'S-MRS-14', // Business Email Deliverability
+    'S-MRS-15', // Workflow Automation & API Integration
+    'S-MRS-16', // Custom AI Assistant & Knowledge Base Setup
+    'S-MRS-17', // LinkedIn Profile & Career Kit
+    'S-MRS-18', // Website Security & Privacy Hardening
     'S-GRV-01', // Professional Identity Consultation
     'S-GRV-02', // Profile Personalization
     'S-GRV-03', // Custom Domain Mapping
@@ -710,7 +722,199 @@ export const SERVICE_PROTOCOLS: Record<string, ServiceExecutionProtocol> = {
     },
   },
 
-  // 13) GRAVATAR PROFESSIONAL IDENTITY CONSULTATION ($25 Fixed)
+  // 13) TECHNICAL SEO & CORE WEB VITALS AUDIT ($45 Fixed)
+  'S-MRS-13': {
+    serviceId: 'S-MRS-13',
+    serviceName: 'Technical SEO & Core Web Vitals Audit',
+    pricingRule: '$45 Fixed',
+    defaultMode: 'TOOL_ASSISTED',
+    requiredInputs: ['Live website URL', 'Target keywords or market', 'Optional Search Console notes'],
+    procedureSteps: [
+      'Inspect robots.txt, sitemap.xml, canonical URLs, and indexability status.',
+      'Audit title tags, meta descriptions, OpenGraph cards, and JSON-LD structured data.',
+      'Evaluate Core Web Vitals bottlenecks and mobile usability.',
+      'Deliver prioritized High/Medium/Low fix roadmap with copy-paste snippets.',
+    ],
+    qualityGateItems: [
+      'Robots, sitemap & canonical findings verified live against URL',
+      'Copy-paste JSON-LD and meta tag snippets validated cleanly',
+      'Zero fake ranking guarantees or black-hat recommendations',
+    ],
+    deliverableFormats: ['Technical SEO Audit Report (PDF/HTML/MD)', 'Prioritized Fix Checklist'],
+    strictLimits: ['Do not guarantee specific search engine rankings or use spam backlinks.'],
+    clientToDoHint: 'Apply the High-priority fixes first and re-submit your sitemap in Google Search Console.',
+    capabilityMap: {
+      serviceId: 'S-MRS-13',
+      serviceName: 'Technical SEO & Core Web Vitals Audit',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Complete SEO audit scorecard, metadata rewrite, and JSON-LD fix snippets.',
+      toolAssistedCapabilities: 'Live HTTP/TLS/DNS/HTML crawlability checks on public URLs.',
+      guidedCapabilities: 'Client pastes updated tags or submits sitemap in Search Console.',
+      doneWhenCondition: 'Audit report delivered after Stage 6 human checkup.',
+    },
+  },
+
+  // 14) BUSINESS EMAIL DELIVERABILITY ($35 Fixed)
+  'S-MRS-14': {
+    serviceId: 'S-MRS-14',
+    serviceName: 'Business Email Deliverability (SPF, DKIM & DMARC)',
+    pricingRule: '$35 Fixed',
+    defaultMode: 'GUIDED',
+    requiredInputs: ['Sending domain', 'Email provider (Lettr, Workspace, Zoho, Resend, etc.)'],
+    procedureSteps: [
+      'Query live MX, SPF, DKIM, DMARC, and Return-Path CNAME DNS records.',
+      'Prepare exact conflict-free DNS records matching the provider spec.',
+      'Guide client to publish records safely at their DNS registrar.',
+      'Re-check live DNS propagation and deliver verified deliverability report.',
+    ],
+    qualityGateItems: [
+      'Single valid SPF record without exceeding 10 DNS lookups',
+      'DKIM selector and DMARC policy syntax verified cleanly',
+      'Zero registrar passwords or plaintext SMTP secrets stored in deliverable',
+    ],
+    deliverableFormats: ['DNS Authentication Sheet', 'Deliverability Verification Report'],
+    strictLimits: ['Never request registrar passwords or assist with unsolicited spam blasting.'],
+    clientToDoHint: 'Add the supplied CNAME/TXT records in your DNS host and click Confirm Step Completed.',
+    capabilityMap: {
+      serviceId: 'S-MRS-14',
+      serviceName: 'Business Email Deliverability (SPF, DKIM & DMARC)',
+      defaultMode: 'GUIDED',
+      directCapabilities: 'Exact DNS record specification and alignment report.',
+      toolAssistedCapabilities: 'Live CNAME/TXT/MX DNS resolution checks.',
+      guidedCapabilities: 'Client publishes DNS records inside their own DNS provider.',
+      doneWhenCondition: 'DNS records verified cleanly or clearly documented as pending propagation.',
+    },
+  },
+
+  // 15) WORKFLOW AUTOMATION & API INTEGRATION ($75–$250 Quote)
+  'S-MRS-15': {
+    serviceId: 'S-MRS-15',
+    serviceName: 'Workflow Automation & API Integration',
+    pricingRule: '$75 – $250 Quote',
+    defaultMode: 'TOOL_ASSISTED',
+    requiredInputs: ['Apps/APIs to connect', 'Trigger event & desired output', 'Error-handling expectations'],
+    procedureSteps: [
+      'Map triggers, field transformations, retries, and idempotency keys.',
+      'Draft automation blueprint and webhook/API integration specs.',
+      'Walk client through safe env-var/OAuth connection without exposing secrets.',
+      'Deliver SOP, test scenarios, and rollback checklist.',
+    ],
+    qualityGateItems: [
+      'Retry backoff & idempotency guard included for external calls',
+      'Zero hardcoded API keys or credentials in deliverable files',
+      'End-to-end test matrix verified with realistic failure cases',
+    ],
+    deliverableFormats: ['Automation Architecture Spec', 'Integration Setup Guide & SOP'],
+    strictLimits: ['Never hardcode secrets or connect unapproved third-party accounts.'],
+    clientToDoHint: 'Set API keys inside your secure environment manager and run the provided smoke test.',
+    capabilityMap: {
+      serviceId: 'S-MRS-15',
+      serviceName: 'Workflow Automation & API Integration',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Full workflow specification, mapping table, and failure recovery SOP.',
+      toolAssistedCapabilities: 'Schema validation, payload examples, and webhook test checklist.',
+      guidedCapabilities: 'Client authorizes OAuth or pastes keys into their own workspace.',
+      doneWhenCondition: 'Blueprint and test checklist approved by human checkup and delivered.',
+    },
+  },
+
+  // 16) CUSTOM AI ASSISTANT & KNOWLEDGE BASE SETUP ($95–$350 Quote)
+  'S-MRS-16': {
+    serviceId: 'S-MRS-16',
+    serviceName: 'Custom AI Assistant & Knowledge Base Setup',
+    pricingRule: '$95 – $350 Quote',
+    defaultMode: 'TOOL_ASSISTED',
+    requiredInputs: ['Assistant role', 'Business FAQs/SOPs/URL', 'Escalation contact & tone'],
+    procedureSteps: [
+      'Structure supplied business knowledge into clean grounded chunks.',
+      'Author system prompt with anti-hallucination and human handoff rules.',
+      'Run red-team evaluation prompts (off-topic, injection, edge cases).',
+      'Deliver prompt playbook, JSON config, and team usage SOP.',
+    ],
+    qualityGateItems: [
+      'Strictly grounded in supplied client facts (no invented prices or SLAs)',
+      'Clear human escalation triggers defined for sensitive or unknown topics',
+      'Prompt-injection and edge-case test table completed',
+    ],
+    deliverableFormats: ['Knowledge Base & Prompt Playbook', 'Red-Team Evaluation Matrix'],
+    strictLimits: ['Do not deploy unverified legal, medical, or financial advice bots.'],
+    clientToDoHint: 'Review the sample Q&A evaluations and confirm your escalation email/WhatsApp.',
+    capabilityMap: {
+      serviceId: 'S-MRS-16',
+      serviceName: 'Custom AI Assistant & Knowledge Base Setup',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Structured knowledge base, system instructions, and evaluation matrix.',
+      toolAssistedCapabilities: 'JSON schema formatting and safety test coverage checks.',
+      guidedCapabilities: 'Client validates tone and deploys into their chosen chat channel.',
+      doneWhenCondition: 'Grounded prompt pack passes red-team checklist and human checkup.',
+    },
+  },
+
+  // 17) LINKEDIN PROFILE, COVER LETTER & CAREER KIT ($30 Fixed)
+  'S-MRS-17': {
+    serviceId: 'S-MRS-17',
+    serviceName: 'LinkedIn Profile, Cover Letter & Career Kit',
+    pricingRule: '$30 Fixed',
+    defaultMode: 'DIRECT',
+    requiredInputs: ['Current CV or LinkedIn profile summary', 'Target job title(s)'],
+    procedureSteps: [
+      'Extract real verified achievements and target role keywords.',
+      'Write keyword-optimized LinkedIn headline, About, and Experience bullets.',
+      'Draft adaptable cover letter template and 3 recruiter outreach scripts.',
+      'Include focused interview preparation checklist.',
+    ],
+    qualityGateItems: [
+      'Zero fabricated titles, metrics, or employment dates',
+      'Aligned cleanly with target role keywords and ATS terminology',
+      'Brand-neutral client-owned output in DOCX/PDF/MD',
+    ],
+    deliverableFormats: ['LinkedIn Optimization Pack', 'Cover Letter & Outreach Kit'],
+    strictLimits: ['Never log into client LinkedIn accounts or invent credentials.'],
+    clientToDoHint: 'Paste the updated sections into your LinkedIn profile and customize bracketed placeholders for each application.',
+    capabilityMap: {
+      serviceId: 'S-MRS-17',
+      serviceName: 'LinkedIn Profile, Cover Letter & Career Kit',
+      defaultMode: 'DIRECT',
+      directCapabilities: 'Complete recruiter-ready profile copy, cover letter, and outreach pack.',
+      toolAssistedCapabilities: 'Keyword density and readability alignment.',
+      guidedCapabilities: 'Client publishes updates inside their own LinkedIn profile.',
+      doneWhenCondition: 'Full kit verified for factual accuracy and delivered cleanly.',
+    },
+  },
+
+  // 18) WEBSITE SECURITY, PRIVACY & PERFORMANCE HARDENING ($60 Fixed)
+  'S-MRS-18': {
+    serviceId: 'S-MRS-18',
+    serviceName: 'Website Security, Privacy & Performance Hardening',
+    pricingRule: '$60 Fixed',
+    defaultMode: 'TOOL_ASSISTED',
+    requiredInputs: ['Live site URL', 'Tech stack / hosting summary'],
+    procedureSteps: [
+      'Perform non-destructive TLS, HTTPS redirect, HSTS, CSP & CORS header review.',
+      'Review cookie flags, rate-limiting strategy, and env-secret hygiene.',
+      'Compile privacy readiness notes and dependency update recommendations.',
+      'Deliver prioritized remediation report with exact config snippets.',
+    ],
+    qualityGateItems: [
+      'Strictly non-destructive checks performed against client-authorized URL',
+      'Actionable remediation snippets included for every High/Medium finding',
+      'Zero active secrets, exploit payloads, or sensitive leaks in report',
+    ],
+    deliverableFormats: ['Confidential Security Hardening Report', 'Remediation Snippet Pack'],
+    strictLimits: ['Never conduct offensive exploitation or scan unauthorized third-party sites.'],
+    clientToDoHint: 'Apply Critical/High header and rate-limit recommendations in staging before production rollout.',
+    capabilityMap: {
+      serviceId: 'S-MRS-18',
+      serviceName: 'Website Security, Privacy & Performance Hardening',
+      defaultMode: 'TOOL_ASSISTED',
+      directCapabilities: 'Structured security & privacy audit report with config snippets.',
+      toolAssistedCapabilities: 'Non-destructive TLS certificate and DNS/header probing.',
+      guidedCapabilities: 'Client applies changes in hosting/CI settings and rotates exposed keys.',
+      doneWhenCondition: 'Confidential hardening report passes human checkup and delivered.',
+    },
+  },
+
+  // 19) GRAVATAR PROFESSIONAL IDENTITY CONSULTATION ($25 Fixed)
   'S-GRV-01': {
     serviceId: 'S-GRV-01',
     serviceName: 'Professional Identity Consultation',

@@ -73,17 +73,17 @@ export async function runPlaywrightMcpSuite(
     const catData = await catRes.json().catch(() => ({}));
     const payData = await payRes.json().catch(() => ({}));
 
-    const has16 = Array.isArray(catData.services) && catData.services.length === 16;
+    const has22 = Array.isArray(catData.services) && catData.services.length === 22;
     const hasHash = Boolean(payData.registry?.integrity_hash);
-    const pass = catRes.ok && payRes.ok && has16 && hasHash;
+    const pass = catRes.ok && payRes.ok && has22 && hasHash;
 
     steps.push({
       stepId: 'MCP-02',
-      name: '16 Services Catalog & 5B Payment Registry',
-      description: 'Verify all 16 catalog services and Section 5B payment registry integrity hash.',
+      name: '22 Services Catalog & 5B Payment Registry',
+      description: 'Verify all 22 catalog services and Section 5B payment registry integrity hash.',
       durationMs: Date.now() - s2Start,
       status: pass ? 'passed' : 'failed',
-      assertion: 'expect(services.length).toBe(16); expect(registry.integrity_hash).toBeTruthy()',
+      assertion: 'expect(services.length).toBe(22); expect(registry.integrity_hash).toBeTruthy()',
       detail: pass
         ? `${catData.services.length} services loaded. Registry SHA-256: ${payData.registry?.integrity_hash?.slice(0, 16)}...`
         : 'Catalog or registry hash check failed.',
@@ -91,11 +91,11 @@ export async function runPlaywrightMcpSuite(
   } catch (err: any) {
     steps.push({
       stepId: 'MCP-02',
-      name: '16 Services Catalog & 5B Payment Registry',
-      description: 'Verify all 16 catalog services and Section 5B payment registry integrity hash.',
+      name: '22 Services Catalog & 5B Payment Registry',
+      description: 'Verify all 22 catalog services and Section 5B payment registry integrity hash.',
       durationMs: Date.now() - s2Start,
       status: 'failed',
-      assertion: 'expect(services.length).toBe(16)',
+      assertion: 'expect(services.length).toBe(22)',
       detail: err.message,
     });
   }

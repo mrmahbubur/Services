@@ -921,7 +921,7 @@ export const AdminDashboardPage: React.FC = () => {
                 {activeOrdersCount} Orders
               </div>
               <span className="text-[11px] text-slate-500 mt-0.5 block">
-                Across 16 catalog services
+                Across 22 catalog services
               </span>
             </div>
 
@@ -1099,6 +1099,23 @@ export const AdminDashboardPage: React.FC = () => {
                               Stage {o.workState.activeStage}/8
                             </div>
                           )}
+                          {o.workState?.humanCheckup && (
+                            <div
+                              className={`text-[10px] font-mono font-bold mt-0.5 ${
+                                o.workState.humanCheckupStale
+                                  ? 'text-amber-400'
+                                  : o.workState.humanCheckup.verdict === 'approved'
+                                  ? 'text-emerald-400'
+                                  : 'text-rose-400'
+                              }`}
+                            >
+                              {o.workState.humanCheckupStale
+                                ? 'Re-check needed'
+                                : o.workState.humanCheckup.verdict === 'approved'
+                                ? `Human ✓ ${o.workState.humanCheckup.score}/100`
+                                : 'Changes req.'}
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1195,6 +1212,23 @@ export const AdminDashboardPage: React.FC = () => {
                             {o.workState && (
                               <div className="text-[10px] font-normal text-slate-400 mt-0.5">
                                 Stage {o.workState.activeStage}/8 · {o.workState.jobState}
+                              </div>
+                            )}
+                            {o.workState?.humanCheckup && (
+                              <div
+                                className={`text-[10px] font-semibold mt-0.5 ${
+                                  o.workState.humanCheckupStale
+                                    ? 'text-amber-400'
+                                    : o.workState.humanCheckup.verdict === 'approved'
+                                    ? 'text-emerald-400'
+                                    : 'text-rose-400'
+                                }`}
+                              >
+                                {o.workState.humanCheckupStale
+                                  ? 'Checkup stale — re-check'
+                                  : o.workState.humanCheckup.verdict === 'approved'
+                                  ? `Human Checkup ✓ ${o.workState.humanCheckup.score}/100`
+                                  : 'Human Checkup: Changes Req.'}
                               </div>
                             )}
                           </td>

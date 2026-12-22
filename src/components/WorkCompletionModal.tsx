@@ -1,6 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { OrderRecord, ServiceItem, OrderWorkAiTriageResult } from '../types';
+import {
+  OrderRecord,
+  ServiceItem,
+  OrderWorkAiTriageResult,
+  HumanCheckupChecks,
+  HumanCheckupRecord,
+  AToZStageReadiness,
+} from '../types';
 import {
   buildWorkOrder,
   auditInputs,
@@ -58,6 +65,7 @@ export const WorkCompletionModal: React.FC<WorkCompletionModalProps> = ({
     allPayments,
     deliverOrder,
     uploadDeliverableFile,
+    submitHumanCheckup,
     logOrderTimesheet,
     proposeChangeRequest,
     updateOrderStatus,
@@ -222,6 +230,26 @@ ${order.details || 'Standard catalog scope per Work Order.'}
   // Stage 8: Revision and Close
   const [revisionCount, setRevisionCount] = useState<number>(order.revisionsUsed || 0);
 
+  // Stage 6: Human Expert Checkup & A-to-Z Readiness State
+  const [humanCheckup, setHumanCheckup] = useState<HumanCheckupRecord | null>(null);
+  const [humanCheckupHistory, setHumanCheckupHistory] = useState<HumanCheckupRecord[]>([]);
+  const [isCheckupStale, setIsCheckupStale] = useState<boolean>(false);
+  const [draftFingerprint, setDraftFingerprint] = useState<string>('');
+  const [lastCheckedDraftText, setLastCheckedDraftText] = useState<string | null>(null);
+  const [aToZReadiness, setAToZReadiness] = useState<AToZStageReadiness[]>([]);
+  const [reviewerName, setReviewerName] = useState<string>('Owner Desk');
+  const [checkupNotes, setCheckupNotes] = useState<string>('');
+  const [checkupItems, setCheckupItems] = useState<HumanCheckupChecks>({
+    scopeAligned: false,
+    accuracyVerified: false,
+    privacyRedacted: false,
+    formattingReviewed: false,
+    clientOwnedNeutral: false,
+    serviceChecklistComplete: false,
+  });
+  const [submittingCheckup, setSubmittingCheckup] = useState<boolean>(false);
+  const [downloadingReport, setDownloadingReport] = useState<boolean>(false);
+
   const navigateStage = (nextStage: number) => {
     setActiveStage(nextStage);
     void saveOrderWorkState(order.orderId, { activeStage: nextStage });
@@ -242,13 +270,31 @@ ${order.details || 'Standard catalog scope per Work Order.'}
           setExecutionTasks(data.executionTasks);
         }
         if (data.universalChecks && typeof data.universalChecks === 'object') {
-          setUniversalChecks(data.universalChecks);
+          setUniversalChecks((prev) => ({ ...prev, ...data.universalChecks }));
         }
         if (data.serviceChecks && typeof data.serviceChecks === 'object') {
-          setServiceChecks(data.serviceChecks);
+          setServiceChecks((prev) => ({ ...prev, ...data.serviceChecks }));
         }
         if (data.aiTriageResult) {
           setAiTriageResult(data.aiTriageResult);
+        }
+        if (data.humanCheckup) {
+          setHumanCheckup(data.humanCheckup);
+          if (data.humanCheckup.reviewerName) setReviewerName(data.humanCheckup.reviewerName);
+          if (data.humanCheckup.checkedItems) setCheckupItems(data.humanCheckup.checkedItems);
+          if (data.workingDraft && !data.isCheckupStale) setLastCheckedDraftText(data.workingDraft);
+        }
+        if (Array.isArray(data.humanCheckupHistory)) {
+          setHumanCheckupHistory(data.humanCheckupHistory);
+        }
+        if (typeof data.isCheckupStale === 'boolean') {
+          setIsCheckupStale(data.isCheckupStale);
+        }
+        if (typeof data.draftFingerprint === 'string') {
+          setDraftFingerprint(data.draftFingerprint);
+        }
+        if (Array.isArray(data.aToZReadiness)) {
+          setAToZReadiness(data.aToZReadiness);
         }
         if (Array.isArray(data.changeLogs) && data.changeLogs.length > 0) {
           setChangeLogs(data.changeLogs);
@@ -443,37 +489,108 @@ ${order.details || 'Standard catalog scope per Work Order.'}
 
   const handleRunAutomatedQcScan = async () => {
     const nextUniversal = evaluateQualityChecks(outputContent, order, canonicalServiceId);
-    const nextService: Record<string, boolean> = { ...serviceChecks };
-    const cleanLen = cleanFinalDeliverableText(outputContent, isClientOwnedDeliverable(canonicalServiceId)).length;
-    if (protocol && cleanLen >= 80) {
-      protocol.qualityGateItems.forEach((_, idx) => {
-        nextService[`SQ-${idx}`] = true;
-      });
-    }
     setUniversalChecks(nextUniversal);
-    setServiceChecks(nextService);
+    // Do NOT auto-tick human service-specific checklist items (SQ-*): a human expert must verify them.
     await saveOrderWorkState(order.orderId, {
+      workingDraft: outputContent,
       universalChecks: nextUniversal,
-      serviceChecks: nextService,
+      serviceChecks,
       logEntry: {
-        action: 'Ran automated Stage 6 Quality Gate verification scan',
+        action: 'Ran automated Stage 6 QC scan (service-specific checks retained for human verification)',
         reason: 'Stage 6 QC_CHECK',
         operator: 'Work Engine QC',
       },
     });
-    const passedAll = Object.values(nextUniversal).every(Boolean);
+    const passedAll = UNIVERSAL_QUALITY_GATE.every((item) => Boolean(nextUniversal[item.id]));
     showToast(
-      passedAll ? 'QC Scan Passed' : 'QC Issues Detected',
+      passedAll ? 'Automated QC Passed' : 'QC Issues Detected',
       passedAll
-        ? 'All automated content, isolation, and brand neutrality checks passed.'
+        ? 'Automated checks passed. Now manually verify service-specific items & sign off the Human Expert Checkup.'
         : 'Output draft requires >=80 substantive chars without [TODO]/placeholder markers.',
       passedAll ? 'success' : 'warning'
     );
   };
 
-  const allUniversalPassed = Object.values(universalChecks).every(Boolean);
-  const allServicePassed = Object.values(serviceChecks).every(Boolean);
+  const allUniversalPassed = UNIVERSAL_QUALITY_GATE.every((item) => Boolean(universalChecks[item.id]));
+  const allServicePassed = (protocol?.qualityGateItems || []).every((_, idx) => Boolean(serviceChecks[`SQ-${idx}`]));
   const qualityGatePassed = allUniversalPassed && allServicePassed;
+  const localDraftEditedAfterCheckup = Boolean(
+    humanCheckup && lastCheckedDraftText !== null && outputContent.trim() !== lastCheckedDraftText.trim()
+  );
+  const effectiveCheckupStale = isCheckupStale || localDraftEditedAfterCheckup;
+  const humanCheckupApprovedFresh = Boolean(humanCheckup?.verdict === 'approved' && !effectiveCheckupStale);
+  const allHumanItemsChecked = Object.values(checkupItems).every(Boolean);
+
+  const handleSubmitHumanCheckup = async (verdict: 'approved' | 'changes_requested') => {
+    if (!reviewerName.trim() || reviewerName.trim().length < 2) {
+      showToast('Reviewer Name Required', 'Enter the human specialist name signing off this checkup.', 'warning');
+      return;
+    }
+    if (verdict === 'changes_requested' && checkupNotes.trim().length < 5) {
+      showToast('Notes Required', 'Explain what needs rework before sending back to Stage 4.', 'warning');
+      return;
+    }
+    if (verdict === 'approved' && !allHumanItemsChecked) {
+      showToast('Checkup Incomplete', 'Verify all 6 human expert checkup items before approving.', 'warning');
+      return;
+    }
+    setSubmittingCheckup(true);
+    try {
+      const effectiveItems: HumanCheckupChecks = {
+        ...checkupItems,
+        serviceChecklistComplete: checkupItems.serviceChecklistComplete && allServicePassed,
+      };
+      const res = await submitHumanCheckup(order.orderId, {
+        reviewerName: reviewerName.trim(),
+        verdict,
+        notes: checkupNotes.trim(),
+        checkedItems: effectiveItems,
+        workingDraft: outputContent,
+        stage: 6,
+      });
+      if (res.success && res.humanCheckup) {
+        setHumanCheckup(res.humanCheckup);
+        if (Array.isArray(res.humanCheckupHistory)) setHumanCheckupHistory(res.humanCheckupHistory);
+        setIsCheckupStale(Boolean(res.isCheckupStale));
+        if (res.draftFingerprint) setDraftFingerprint(res.draftFingerprint);
+        if (Array.isArray(res.aToZReadiness)) setAToZReadiness(res.aToZReadiness);
+        setLastCheckedDraftText(outputContent);
+        if (verdict === 'approved') {
+          setActiveStage(7);
+        } else {
+          setActiveStage(4);
+        }
+      }
+    } finally {
+      setSubmittingCheckup(false);
+    }
+  };
+
+  const handleDownloadAToZReport = async () => {
+    setDownloadingReport(true);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.orderId}/a-to-z-report`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        showToast('Report Failed', 'Could not generate A-to-Z audit report.', 'error');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${order.orderId}_A-to-Z_Checkup_Report.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Audit Report Exported', `Downloaded ${order.orderId}_A-to-Z_Checkup_Report.json.`, 'success');
+    } catch (err: any) {
+      showToast('Export Error', err?.message || 'Unable to download audit report.', 'error');
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
 
   // Stage 7: Delivery Package (clean final client copy without AI DRAFT banner)
   const cleanFinalBody = useMemo(
@@ -613,6 +730,11 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       showToast('No File Selected', 'Choose a finished file (.pdf, .docx, .xlsx, .csv, .png, .svg, .zip, etc.) first.', 'warning');
       return;
     }
+    if (!humanCheckupApprovedFresh) {
+      showToast('Human Checkup Required', 'Complete and approve the Stage 6 Human Expert Checkup before delivering a crafted file.', 'warning');
+      navigateStage(6);
+      return;
+    }
     setUploadingFile(true);
     try {
       const ok = await uploadDeliverableFile(order.orderId, {
@@ -628,6 +750,7 @@ ${order.details || 'Standard catalog scope per Work Order.'}
           nextSteps: customNextSteps.trim() || deliveryPkg.revisionPolicy,
         },
         publishNow: true,
+        requireHumanCheckup: true,
       });
       if (ok) {
         setUploadFileName('');
@@ -647,14 +770,25 @@ ${order.details || 'Standard catalog scope per Work Order.'}
       navigateStage(6);
       return;
     }
+    if (!humanCheckupApprovedFresh) {
+      showToast(
+        effectiveCheckupStale ? 'Re-Check Required' : 'Human Checkup Required',
+        effectiveCheckupStale
+          ? 'Draft changed after the last Human Checkup sign-off. Re-approve in Stage 6 before delivery.'
+          : 'Complete and approve the Stage 6 Human Expert Checkup before releasing to the client.',
+        'warning'
+      );
+      navigateStage(6);
+      return;
+    }
 
     const saved = await saveOrderWorkState(order.orderId, {
-      workingDraft: cleanFinalBody,
+      workingDraft: outputContent,
       checkpointApproved,
       universalChecks,
       serviceChecks,
-      activeStage: 8,
-      state: 'released',
+      activeStage: 7,
+      state: 'owner_review',
     });
     if (!saved) return;
 
@@ -671,7 +805,8 @@ ${order.details || 'Standard catalog scope per Work Order.'}
         whatsIncluded: deliveryPkg.files.map((f) => f.filename).join(', '),
         knownLimits: customKnownLimits.trim() || undefined,
         nextSteps: customNextSteps.trim() || deliveryPkg.revisionPolicy,
-      }
+      },
+      { requireHumanCheckup: true }
     );
     if (!delivered) return;
 
@@ -760,19 +895,24 @@ ${order.details || 'Standard catalog scope per Work Order.'}
         </div>
       )}
 
-      {/* Stage Stepper Navigation */}
+      {/* Stage Stepper Navigation with Real A-to-Z Readiness Status */}
       <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 bg-slate-900/60 p-2 rounded-2xl border border-slate-800">
         {STAGES.map((s) => {
           const isActive = activeStage === s.number;
-          const isDone = activeStage > s.number;
+          const readinessItem = aToZReadiness.find((r) => r.stage === s.number);
+          const isDone = readinessItem ? readinessItem.done : activeStage > s.number;
+          const isBlocked = Boolean(readinessItem?.blocked) || (s.number === 6 && effectiveCheckupStale);
           return (
             <button
               key={s.key}
               type="button"
               onClick={() => navigateStage(s.number)}
+              title={readinessItem?.detail || s.name}
               className={`p-2 rounded-xl text-center flex flex-col items-center gap-1 transition-all ${
                 isActive
                   ? 'bg-cyan-500/20 border border-cyan-500/50 text-cyan-300 font-bold shadow-sm'
+                  : isBlocked
+                  ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
                   : isDone
                   ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
                   : 'hover:bg-slate-800/60 text-slate-400 border border-transparent'
@@ -782,12 +922,14 @@ ${order.details || 'Standard catalog scope per Work Order.'}
                 className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold ${
                   isActive
                     ? 'bg-cyan-500 text-slate-950'
+                    : isBlocked
+                    ? 'bg-amber-500 text-slate-950'
                     : isDone
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-slate-800 text-slate-400'
                 }`}
               >
-                {isDone ? '✓' : s.number}
+                {isBlocked ? '!' : isDone ? '✓' : s.number}
               </div>
               <span className="text-[10px] leading-tight truncate w-full">{s.name}</span>
             </button>
@@ -1527,6 +1669,142 @@ ${order.details || 'Standard catalog scope per Work Order.'}
             </div>
           )}
 
+          {/* 3. Formal Human Expert Checkup & Sign-Off Gate */}
+          <div
+            className={`p-4 rounded-xl border space-y-3 ${
+              humanCheckupApprovedFresh
+                ? 'bg-emerald-500/5 border-emerald-500/35'
+                : effectiveCheckupStale || humanCheckup?.verdict === 'changes_requested'
+                ? 'bg-amber-500/5 border-amber-500/35'
+                : 'bg-slate-950/70 border-cyan-500/30'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileCheck className="w-4 h-4 text-cyan-400" />
+                <span className="text-white font-bold text-xs uppercase font-mono">
+                  3. Human Expert Checkup &amp; Sign-Off
+                </span>
+              </div>
+              <span
+                className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold border ${
+                  humanCheckupApprovedFresh
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    : effectiveCheckupStale
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : humanCheckup?.verdict === 'changes_requested'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                }`}
+              >
+                {humanCheckupApprovedFresh
+                  ? `APPROVED · ${humanCheckup!.score}/100`
+                  : effectiveCheckupStale
+                  ? 'STALE — RE-CHECK REQUIRED'
+                  : humanCheckup?.verdict === 'changes_requested'
+                  ? 'CHANGES REQUESTED'
+                  : 'AWAITING HUMAN SIGN-OFF'}
+              </span>
+            </div>
+
+            {effectiveCheckupStale && (
+              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px]">
+                Draft content changed after the last checkup sign-off (fp: {humanCheckup?.draftFingerprint?.slice(0, 8)} → current: {draftFingerprint.slice(0, 8)}). Re-verify and approve below before Stage 7 delivery.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {(
+                [
+                  { key: 'scopeAligned', label: 'Deliverable matches agreed scope & order brief' },
+                  { key: 'accuracyVerified', label: 'Facts, numbers, links & outputs verified by human' },
+                  { key: 'privacyRedacted', label: 'No secrets, credentials, or unrelated client data' },
+                  { key: 'formattingReviewed', label: 'Readability, layout & export formatting checked' },
+                  { key: 'clientOwnedNeutral', label: 'Brand ownership rule respected (no stray branding)' },
+                  { key: 'serviceChecklistComplete', label: 'All service-specific manual checks verified above' },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.key}
+                  className="flex items-center gap-2 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 cursor-pointer border border-slate-800/80"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checkupItems[item.key]}
+                    onChange={(e) => {
+                      const nextVal = e.target.checked;
+                      setCheckupItems((prev) => ({ ...prev, [item.key]: nextVal }));
+                    }}
+                    className="rounded text-emerald-500 focus:ring-0 bg-slate-950 border-slate-700"
+                  />
+                  <span className="text-[11px] text-slate-200">{item.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="sm:col-span-4">
+                <label className="block text-[10px] font-mono text-slate-400 mb-1">Reviewer Name *</label>
+                <input
+                  type="text"
+                  value={reviewerName}
+                  onChange={(e) => setReviewerName(e.target.value)}
+                  placeholder="e.g. Owner / QA Lead"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+              <div className="sm:col-span-8">
+                <label className="block text-[10px] font-mono text-slate-400 mb-1">
+                  Human Checkup Notes (required when requesting changes)
+                </label>
+                <input
+                  type="text"
+                  value={checkupNotes}
+                  onChange={(e) => setCheckupNotes(e.target.value)}
+                  placeholder="Summarize what you checked or exact fixes needed..."
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={submittingCheckup}
+                onClick={() => handleSubmitHumanCheckup('changes_requested')}
+                className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[11px] disabled:opacity-50"
+              >
+                Request Changes (→ Stage 4)
+              </button>
+              <button
+                type="button"
+                disabled={submittingCheckup || !allHumanItemsChecked || !qualityGatePassed}
+                onClick={() => handleSubmitHumanCheckup('approved')}
+                className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] disabled:opacity-40 flex items-center gap-1.5"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{submittingCheckup ? 'Recording...' : 'Approve Human Checkup & Advance'}</span>
+              </button>
+            </div>
+
+            {humanCheckupHistory.length > 0 && (
+              <div className="pt-2 border-t border-slate-800/80 space-y-1">
+                <div className="text-[10px] font-mono uppercase text-slate-400">Checkup Audit History</div>
+                <div className="space-y-1 max-h-24 overflow-y-auto font-mono text-[10px]">
+                  {humanCheckupHistory.map((hc) => (
+                    <div key={hc.id} className="px-2 py-1 rounded bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2">
+                      <span className={hc.verdict === 'approved' ? 'text-emerald-300' : 'text-rose-300'}>
+                        [{hc.verdict.toUpperCase()}] {hc.reviewerName} · {hc.score}/100
+                        {hc.notes ? ` — ${hc.notes}` : ''}
+                      </span>
+                      <span className="text-slate-500 shrink-0">{new Date(hc.checkedAt).toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-between pt-2">
             <button
               onClick={() => navigateStage(5)}
@@ -1537,7 +1815,11 @@ ${order.details || 'Standard catalog scope per Work Order.'}
             <button
               onClick={() => {
                 if (!qualityGatePassed) {
-                  showToast('Quality Gate Incomplete', 'Run Automated QC Scan or tick all criteria before moving to delivery', 'warning');
+                  showToast('Quality Gate Incomplete', 'Run Automated QC Scan and verify all service-specific checks first.', 'warning');
+                  return;
+                }
+                if (!humanCheckupApprovedFresh) {
+                  showToast('Human Checkup Required', 'Submit and approve the Human Expert Checkup sign-off above before proceeding to Stage 7.', 'warning');
                   return;
                 }
                 navigateStage(7);
@@ -1724,13 +2006,23 @@ Tagline: Automate. Deliver. Grow.`;
             )}
           </div>
 
-          <div className="flex justify-between pt-2">
-            <button
-              onClick={() => setActiveStage(6)}
-              className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
-            >
-              Back
-            </button>
+          <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setActiveStage(6)}
+                className="px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={downloadingReport}
+                onClick={handleDownloadAToZReport}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold"
+              >
+                {downloadingReport ? 'Exporting...' : 'Export A-to-Z Report (JSON)'}
+              </button>
+            </div>
             <button
               onClick={handleFinalDeliver}
               className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20"
@@ -1798,7 +2090,15 @@ Tagline: Automate. Deliver. Grow.`;
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
+            <button
+              type="button"
+              disabled={downloadingReport}
+              onClick={handleDownloadAToZReport}
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold"
+            >
+              {downloadingReport ? 'Exporting...' : 'Export A-to-Z Audit Report (JSON)'}
+            </button>
             {order.status !== 'CLOSED' && order.status !== 'Completed' ? (
               <button
                 onClick={handleCloseOrder}

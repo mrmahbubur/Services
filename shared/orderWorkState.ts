@@ -38,6 +38,40 @@ export interface OrderWorkAiTriageResult {
   riskFlags?: string[];
 }
 
+export interface HumanCheckupChecks {
+  scopeAligned: boolean;
+  accuracyVerified: boolean;
+  privacyRedacted: boolean;
+  formattingReviewed: boolean;
+  clientOwnedNeutral: boolean;
+  serviceChecklistComplete: boolean;
+}
+
+export interface HumanCheckupRecord {
+  id: string;
+  orderId: string;
+  reviewerName: string;
+  reviewerEmail: string;
+  verdict: 'approved' | 'changes_requested';
+  stage: number;
+  score: number;
+  notes: string;
+  checkedItems: HumanCheckupChecks;
+  automatedQcPassed: boolean;
+  guidedTasksResolved: boolean;
+  draftFingerprint: string;
+  checkedAt: string;
+}
+
+export interface AToZStageReadiness {
+  stage: number;
+  key: string;
+  label: string;
+  done: boolean;
+  blocked?: boolean;
+  detail: string;
+}
+
 export interface OrderWorkState {
   activeStage: number;
   jobState: FulfilmentJobState | string;
@@ -52,6 +86,8 @@ export interface OrderWorkState {
   pendingChangeRequests?: number;
   pendingGuidedTasks?: number;
   executionTasks?: OrderWorkStateTask[];
+  humanCheckup?: HumanCheckupRecord;
+  humanCheckupStale?: boolean;
   deliveryAcceptedAt?: string;
   accessRevokedConfirmed?: boolean;
   updatedAt?: string;

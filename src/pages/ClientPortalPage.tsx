@@ -722,6 +722,14 @@ export const ClientPortalPage: React.FC = () => {
                 {t.orderStates.workStageLabel} {order.workState.activeStage}/8
               </span>
             )}
+            {order.workState?.humanCheckup?.verdict === 'approved' && !order.workState.humanCheckupStale && (
+              <span
+                title={`Reviewed by ${order.workState.humanCheckup.reviewerName} on ${new Date(order.workState.humanCheckup.checkedAt).toLocaleDateString()}`}
+                className="px-2.5 py-0.5 rounded-[8px] text-xs font-semibold border border-[#15803D]/35 dark:border-[#34D399]/35 bg-[#15803D]/10 dark:bg-[#34D399]/10 text-[#15803D] dark:text-[#34D399]"
+              >
+                Human Checked ({order.workState.humanCheckup.score}/100)
+              </span>
+            )}
             {renderOrderStatusBadge(order.status)}
           </div>
         </div>

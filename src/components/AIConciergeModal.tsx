@@ -57,7 +57,7 @@ export const AIConciergeModal: React.FC = () => {
             {
               id: 'init',
               role: 'assistant',
-              text: "Welcome to M R S. I am Camellia, M R S's AI assistant. Tell me what technical or digital challenge you need solved, and I will match your goal against our 16 catalog services.",
+              text: "Welcome to M R S. I am Camellia, M R S's AI assistant. Tell me what technical or digital challenge you need solved, and I will match your goal against our 22 catalog services.",
             },
           ]);
         }
@@ -237,7 +237,7 @@ export const AIConciergeModal: React.FC = () => {
           {loading && (
             <div className="flex items-center gap-2 text-cyan-400 text-xs py-2">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Analyzing requirements against 16 catalog services...</span>
+              <span>Analyzing requirements against 22 catalog services...</span>
             </div>
           )}
 

@@ -27,6 +27,23 @@ export interface ServerGmailMessage {
   used?: boolean;
 }
 
+export interface OutboxEntry {
+  id: string;
+  to: string;
+  subject: string;
+  kind?: string;
+  orderId?: string;
+  invoiceId?: string;
+  paymentId?: string;
+  status?: 'sent' | 'pending_mailer_config' | 'failed' | string;
+  provider?: string;
+  messageId?: string;
+  sandboxUsed?: boolean;
+  attempts?: number;
+  sentAt?: string;
+  detail?: string;
+}
+
 export const GmailIntegrationConsole: React.FC = () => {
   const { showToast, settings } = useApp();
 
@@ -36,6 +53,8 @@ export const GmailIntegrationConsole: React.FC = () => {
   const [fromAddress, setFromAddress] = useState<string>('M R S Services <noreply@mail.mrs-services.ai.studio>');
   const [sendingDomain, setSendingDomain] = useState<string>('mail.mrs-services.ai.studio');
   const [outboxCount, setOutboxCount] = useState<number>(0);
+  const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
+  const [selectedOutboxId, setSelectedOutboxId] = useState<string | null>(null);
   const [bridgeLastSeen, setBridgeLastSeen] = useState<string | null>(null);
   const [domainCheck, setDomainCheck] = useState<any | null>(null);
   const [isCheckingDomain, setIsCheckingDomain] = useState(false);
@@ -43,7 +62,7 @@ export const GmailIntegrationConsole: React.FC = () => {
   const [dnsSpecs, setDnsSpecs] = useState<Array<{ record: string; type: string; host: string; value: string }>>([]);
   const [copiedRecordKey, setCopiedRecordKey] = useState<string | null>(null);
   const [messages, setMessages] = useState<ServerGmailMessage[]>([]);
-  const [filter, setFilter] = useState<'all' | 'payment_notice' | 'quarantine'>('all');
+  const [filter, setFilter] = useState<'all' | 'payment_notice' | 'quarantine' | 'outbox'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [isSyncing, setIsSyncing] = useState(false);
@@ -56,9 +75,10 @@ export const GmailIntegrationConsole: React.FC = () => {
   const loadMailbox = useCallback(async () => {
     setIsSyncing(true);
     try {
-      const [statusRes, msgRes, dnsSpecRes] = await Promise.all([
+      const [statusRes, msgRes, outboxRes, dnsSpecRes] = await Promise.all([
         fetch('/api/admin/gmail/status'),
         fetch('/api/admin/gmail/messages'),
+        fetch('/api/admin/email-outbox'),
         fetch('/assets/aistudio/mail.mrs-services.ai.studio-dns-records_536f5fd4.json').catch(() => null),
       ]);
       if (dnsSpecRes && dnsSpecRes.ok) {
@@ -81,8 +101,17 @@ export const GmailIntegrationConsole: React.FC = () => {
         const m = await msgRes.json();
         const list = Array.isArray(m.messages) ? m.messages : [];
         setMessages(list);
-        if (list.length > 0 && !selectedId) {
-          setSelectedId(list[0].id);
+        if (list.length > 0) {
+          setSelectedId((prev) => prev || list[0].id);
+        }
+      }
+      if (outboxRes.ok) {
+        const o = await outboxRes.json();
+        const list = Array.isArray(o.outbox) ? o.outbox : [];
+        setOutbox(list);
+        setOutboxCount((prev) => Math.max(prev, list.length));
+        if (list.length > 0) {
+          setSelectedOutboxId((prev) => prev || list[0].id);
         }
       }
     } catch (err) {
@@ -90,7 +119,7 @@ export const GmailIntegrationConsole: React.FC = () => {
     } finally {
       setIsSyncing(false);
     }
-  }, [settings.ownerEmail, selectedId]);
+  }, [settings.ownerEmail]);
 
   useEffect(() => {
     loadMailbox();
@@ -98,6 +127,7 @@ export const GmailIntegrationConsole: React.FC = () => {
 
   const filteredMessages = messages.filter((m) => (filter === 'all' ? true : m.category === filter));
   const selectedMessage = filteredMessages.find((m) => m.id === selectedId) || filteredMessages[0] || null;
+  const selectedOutbox = outbox.find((entry) => entry.id === selectedOutboxId) || outbox[0] || null;
 
   const handleGenerateAiDraft = async () => {
     setIsGeneratingDraft(true);
@@ -249,7 +279,7 @@ export const GmailIntegrationConsole: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Sender: <span className="font-mono text-slate-200">{fromAddress}</span> · Lettr / SMTP Outbox ({outboxCount} logged) · Sandbox keys send via <span className="font-mono text-slate-300">dev.uselettr.com</span> to your own inbox
+                Sender: <span className="font-mono text-slate-200">{fromAddress}</span> · Lettr / SMTP Outbox ({outboxCount} logged) · Bridge: <span className="font-mono text-slate-300">{bridgeLastSeen ? new Date(bridgeLastSeen).toLocaleString() : 'Never seen'}</span>
               </p>
             </div>
           </div>
@@ -341,6 +371,54 @@ export const GmailIntegrationConsole: React.FC = () => {
             })}
           </div>
         )}
+
+        {domainCheck?.lettrApi && (
+          <div className="pt-3 border-t border-slate-800/80 text-xs">
+            {domainCheck.lettrApi.checked ? (
+              <div
+                className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                  domainCheck.lettrApi.error
+                    ? 'border-amber-500/30 bg-amber-500/5 text-amber-200'
+                    : domainCheck.lettrApi.domainStatus === 'approved'
+                    ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200'
+                    : 'border-cyan-500/30 bg-cyan-500/5 text-cyan-200'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  {domainCheck.lettrApi.error ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  )}
+                  <span>
+                    Lettr API Verification:{' '}
+                    {domainCheck.lettrApi.error
+                      ? domainCheck.lettrApi.error
+                      : `Domain ${String(domainCheck.lettrApi.domainStatus || 'pending').toUpperCase()}`}
+                  </span>
+                </div>
+                {!domainCheck.lettrApi.error && (
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200">
+                      CNAME: {domainCheck.lettrApi.cnameStatus || 'unknown'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200">
+                      DKIM: {domainCheck.lettrApi.dkimStatus || 'unknown'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200">
+                      DMARC: {domainCheck.lettrApi.dmarcStatus || 'unknown'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 text-amber-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Add <strong className="font-mono">LETTR_API_KEY</strong> in Secrets to enable Lettr API domain verification.</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Main Mailbox Grid */}
@@ -352,12 +430,13 @@ export const GmailIntegrationConsole: React.FC = () => {
               { id: 'all', label: `All (${messages.length})` },
               { id: 'payment_notice', label: 'Payment Notices' },
               { id: 'quarantine', label: 'Quarantine' },
+              { id: 'outbox', label: `Outbox (${outbox.length})` },
             ].map((f) => (
               <button
                 key={f.id}
                 type="button"
-                onClick={() => setFilter(f.id as any)}
-                className={`px-3 py-1.5 rounded-lg border transition-colors ${
+                onClick={() => setFilter(f.id as 'all' | 'payment_notice' | 'quarantine' | 'outbox')}
+                className={`px-3 py-1.5 rounded-lg border whitespace-nowrap transition-colors ${
                   filter === f.id
                     ? 'bg-cyan-500 text-slate-950 font-bold border-cyan-400'
                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
@@ -369,7 +448,63 @@ export const GmailIntegrationConsole: React.FC = () => {
           </div>
 
           <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-            {filteredMessages.length === 0 ? (
+            {filter === 'outbox' ? (
+              outbox.length === 0 ? (
+                <div className="p-8 rounded-2xl border border-dashed border-slate-800 text-center text-xs text-slate-500 space-y-2">
+                  <Send className="w-7 h-7 mx-auto opacity-50" />
+                  <p>No outbound email logs yet. Dispatched and queued transactional emails appear here.</p>
+                </div>
+              ) : (
+                outbox.map((entry) => {
+                  const statusClass =
+                    entry.status === 'sent'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : entry.status === 'failed'
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+                  return (
+                    <div
+                      key={entry.id}
+                      onClick={() => {
+                        setSelectedOutboxId(entry.id);
+                        if (entry.to && entry.to.includes('@')) setRecipientEmail(entry.to);
+                      }}
+                      className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                        selectedOutbox?.id === entry.id
+                          ? 'border-cyan-400 bg-cyan-500/10'
+                          : 'border-slate-800 bg-slate-900/50 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs mb-1 gap-2">
+                        <span className="font-semibold text-slate-200 truncate">{entry.to}</span>
+                        <span className="text-[10px] text-slate-500 font-mono shrink-0">
+                          {entry.sentAt ? new Date(entry.sentAt).toLocaleTimeString() : '—'}
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-100 truncate mb-1">{entry.subject}</h4>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-800 text-[10px]">
+                        <span className={`px-1.5 py-0.5 rounded font-bold border uppercase ${statusClass}`}>
+                          {entry.status || 'logged'}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono border border-slate-700">
+                          {entry.provider || 'none'}
+                        </span>
+                        {entry.kind && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 font-mono">
+                            {entry.kind}
+                          </span>
+                        )}
+                        {entry.sandboxUsed && (
+                          <span className="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 font-mono border border-purple-500/30">
+                            dev.uselettr.com
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )
+            ) : filteredMessages.length === 0 ? (
               <div className="p-8 rounded-2xl border border-dashed border-slate-800 text-center text-xs text-slate-500 space-y-2">
                 <Inbox className="w-7 h-7 mx-auto opacity-50" />
                 <p>No ingested email notices yet. HMAC-signed email forwarders report to `/api/ingest/email`.</p>
@@ -418,10 +553,54 @@ export const GmailIntegrationConsole: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Message Viewer & Real Gemini Draft Composer */}
+        {/* Right: Message / Outbox Viewer & Real Gemini Draft Composer */}
         <div className="lg:col-span-7 space-y-4">
           <div className="p-5 rounded-2xl border border-slate-800 bg-[#111B2E] space-y-4">
-            {selectedMessage ? (
+            {filter === 'outbox' && selectedOutbox ? (
+              <div className="space-y-3 border-b border-slate-800 pb-4 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-heading font-bold text-base text-white">{selectedOutbox.subject}</h3>
+                  <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                    {selectedOutbox.sentAt ? new Date(selectedOutbox.sentAt).toLocaleString() : '—'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                  <span className="text-slate-400">To: <span className="text-slate-200">{selectedOutbox.to}</span></span>
+                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">
+                    {selectedOutbox.provider || 'none'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 uppercase">
+                    {selectedOutbox.status || 'logged'}
+                  </span>
+                  {selectedOutbox.sandboxUsed && (
+                    <span className="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-500/30 text-purple-200">
+                      dev.uselettr.com sandbox
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div className="text-slate-500 text-[10px]">Kind</div>
+                    <div className="text-slate-200 truncate">{selectedOutbox.kind || 'general'}</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div className="text-slate-500 text-[10px]">Message ID</div>
+                    <div className="text-slate-200 truncate" title={selectedOutbox.messageId || '—'}>
+                      {selectedOutbox.messageId || '—'}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div className="text-slate-500 text-[10px]">Attempts</div>
+                    <div className="text-slate-200">{selectedOutbox.attempts ?? 1}</div>
+                  </div>
+                </div>
+                {selectedOutbox.detail && (
+                  <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-200 whitespace-pre-wrap leading-relaxed">
+                    {selectedOutbox.detail}
+                  </div>
+                )}
+              </div>
+            ) : selectedMessage ? (
               <div className="space-y-3 border-b border-slate-800 pb-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-heading font-bold text-base text-white">{selectedMessage.subject}</h3>

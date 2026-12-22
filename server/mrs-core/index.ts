@@ -92,6 +92,9 @@ import {
   ConfirmationState,
   SponsorAdCampaign,
   ActionEngineRunReport,
+  HumanCheckupChecks,
+  HumanCheckupRecord,
+  AToZStageReadiness,
 } from './types.js';
 
 export { FirestoreStore, FileStore, MemoryStore };
@@ -126,6 +129,12 @@ const DEFAULT_SETTINGS: SystemSettings = {
     'S-MRS-02': false,
     'S-MRS-11': false,
     'S-MRS-12': false,
+    'S-MRS-13': false,
+    'S-MRS-14': false,
+    'S-MRS-15': false,
+    'S-MRS-16': false,
+    'S-MRS-17': false,
+    'S-MRS-18': false,
     'S-GRV-01': false,
   },
   fulfilmentPaused: false,
@@ -1076,7 +1085,7 @@ Respond as JSON with exact keys:
       );
 
       return res.json({
-        reply: parsed.reply || 'I am Camellia · AI assistant for M R S Services. How can I assist you with our 16 services?',
+        reply: parsed.reply || `I am Camellia · AI assistant for M R S Services. How can I assist you with our ${CATALOG_SERVICES.length} services?`,
         recommendedServiceId: matched?.id,
         recommendedServiceName: matched?.name,
         estimatedPrice: matched ? `${matched.rateLabelUSD} (${matched.rateLabelBDT})` : undefined,
@@ -1768,6 +1777,183 @@ Respond as JSON with exact keys:
     return res.json({ success: true, message: 'Signed out' });
   });
 
+  function computeDraftFingerprint(rawText: string): string {
+    const normalized = stripAiDraftBanners(String(rawText || '')).replace(/\r\n/g, '\n').trim();
+    return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+  }
+
+  function isHumanCheckupStale(job?: FulfilmentJob | null, overrideDraft?: string): boolean {
+    if (!job?.humanCheckup) return false;
+    const candidate = typeof overrideDraft === 'string' ? overrideDraft : job.workingDraft || '';
+    if (!candidate.trim()) return false;
+    return computeDraftFingerprint(candidate) !== job.humanCheckup.draftFingerprint;
+  }
+
+  function sanitizeWorkStateForClient(ws: OrderWorkState): OrderWorkState {
+    if (!ws.humanCheckup) return ws;
+    // Never expose internal reviewer notes or changes_requested internal draft details to client portal
+    if (ws.humanCheckup.verdict !== 'approved' || ws.humanCheckupStale) {
+      const { humanCheckup: _hc, humanCheckupStale: _hs, ...rest } = ws;
+      return rest;
+    }
+    return {
+      ...ws,
+      humanCheckup: {
+        ...ws.humanCheckup,
+        notes: '',
+      },
+    };
+  }
+
+  function buildAToZReadiness(
+    order: OrderRecord,
+    job?: FulfilmentJob | null,
+    deliverables: DeliverableRecord[] = [],
+    invoices: InvoiceRecord[] = []
+  ): AToZStageReadiness[] {
+    const tasks = Array.isArray(job?.executionTasks) ? job!.executionTasks : [];
+    const pendingGuided = tasks.filter(
+      (t) => (t.mode === 'GUIDED' || t.status === 'PENDING CLIENT ACTION') && !t.completed
+    ).length;
+    const completedTasks = tasks.filter(
+      (t) => t.completed || t.status === 'COMPLETED' || t.status === 'COMPLETED (client action confirmed)'
+    ).length;
+    const draftText = String(job?.workingDraft || '');
+    const draftReady = stripAiDraftBanners(draftText).trim().length >= 80;
+    const isPaid = invoices.some((i) => i.status === 'paid_verified');
+    const hasMissingInputs = order.state === 'intake_pending' || (Array.isArray(order.missingInputs) && order.missingInputs.length > 0);
+    const stale = isHumanCheckupStale(job);
+    const checkupApproved = Boolean(job?.humanCheckup?.verdict === 'approved' && !stale);
+    const checkupRejected = Boolean(job?.humanCheckup?.verdict === 'changes_requested');
+    const delivered = order.state === 'delivered' || order.state === 'closed' || deliverables.length > 0;
+
+    return [
+      {
+        stage: 1,
+        key: 'order',
+        label: 'Work Order',
+        done: Boolean(order.orderId && order.serviceId),
+        detail: isPaid ? 'Invoice paid & verified' : order.deliverablesLocked ? 'Payment pending (preview lock)' : 'Order registered',
+      },
+      {
+        stage: 2,
+        key: 'intake',
+        label: 'Input Audit',
+        done: !hasMissingInputs && Boolean(order.details || (order.intake && Object.keys(order.intake).length > 0) || order.files?.length),
+        blocked: hasMissingInputs,
+        detail: hasMissingInputs
+          ? `Missing: ${(order.missingInputs || []).join(', ') || 'client clarification'}`
+          : job?.aiTriageResult?.complexity
+          ? `Triaged (${job.aiTriageResult.complexity})`
+          : 'Inputs received',
+      },
+      {
+        stage: 3,
+        key: 'plan',
+        label: 'Task Plan',
+        done: tasks.length > 0,
+        blocked: pendingGuided > 0,
+        detail: tasks.length > 0 ? `${completedTasks}/${tasks.length} tasks done${pendingGuided > 0 ? ` (${pendingGuided} waiting client)` : ''}` : 'Plan not initialized yet',
+      },
+      {
+        stage: 4,
+        key: 'execute',
+        label: 'Execution',
+        done: draftReady || deliverables.length > 0,
+        detail: draftReady ? `${stripAiDraftBanners(draftText).trim().length} chars in working copy` : 'Draft pending substantive output (>=80 chars)',
+      },
+      {
+        stage: 5,
+        key: 'checkpoint',
+        label: 'Checkpoint',
+        done: Boolean(job?.checkpointApproved),
+        detail: job?.checkpointApproved ? 'Preview approved in scope' : 'Awaiting checkpoint approval',
+      },
+      {
+        stage: 6,
+        key: 'human_checkup',
+        label: 'Human Checkup',
+        done: checkupApproved,
+        blocked: checkupRejected || stale,
+        detail: checkupApproved
+          ? `Approved by ${job!.humanCheckup!.reviewerName} (${job!.humanCheckup!.score}/100)`
+          : stale
+          ? 'Draft edited after sign-off — re-check required'
+          : checkupRejected
+          ? `Changes requested by ${job!.humanCheckup!.reviewerName}`
+          : 'Awaiting human specialist checkup',
+      },
+      {
+        stage: 7,
+        key: 'deliver',
+        label: 'Delivery Package',
+        done: delivered,
+        detail: delivered ? `${deliverables.length} deliverable(s) published` : 'Ready to package after human checkup',
+      },
+      {
+        stage: 8,
+        key: 'close',
+        label: 'Accept & Close',
+        done: order.state === 'closed',
+        detail: order.state === 'closed'
+          ? 'Order closed cleanly'
+          : order.deliveryAcceptedAt
+          ? 'Client accepted — ready to close'
+          : 'Awaiting client acceptance / close',
+      },
+    ];
+  }
+
+  function evaluateHumanCheckupGate(
+    job: FulfilmentJob | null | undefined,
+    opts: { requireHumanCheckup?: boolean; overrideHumanCheckup?: boolean; draftOverride?: string }
+  ): { ok: true; verified: boolean; overridden: boolean; warning?: string } | { ok: false; code: string; error: string } {
+    if (opts.overrideHumanCheckup) {
+      return {
+        ok: true,
+        verified: false,
+        overridden: true,
+        warning: 'Human checkup gate overridden explicitly by owner.',
+      };
+    }
+    const hc = job?.humanCheckup;
+    if (hc?.verdict === 'changes_requested') {
+      return {
+        ok: false,
+        code: 'human_checkup_rejected',
+        error: `Human reviewer (${hc.reviewerName}) requested changes: ${hc.notes || 'Address feedback and re-approve Stage 6 human checkup before releasing.'}`,
+      };
+    }
+    const stale = isHumanCheckupStale(job, opts.draftOverride);
+    if (opts.requireHumanCheckup) {
+      if (!hc) {
+        return {
+          ok: false,
+          code: 'human_checkup_required',
+          error: 'Stage 6 Human Expert Checkup sign-off is required before delivering to the client.',
+        };
+      }
+      if (stale) {
+        return {
+          ok: false,
+          code: 'human_checkup_stale',
+          error: 'Working draft changed after the last Human Checkup sign-off. Re-run Human Checkup before releasing.',
+        };
+      }
+    }
+    if (hc?.verdict === 'approved' && !stale) {
+      return { ok: true, verified: true, overridden: false };
+    }
+    return {
+      ok: true,
+      verified: false,
+      overridden: false,
+      warning: stale
+        ? 'Draft changed after human checkup sign-off.'
+        : 'Released without recorded Stage 6 human checkup sign-off.',
+    };
+  }
+
   function buildOrderWorkStateSummary(order: OrderRecord, job?: FulfilmentJob | null): OrderWorkState {
     const tasks = Array.isArray(job?.executionTasks) ? job!.executionTasks : [];
     const totalTasks = tasks.length;
@@ -1787,6 +1973,7 @@ Respond as JSON with exact keys:
     const pendingChangeRequests = Array.isArray(order.changeRequests)
       ? order.changeRequests.filter((cr) => cr.status === 'pending').length
       : 0;
+    const humanCheckupStale = isHumanCheckupStale(job);
 
     return {
       activeStage: job?.activeStage ?? (order.state === 'closed' ? 8 : order.state === 'delivered' ? 7 : 1),
@@ -1802,6 +1989,7 @@ Respond as JSON with exact keys:
       pendingChangeRequests,
       pendingGuidedTasks,
       executionTasks: tasks,
+      ...(job?.humanCheckup ? { humanCheckup: job.humanCheckup, humanCheckupStale } : {}),
       ...(order.deliveryAcceptedAt ? { deliveryAcceptedAt: order.deliveryAcceptedAt } : {}),
       ...(typeof order.accessRevokedConfirmed === 'boolean' ? { accessRevokedConfirmed: order.accessRevokedConfirmed } : {}),
       updatedAt: job?.updatedAt || order.updatedAt,
@@ -1867,7 +2055,7 @@ Respond as JSON with exact keys:
     const jobMap = new Map(jobs.map((j) => [j.orderId, j]));
     const enrichedOrders = orders.map((o) => ({
       ...o,
-      workState: o.workState || buildOrderWorkStateSummary(o, jobMap.get(o.id)),
+      workState: sanitizeWorkStateForClient(o.workState || buildOrderWorkStateSummary(o, jobMap.get(o.id))),
     }));
 
     return res.json({
@@ -1981,7 +2169,7 @@ Respond as JSON with exact keys:
       }
     }
 
-    const workState = order.workState || buildOrderWorkStateSummary(order, job);
+    const workState = sanitizeWorkStateForClient(order.workState || buildOrderWorkStateSummary(order, job));
     return res.json({
       order: { ...order, workState },
       invoice,
@@ -3758,10 +3946,14 @@ Reply concisely and helpfully.`;
   app.get('/api/admin/orders/:id/work-state', adminAuth, async (req: Request, res: Response) => {
     const order = await store.get<OrderRecord>('orders', req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
-    const [job, deliverables] = await Promise.all([
+    const [job, deliverables, invoices] = await Promise.all([
       store.get<FulfilmentJob>('jobs', `JOB-${order.id}`),
       store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id),
+      store.list<InvoiceRecord>('invoices', (i) => i.orderId === order.id),
     ]);
+    const draftFingerprint = computeDraftFingerprint(job?.workingDraft || '');
+    const isCheckupStale = isHumanCheckupStale(job);
+    const aToZReadiness = buildAToZReadiness(order, job, deliverables, invoices);
     return res.json({
       orderId: order.id,
       workingDraft: job?.workingDraft || '',
@@ -3773,11 +3965,258 @@ Reply concisely and helpfully.`;
       universalChecks: job?.universalChecks || null,
       serviceChecks: job?.serviceChecks || null,
       aiTriageResult: job?.aiTriageResult || null,
+      humanCheckup: job?.humanCheckup || null,
+      humanCheckupHistory: job?.humanCheckupHistory || [],
+      draftFingerprint,
+      isCheckupStale,
+      aToZReadiness,
       qa: job?.qa || [],
       jobState: job?.state || 'queued',
       summary: job?.summary || '',
       error: job?.error || '',
       deliverables: deliverables.map(({ base64Data: _b, ...rest }) => rest),
+    });
+  });
+
+  app.post('/api/admin/orders/:id/human-checkup', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const {
+      reviewerName,
+      verdict,
+      notes = '',
+      checkedItems,
+      workingDraft,
+      allowOverride = false,
+      stage = 6,
+    } = req.body || {};
+
+    const cleanReviewer = String(reviewerName || '').trim().slice(0, 80);
+    if (cleanReviewer.length < 2) {
+      return res.status(400).json({ error: 'Reviewer name (at least 2 characters) is required for human checkup sign-off.' });
+    }
+    if (verdict !== 'approved' && verdict !== 'changes_requested') {
+      return res.status(400).json({ error: 'Verdict must be "approved" or "changes_requested".' });
+    }
+    const cleanNotes = String(notes || '').trim().slice(0, 2000);
+    if (verdict === 'changes_requested' && cleanNotes.length < 5) {
+      return res.status(400).json({ error: 'Provide specific revision notes (at least 5 characters) when requesting changes.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const jobId = `JOB-${order.id}`;
+    let job = await store.get<FulfilmentJob>('jobs', jobId);
+    if (!job) {
+      job = {
+        id: jobId,
+        orderId: order.id,
+        serviceId: order.serviceId,
+        state: 'owner_review',
+        activeStage: 6,
+        qa: [],
+        retryCount: 0,
+        changeLogs: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+    }
+
+    const effectiveDraft = typeof workingDraft === 'string' ? workingDraft.slice(0, 60000) : job.workingDraft || '';
+    const qaEval = evaluateDraftQuality(effectiveDraft, order);
+    const blockingFailures = (qaEval.qa || []).filter((q) => !q.passed && q.severity === 'block');
+    const automatedQcPassed = blockingFailures.length === 0;
+
+    const tasks = Array.isArray(job.executionTasks) ? job.executionTasks : [];
+    const pendingGuided = tasks.filter(
+      (t) => (t.mode === 'GUIDED' || t.status === 'PENDING CLIENT ACTION') && !t.completed
+    );
+    const guidedTasksResolved = pendingGuided.length === 0;
+
+    const normalizedChecks: HumanCheckupChecks = {
+      scopeAligned: Boolean(checkedItems?.scopeAligned),
+      accuracyVerified: Boolean(checkedItems?.accuracyVerified),
+      privacyRedacted: Boolean(checkedItems?.privacyRedacted),
+      formattingReviewed: Boolean(checkedItems?.formattingReviewed),
+      clientOwnedNeutral: Boolean(checkedItems?.clientOwnedNeutral),
+      serviceChecklistComplete: Boolean(checkedItems?.serviceChecklistComplete),
+    };
+    const checkedCount = Object.values(normalizedChecks).filter(Boolean).length;
+    const totalChecks = Object.keys(normalizedChecks).length;
+
+    if (verdict === 'approved' && !allowOverride) {
+      if (checkedCount < totalChecks) {
+        return res.status(409).json({
+          success: false,
+          code: 'checkup_incomplete',
+          error: `All ${totalChecks} human expert checkup items must be verified before approving (${checkedCount}/${totalChecks} checked).`,
+        });
+      }
+      if (!automatedQcPassed) {
+        return res.status(409).json({
+          success: false,
+          code: 'automated_qc_failed',
+          error: 'Automated quality checks have blocking failures. Fix the draft before signing off human checkup.',
+          blockingFailures,
+        });
+      }
+    }
+
+    if (verdict === 'approved' && allowOverride && cleanNotes.length < 5) {
+      return res.status(400).json({
+        success: false,
+        error: 'Written justification (at least 5 characters) in notes is required when overriding a failed checkup gate.',
+      });
+    }
+
+    // Score calculation: 60% human expert checklist + 25% automated QC + 15% guided tasks resolved
+    const humanPart = Math.round((checkedCount / totalChecks) * 60);
+    const qcPart = automatedQcPassed ? 25 : 0;
+    const guidedPart = guidedTasksResolved ? 15 : 0;
+    const score = Math.min(100, humanPart + qcPart + guidedPart);
+
+    const draftFingerprint = computeDraftFingerprint(effectiveDraft);
+    const checkupRecord: HumanCheckupRecord = {
+      id: `HC-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+      orderId: order.id,
+      reviewerName: cleanReviewer,
+      reviewerEmail: OWNER_EMAIL,
+      verdict,
+      stage: typeof stage === 'number' && stage >= 1 && stage <= 8 ? stage : 6,
+      score,
+      notes: cleanNotes,
+      checkedItems: normalizedChecks,
+      automatedQcPassed,
+      guidedTasksResolved,
+      draftFingerprint,
+      checkedAt: nowIso,
+    };
+
+    const nextHistory = [checkupRecord, ...(job.humanCheckupHistory || [])].slice(0, 25);
+    const nextLogs = [
+      ...(job.changeLogs || []),
+      {
+        id: `log-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString(),
+        action:
+          verdict === 'approved'
+            ? `Human checkup APPROVED by ${cleanReviewer} (${score}/100, fp:${draftFingerprint.slice(0, 8)})${allowOverride ? ' [OVERRIDE]' : ''}`
+            : `Human checkup REQUESTED CHANGES by ${cleanReviewer}: ${cleanNotes}`,
+        reason: verdict === 'approved' ? 'Stage 6 Human Expert Sign-Off' : 'Stage 6 Rework Loop -> Stage 4',
+        operator: cleanReviewer,
+      },
+    ].slice(-100);
+
+    const nextState: FulfilmentJob['state'] = verdict === 'approved' ? 'owner_review' : 'owner_task';
+    const nextStage = verdict === 'approved' ? Math.max(job.activeStage || 6, 7) : 4;
+    const updatedJob: FulfilmentJob = {
+      ...job,
+      state: nextState,
+      activeStage: nextStage,
+      workingDraft: effectiveDraft,
+      qa: qaEval.qa,
+      humanCheckup: checkupRecord,
+      humanCheckupHistory: nextHistory,
+      changeLogs: nextLogs,
+      summary:
+        verdict === 'approved'
+          ? `Human expert checkup approved by ${cleanReviewer} (${score}/100). Ready for Stage 7 delivery.`
+          : `Rework required per ${cleanReviewer}: ${cleanNotes.slice(0, 140)}`,
+      updatedAt: nowIso,
+    };
+    await store.set('jobs', jobId, updatedJob);
+
+    const [deliverables, invoices] = await Promise.all([
+      store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id),
+      store.list<InvoiceRecord>('invoices', (i) => i.orderId === order.id),
+    ]);
+    const workStateSummary = buildOrderWorkStateSummary(order, updatedJob);
+    const orderUpdates: Partial<OrderRecord> = {
+      ...(verdict === 'changes_requested' && order.state === 'owner_review' ? { state: 'in_progress', status: 'In progress' } : {}),
+      workState: workStateSummary,
+      updatedAt: nowIso,
+    };
+    await store.update('orders', order.id, orderUpdates);
+    await recordAudit(
+      verdict === 'approved' ? 'HUMAN_CHECKUP_APPROVED' : 'HUMAN_CHECKUP_CHANGES_REQUESTED',
+      OWNER_EMAIL,
+      `${cleanReviewer} ${verdict} checkup ${checkupRecord.id} (${score}/100) for ${order.id}`,
+      order.id
+    );
+
+    return res.json({
+      success: true,
+      humanCheckup: checkupRecord,
+      humanCheckupHistory: nextHistory,
+      isCheckupStale: false,
+      draftFingerprint,
+      aToZReadiness: buildAToZReadiness({ ...order, ...orderUpdates }, updatedJob, deliverables, invoices),
+      workState: updatedJob,
+      orderWorkState: workStateSummary,
+      order: { ...order, ...orderUpdates },
+    });
+  });
+
+  app.get('/api/admin/orders/:id/a-to-z-report', adminAuth, async (req: Request, res: Response) => {
+    const order = await store.get<OrderRecord>('orders', req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    const [job, deliverables, invoices, payments] = await Promise.all([
+      store.get<FulfilmentJob>('jobs', `JOB-${order.id}`),
+      store.list<DeliverableRecord>('deliverables', (d) => d.orderId === order.id),
+      store.list<InvoiceRecord>('invoices', (i) => i.orderId === order.id),
+      store.list<PaymentSubmission>('payments', (p) => p.orderId === order.id),
+    ]);
+    const readiness = buildAToZReadiness(order, job, deliverables, invoices);
+    const completedStages = readiness.filter((s) => s.done).length;
+    const isCheckupStale = isHumanCheckupStale(job);
+    const trackedMinutes = Array.isArray(order.timesheet)
+      ? order.timesheet.reduce((acc, entry) => acc + (Number(entry.minutes) || 0), 0)
+      : 0;
+
+    return res.json({
+      generatedAt: new Date().toISOString(),
+      order: {
+        orderId: order.id,
+        clientId: order.clientId,
+        clientName: order.clientName,
+        clientEmail: order.clientEmail,
+        serviceId: order.serviceId,
+        serviceName: order.serviceName,
+        state: order.state,
+        status: order.status,
+        quoteAmount: order.quoteAmount,
+        currency: order.currency || 'USD',
+        revisionsUsed: order.revisionsUsed ?? 0,
+        revisionsTotal: order.revisionsTotal ?? 2,
+        deliveryAcceptedAt: order.deliveryAcceptedAt || null,
+        accessRevokedConfirmed: Boolean(order.accessRevokedConfirmed),
+        deliveryFeedbackNote: order.deliveryFeedbackNote || null,
+        createdAt: order.createdAt,
+        closedAt: order.closedAt || null,
+      },
+      invoiceSummary: invoices.map((i) => ({
+        invoiceId: i.invoiceId,
+        status: i.status,
+        amountUSD: i.amountUSD,
+        totalPaid: i.totalPaid,
+        amountDue: i.amountDue,
+      })),
+      verifiedPayments: payments.filter((p) => p.status === 'verified').length,
+      completionPct: Math.round((completedStages / readiness.length) * 100),
+      completedStages,
+      totalStages: readiness.length,
+      readiness,
+      humanCheckup: job?.humanCheckup || null,
+      humanCheckupHistory: job?.humanCheckupHistory || [],
+      isCheckupStale,
+      draftFingerprint: computeDraftFingerprint(job?.workingDraft || ''),
+      tasks: job?.executionTasks || [],
+      trackedMinutes,
+      timesheet: order.timesheet || [],
+      changeRequests: order.changeRequests || [],
+      qa: job?.qa || [],
+      deliverables: deliverables.map(({ base64Data: _b, ...rest }) => rest),
+      changeLogs: job?.changeLogs || [],
     });
   });
 
@@ -3929,7 +4368,19 @@ Reply concisely and helpfully.`;
     const order = await store.get<OrderRecord>('orders', req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    const { title, summary, content, fileName, format = 'md', base64Data, downloadUrl, externalUrl, deliveryNote } = req.body || {};
+    const {
+      title,
+      summary,
+      content,
+      fileName,
+      format = 'md',
+      base64Data,
+      downloadUrl,
+      externalUrl,
+      deliveryNote,
+      requireHumanCheckup,
+      overrideHumanCheckup,
+    } = req.body || {};
     if (!title && !fileName) return res.status(400).json({ error: 'Deliverable title or fileName required' });
 
     let rawText = typeof content === 'string' ? stripAiDraftBanners(content) : '';
@@ -3939,6 +4390,24 @@ Reply concisely and helpfully.`;
         .replace(/\n*---\s*\n+\*M R S[^\n]*\*\s*$/i, '')
         .trim();
     }
+
+    const linkedJobForGate = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    const gateResult = evaluateHumanCheckupGate(linkedJobForGate, {
+      requireHumanCheckup: Boolean(requireHumanCheckup),
+      overrideHumanCheckup: Boolean(overrideHumanCheckup),
+      draftOverride: rawText || linkedJobForGate?.workingDraft || '',
+    });
+    if (!gateResult.ok) {
+      return res.status(409).json({
+        success: false,
+        code: gateResult.code,
+        error: gateResult.error,
+      });
+    }
+    if (gateResult.overridden) {
+      await recordAudit('HUMAN_CHECKUP_OVERRIDDEN', OWNER_EMAIL, `Human checkup gate overridden during deliverable publish for ${order.id}`, order.id);
+    }
+
     const b64 = base64Data
       ? stripBase64DataUriPrefix(String(base64Data))
       : Buffer.from(String(rawText || summary || title || ''), 'utf8').toString('base64');
@@ -4024,7 +4493,13 @@ Reply concisely and helpfully.`;
         console.error('[Deliverable Published Email Error]', mailErr);
       }
     }
-    return res.status(201).json({ success: true, deliverable: del, order: updatedOrder });
+    return res.status(201).json({
+      success: true,
+      deliverable: del,
+      order: updatedOrder,
+      humanCheckupVerified: gateResult.verified,
+      ...(gateResult.warning ? { checkupWarning: gateResult.warning } : {}),
+    });
   });
 
   // Human Binary Deliverable File Upload (PDF, DOCX, XLSX, CSV, PNG, SVG, ZIP, HTML, MD)
@@ -4037,7 +4512,16 @@ Reply concisely and helpfully.`;
     const order = await store.get<OrderRecord>('orders', req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    const { title, summary, fileName, base64Data, deliveryNote, publishNow = true } = req.body || {};
+    const {
+      title,
+      summary,
+      fileName,
+      base64Data,
+      deliveryNote,
+      publishNow = true,
+      requireHumanCheckup,
+      overrideHumanCheckup,
+    } = req.body || {};
     if (!fileName || typeof fileName !== 'string' || !base64Data || typeof base64Data !== 'string') {
       return res.status(400).json({ error: 'fileName and base64Data are required for file upload.' });
     }
@@ -4051,6 +4535,24 @@ Reply concisely and helpfully.`;
     const buf = Buffer.from(cleanB64, 'base64');
     if (buf.length === 0) return res.status(400).json({ error: 'Uploaded file is empty.' });
     if (buf.length > MAX_HUMAN_DELIVERABLE_BYTES) return res.status(400).json({ error: 'File exceeds 10 MB deliverable limit.' });
+
+    const linkedJobForUploadGate = await store.get<FulfilmentJob>('jobs', `JOB-${order.id}`);
+    const uploadGateResult = publishNow
+      ? evaluateHumanCheckupGate(linkedJobForUploadGate, {
+          requireHumanCheckup: Boolean(requireHumanCheckup),
+          overrideHumanCheckup: Boolean(overrideHumanCheckup),
+        })
+      : { ok: true as const, verified: Boolean(linkedJobForUploadGate?.humanCheckup?.verdict === 'approved'), overridden: false };
+    if (!uploadGateResult.ok) {
+      return res.status(409).json({
+        success: false,
+        code: uploadGateResult.code,
+        error: uploadGateResult.error,
+      });
+    }
+    if (uploadGateResult.overridden) {
+      await recordAudit('HUMAN_CHECKUP_OVERRIDDEN', OWNER_EMAIL, `Human checkup gate overridden during file upload for ${order.id}`, order.id);
+    }
 
     const invoices = await store.list<InvoiceRecord>('invoices', (i) => i.orderId === order.id);
     const isPaid = invoices.some((i) => i.status === 'paid_verified') || order.status === 'Verified' || !order.deliverablesLocked;
@@ -4129,7 +4631,13 @@ Reply concisely and helpfully.`;
       }
     }
     const { base64Data: _omit, ...safeDel } = del;
-    return res.status(201).json({ success: true, deliverable: safeDel, order: updatedOrder });
+    return res.status(201).json({
+      success: true,
+      deliverable: safeDel,
+      order: updatedOrder,
+      humanCheckupVerified: uploadGateResult.verified,
+      ...(uploadGateResult.warning ? { checkupWarning: uploadGateResult.warning } : {}),
+    });
   });
 
   // Human Work Time Tracking & Task Completion (Stage 4)
@@ -4430,7 +4938,17 @@ Reply concisely and helpfully.`;
         blockingFailures,
       });
     }
-
+    const releaseGate = evaluateHumanCheckupGate(job, {
+      requireHumanCheckup: Boolean(req.body?.requireHumanCheckup),
+      overrideHumanCheckup: Boolean(req.body?.force || req.body?.overrideHumanCheckup),
+    });
+    if (!releaseGate.ok) {
+      return res.status(409).json({
+        success: false,
+        code: releaseGate.code,
+        error: releaseGate.error,
+      });
+    }
     const nowIso = new Date().toISOString();
     const order = await store.get<OrderRecord>('orders', job.orderId);
     const invoices = await store.list<InvoiceRecord>('invoices', (i) => i.orderId === job.orderId);
@@ -5569,6 +6087,8 @@ Return valid JSON:
     }
     const bridges = await getBridges();
     const isCloud = typeof store.isCloudConnected === 'function' ? store.isCloudConnected() : store.isDurable();
+    const emailTransport = getEmailTransportStatus();
+    const liveCfg = getServerConfig();
     const checks = [
       {
         id: 'database',
@@ -5579,6 +6099,22 @@ Return valid JSON:
       { id: 'sms_phone', ok: Boolean(bridges.sms.lastSeen), detail: bridges.sms.lastSeen ? `Last seen: ${bridges.sms.lastSeen}` : 'Never reported' },
       { id: 'gmail_collector', ok: Boolean(bridges.email.lastSeen), detail: bridges.email.lastSeen ? `Last seen: ${bridges.email.lastSeen}` : 'Never reported' },
       { id: 'binance_poller', ok: Boolean(bridges.provider.lastSeen), detail: bridges.provider.lastSeen ? `Last seen: ${bridges.provider.lastSeen}` : 'Never reported' },
+      {
+        id: 'email_transport',
+        ok: emailTransport.configured,
+        detail: emailTransport.configured
+          ? `${emailTransport.activeProvider} (${emailTransport.fromAddress})`
+          : 'LETTR_API_KEY / SMTP not configured (queued in outbox)',
+      },
+      {
+        id: 'supabase_mirror',
+        ok: Boolean(liveCfg.supabaseUrl && liveCfg.supabaseServiceRoleKey),
+        detail: liveCfg.supabaseUrl
+          ? liveCfg.supabaseServiceRoleKey
+            ? 'Configured for PostgreSQL mirror'
+            : 'URL set; SUPABASE_SECRET_KEY unset'
+          : 'Not configured',
+      },
     ];
     return res.json({ ok: checks.every((c) => c.ok), executionMode: 'live', adsRunMode: 'live', checks });
   };

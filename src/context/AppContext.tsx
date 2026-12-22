@@ -8,6 +8,8 @@ import {
   OrderWorkState,
   OrderWorkStateUpdatePayload,
   OrderWorkStateSaveResult,
+  HumanCheckupChecks,
+  HumanCheckupRecord,
   OrderStatus,
   PaymentRecord,
   SubscriptionRecord,
@@ -146,7 +148,8 @@ interface AppContextType {
     content: string,
     format?: DeliverableRecord['format'],
     downloadUrl?: string,
-    deliveryNote?: DeliveryNote
+    deliveryNote?: DeliveryNote,
+    opts?: { requireHumanCheckup?: boolean; overrideHumanCheckup?: boolean }
   ) => Promise<boolean>;
   uploadDeliverableFile: (
     orderId: string,
@@ -157,8 +160,30 @@ interface AppContextType {
       base64Data: string;
       deliveryNote?: DeliveryNote;
       publishNow?: boolean;
+      requireHumanCheckup?: boolean;
+      overrideHumanCheckup?: boolean;
     }
   ) => Promise<boolean>;
+  submitHumanCheckup: (
+    orderId: string,
+    payload: {
+      reviewerName: string;
+      verdict: 'approved' | 'changes_requested';
+      notes?: string;
+      checkedItems: HumanCheckupChecks;
+      workingDraft?: string;
+      allowOverride?: boolean;
+      stage?: number;
+    }
+  ) => Promise<{
+    success: boolean;
+    humanCheckup?: HumanCheckupRecord;
+    humanCheckupHistory?: HumanCheckupRecord[];
+    isCheckupStale?: boolean;
+    draftFingerprint?: string;
+    aToZReadiness?: any[];
+    error?: string;
+  }>;
   logOrderTimesheet: (orderId: string, minutes: number, note: string, taskId?: string) => Promise<boolean>;
   proposeChangeRequest: (
     orderId: string,
@@ -1520,17 +1545,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     content: string,
     format: DeliverableRecord['format'] = 'md',
     downloadUrl?: string,
-    deliveryNote?: DeliveryNote
+    deliveryNote?: DeliveryNote,
+    opts?: { requireHumanCheckup?: boolean; overrideHumanCheckup?: boolean }
   ): Promise<boolean> => {
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/deliverables`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, summary, content, format, downloadUrl, deliveryNote }),
+        body: JSON.stringify({
+          title,
+          summary,
+          content,
+          format,
+          downloadUrl,
+          deliveryNote,
+          ...(opts?.requireHumanCheckup ? { requireHumanCheckup: true } : {}),
+          ...(opts?.overrideHumanCheckup ? { overrideHumanCheckup: true } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast('Delivery Failed', data.error || `Could not publish deliverable (${res.status}).`, 'error');
+        showToast('Delivery Blocked', data.error || `Could not publish deliverable (${res.status}).`, 'warning');
         return false;
       }
       if (data.order) {
@@ -1563,6 +1598,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       base64Data: string;
       deliveryNote?: DeliveryNote;
       publishNow?: boolean;
+      requireHumanCheckup?: boolean;
+      overrideHumanCheckup?: boolean;
     }
   ): Promise<boolean> => {
     try {
@@ -1573,7 +1610,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast('File Upload Failed', data.error || `Could not upload deliverable file (${res.status}).`, 'error');
+        showToast('File Delivery Blocked', data.error || `Could not upload deliverable file (${res.status}).`, 'warning');
         return false;
       }
       if (data.order) {
@@ -1594,6 +1631,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err: any) {
       showToast('Network Error', err?.message || `Could not upload file for ${orderId}.`, 'error');
       return false;
+    }
+  };
+
+  const submitHumanCheckup = async (
+    orderId: string,
+    payload: {
+      reviewerName: string;
+      verdict: 'approved' | 'changes_requested';
+      notes?: string;
+      checkedItems: HumanCheckupChecks;
+      workingDraft?: string;
+      allowOverride?: boolean;
+      stage?: number;
+    }
+  ) => {
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/human-checkup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('Human Checkup Blocked', data.error || `Could not record checkup (${res.status}).`, 'warning');
+        return { success: false, error: data.error || 'Human checkup failed' };
+      }
+      if (data.order) {
+        const updatedOrder = adaptServerOrder(data.order);
+        setAllOrders((prev) => prev.map((o) => (o.orderId === orderId ? updatedOrder : o)));
+      } else if (data.orderWorkState) {
+        setAllOrders((prev) =>
+          prev.map((o) => (o.orderId === orderId ? { ...o, workState: data.orderWorkState } : o))
+        );
+      }
+      showToast(
+        payload.verdict === 'approved' ? 'Human Checkup Approved' : 'Changes Requested',
+        payload.verdict === 'approved'
+          ? `Signed off by ${payload.reviewerName} (${data.humanCheckup?.score ?? 100}/100). Ready for Stage 7 delivery.`
+          : `Sent back to Stage 4 with feedback from ${payload.reviewerName}.`,
+        payload.verdict === 'approved' ? 'success' : 'warning'
+      );
+      await refreshAdminData();
+      return {
+        success: true,
+        humanCheckup: data.humanCheckup,
+        humanCheckupHistory: data.humanCheckupHistory,
+        isCheckupStale: Boolean(data.isCheckupStale),
+        draftFingerprint: data.draftFingerprint,
+        aToZReadiness: data.aToZReadiness,
+      };
+    } catch (err: any) {
+      showToast('Network Error', err?.message || `Could not submit human checkup for ${orderId}.`, 'error');
+      return { success: false, error: err?.message || 'Network error' };
     }
   };
 
@@ -2202,6 +2292,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateOrderStatus,
         deliverOrder,
         uploadDeliverableFile,
+        submitHumanCheckup,
         logOrderTimesheet,
         proposeChangeRequest,
         decideChangeRequest,

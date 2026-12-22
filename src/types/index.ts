@@ -157,6 +157,9 @@ export type {
   OrderWorkStateLogEntry,
   OrderWorkStateUpdatePayload,
   OrderWorkStateSaveResult,
+  HumanCheckupChecks,
+  HumanCheckupRecord,
+  AToZStageReadiness,
 } from '../../shared/orderWorkState';
 import type { OrderWorkState } from '../../shared/orderWorkState';
 

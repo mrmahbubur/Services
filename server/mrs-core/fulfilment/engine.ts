@@ -39,6 +39,18 @@ export const SERVICE_ID_ALIASES: Record<string, string> = {
   'data-entry': 'S-MRS-11',
   'S-MRS-12': 'S-MRS-12',
   'online-learning': 'S-MRS-12',
+  'S-MRS-13': 'S-MRS-13',
+  'seo-audit': 'S-MRS-13',
+  'S-MRS-14': 'S-MRS-14',
+  'email-deliverability': 'S-MRS-14',
+  'S-MRS-15': 'S-MRS-15',
+  'workflow-automation': 'S-MRS-15',
+  'S-MRS-16': 'S-MRS-16',
+  'ai-assistant-setup': 'S-MRS-16',
+  'S-MRS-17': 'S-MRS-17',
+  'linkedin-career-kit': 'S-MRS-17',
+  'S-MRS-18': 'S-MRS-18',
+  'security-hardening': 'S-MRS-18',
   'S-GRV-01': 'S-GRV-01',
   'gravatar-identity': 'S-GRV-01',
   'S-GRV-02': 'S-GRV-02',
@@ -67,6 +79,12 @@ const CLIENT_OWNED_SERVICE_IDS = new Set([
   'S-MRS-09', // Graphic Design & Digital Visuals
   'S-MRS-11', // Data Entry & Sheet Organization
   'S-MRS-12', // Online Learning Support
+  'S-MRS-13', // Technical SEO & Core Web Vitals Audit
+  'S-MRS-14', // Business Email Deliverability
+  'S-MRS-15', // Workflow Automation & API Integration
+  'S-MRS-16', // Custom AI Assistant & Knowledge Base Setup
+  'S-MRS-17', // LinkedIn Profile & Career Kit
+  'S-MRS-18', // Website Security & Privacy Hardening
   'S-GRV-01', // Gravatar Identity Build
   'S-GRV-02', // Gravatar Domain Personalization & Links
   'S-GRV-03', // Custom-Domain Email & Link Identity Setup
@@ -176,6 +194,54 @@ const SERVICE_TASK_TEMPLATES: Record<
     { title: 'Review course syllabus & learning milestones', isAutomated: true },
     { title: 'Draft structured study notes & study tracker (client-owned)', isAutomated: true },
     { title: 'Owner academic clarity check', mode: 'DIRECT' },
+  ],
+  'S-MRS-13': [
+    { title: 'Inspect robots.txt, sitemap, TLS & HTML metadata live', isAutomated: true },
+    { title: 'Draft prioritized Technical SEO & Core Web Vitals roadmap', isAutomated: true },
+    { title: 'Owner human checkup on JSON-LD snippets & priority tiers', mode: 'DIRECT' },
+  ],
+  'S-MRS-14': [
+    { title: 'Probe live MX, SPF, DKIM, DMARC & Return-Path CNAME records', isAutomated: true },
+    { title: 'Prepare exact provider DNS records & verification sheet', isAutomated: true },
+    {
+      title: 'Client publishes SPF/DKIM/DMARC records at DNS host',
+      mode: 'GUIDED',
+      clientGuidanceSteps: [
+        'Open your domain DNS manager (Cloudflare, Namecheap, Route 53, etc.).',
+        'Add each supplied CNAME and TXT record exactly as listed.',
+        'Click Confirm Step Completed so we can re-verify live propagation.',
+      ],
+    },
+    { title: 'Owner final DNS propagation & spam-readiness checkup', mode: 'DIRECT' },
+  ],
+  'S-MRS-15': [
+    { title: 'Map trigger, transforms, retries & idempotency keys', isAutomated: true },
+    { title: 'Draft webhook/API integration blueprint & failure recovery SOP', isAutomated: true },
+    {
+      title: 'Client connects API keys / OAuth in secure environment',
+      mode: 'GUIDED',
+      clientGuidanceSteps: [
+        'Add required API credentials to your workspace secrets (never in chat).',
+        'Run the supplied smoke-test trigger.',
+        'Confirm delivery in the Client Portal.',
+      ],
+    },
+    { title: 'Owner secret-hygiene & edge-case checkup', mode: 'DIRECT' },
+  ],
+  'S-MRS-16': [
+    { title: 'Structure client FAQs/SOPs into grounded knowledge chunks', isAutomated: true },
+    { title: 'Draft system prompt, guardrails & red-team test matrix', isAutomated: true },
+    { title: 'Owner hallucination & escalation handoff human checkup', mode: 'DIRECT' },
+  ],
+  'S-MRS-17': [
+    { title: 'Align verified experience metrics with target job keywords', isAutomated: true },
+    { title: 'Draft LinkedIn profile, cover letter & outreach scripts', isAutomated: true },
+    { title: 'Owner accuracy & tone checkup (zero invented facts)', mode: 'DIRECT' },
+  ],
+  'S-MRS-18': [
+    { title: 'Run non-destructive TLS, header & DNS security checks', isAutomated: true },
+    { title: 'Compile confidential hardening report & config snippets', isAutomated: true },
+    { title: 'Owner confidentiality & remediation quality checkup', mode: 'DIRECT' },
   ],
   'S-GRV-01': [
     { title: 'Verify Gravatar email hash & public profile state via Gravatar endpoint', isAutomated: true },

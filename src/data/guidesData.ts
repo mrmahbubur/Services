@@ -96,7 +96,7 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         recommendedServiceId: 'S-MRS-10',
       },
     ],
-    relatedServiceIds: ['S-MRS-01', 'S-MRS-10', 'S-MRS-11'],
+    relatedServiceIds: ['S-MRS-01', 'S-MRS-10', 'S-MRS-11', 'S-MRS-15', 'S-MRS-16'],
     faqs: [
       {
         question: 'Should I share live production API keys in my initial quote brief?',
@@ -166,7 +166,7 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         recommendedServiceId: 'S-MRS-02',
       },
     ],
-    relatedServiceIds: ['S-MRS-06', 'S-MRS-02'],
+    relatedServiceIds: ['S-MRS-06', 'S-MRS-02', 'S-MRS-17'],
     faqs: [
       {
         question: 'Does ATS restructuring invent job metrics or skills?',
@@ -234,7 +234,7 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         recommendedServiceId: 'S-GRV-03',
       },
     ],
-    relatedServiceIds: ['S-MRS-07', 'S-GRV-01', 'S-GRV-02', 'S-GRV-03'],
+    relatedServiceIds: ['S-MRS-07', 'S-MRS-14', 'S-GRV-01', 'S-GRV-02', 'S-GRV-03'],
     faqs: [
       {
         question: 'Can I test my domain DNS before placing an order?',
@@ -301,7 +301,7 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
         recommendedServiceId: 'S-MRS-05',
       },
     ],
-    relatedServiceIds: ['S-MRS-03', 'S-MRS-04', 'S-MRS-05'],
+    relatedServiceIds: ['S-MRS-03', 'S-MRS-04', 'S-MRS-05', 'S-MRS-13', 'S-MRS-18'],
     faqs: [
       {
         question: 'Do I need to share my primary hosting or developer password?',

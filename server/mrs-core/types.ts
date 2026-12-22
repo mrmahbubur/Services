@@ -70,6 +70,9 @@ import type {
   OrderWorkAiTriageResult,
   OrderWorkStateLogEntry,
   OrderWorkStateUpdatePayload,
+  HumanCheckupChecks,
+  HumanCheckupRecord,
+  AToZStageReadiness,
 } from '../../shared/orderWorkState.js';
 export type {
   FulfilmentJobState,
@@ -78,6 +81,9 @@ export type {
   OrderWorkAiTriageResult,
   OrderWorkStateLogEntry,
   OrderWorkStateUpdatePayload,
+  HumanCheckupChecks,
+  HumanCheckupRecord,
+  AToZStageReadiness,
 };
 
 export interface OrderRecord {
@@ -355,6 +361,8 @@ export interface FulfilmentJob {
   changeLogs?: Array<{ id: string; timestamp: string; action: string; reason: string; operator: string }>;
   revisionCount?: number;
   checkpointApproved?: boolean;
+  humanCheckup?: HumanCheckupRecord;
+  humanCheckupHistory?: HumanCheckupRecord[];
   retryCount: number;
   createdAt: string;
   updatedAt: string;
