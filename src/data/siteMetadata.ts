@@ -21,8 +21,8 @@ export const OG_IMAGE_ALT = 'M R S — Professional Automation & Digital Service
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
-export const CATALOG_LAST_UPDATED_ISO = '2026-12-06';
-export const CATALOG_LAST_UPDATED_DISPLAY = 'December 6, 2026';
+export const CATALOG_LAST_UPDATED_ISO = '2026-12-23';
+export const CATALOG_LAST_UPDATED_DISPLAY = 'December 23, 2026';
 
 export interface CategoryMetaDef {
   slug: string;

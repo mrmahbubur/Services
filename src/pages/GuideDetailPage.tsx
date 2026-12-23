@@ -8,7 +8,6 @@ import {
   Image as ImageIcon,
   HelpCircle,
   ArrowRight,
-  AlertTriangle,
   List,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -117,16 +116,16 @@ export const GuideDetailPage: React.FC = () => {
             </p>
           </section>
 
-          {/* Visual Diagram Placeholder */}
-          <figure className="mrs-card p-6 border-dashed text-center space-y-2 bg-[#EEF2F6]/60 dark:bg-[#172033]/60">
-            <div className="mx-auto w-12 h-12 rounded-[12px] bg-[#F5A524]/15 border border-[#F5A524]/35 text-[#B45309] dark:text-[#F5B544] flex items-center justify-center">
-              <ImageIcon className="w-6 h-6" aria-hidden="true" />
+          {/* Visual Reference Summary */}
+          <figure className="mrs-card p-5 text-center space-y-1.5 bg-[#EEF2F6]/60 dark:bg-[#172033]/60">
+            <div className="mx-auto w-10 h-10 rounded-[12px] bg-[#0E7C86]/10 dark:bg-[#2CC4CF]/15 border border-[#0E7C86]/25 dark:border-[#2CC4CF]/25 text-[#0E7C86] dark:text-[#2CC4CF] flex items-center justify-center">
+              <ImageIcon className="w-5 h-5" aria-hidden="true" />
             </div>
-            <p className="font-mono text-xs font-bold text-[#B45309] dark:text-[#F5B544]">
+            <p className="text-sm font-semibold text-[#0F172A] dark:text-[#E8EEF7]">
               {guide.photoPlaceholder.caption}
             </p>
-            <figcaption className="text-sm text-[#475569] dark:text-[#9AA7BD]">
-              Recommended dimensions: {guide.photoPlaceholder.width}×{guide.photoPlaceholder.height} WebP/PNG — {guide.photoPlaceholder.alt}
+            <figcaption className="text-xs text-[#475569] dark:text-[#9AA7BD]">
+              {guide.photoPlaceholder.alt}
             </figcaption>
           </figure>
 
@@ -156,10 +155,10 @@ export const GuideDetailPage: React.FC = () => {
                   </ul>
                 )}
 
-                {sec.experienceNotePlaceholder && (
-                  <div className="p-4 rounded-[12px] border border-[#F5A524]/40 bg-[#F5A524]/10 text-sm flex items-start gap-2.5 text-[#B45309] dark:text-[#F5B544]">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{sec.experienceNotePlaceholder}</span>
+                {sec.fieldNote && (
+                  <div className="p-4 rounded-[12px] border border-[#0E7C86]/30 dark:border-[#2CC4CF]/30 bg-[#0E7C86]/[0.06] dark:bg-[#2CC4CF]/[0.08] text-sm flex items-start gap-2.5 text-[#0F172A] dark:text-[#E8EEF7]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#0E7C86] dark:text-[#2CC4CF]" aria-hidden="true" />
+                    <span>{sec.fieldNote}</span>
                   </div>
                 )}
               </section>

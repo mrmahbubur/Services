@@ -49,7 +49,11 @@ export const AIConciergeModal: React.FC = () => {
               text: `Hello! I see you are interested in "${svc?.name || conciergePrefillService}". What specific scope or deliverables are you looking to achieve? I will provide an exact catalog estimate and pre-fill your order request.`,
               recommendedServiceId: svc?.id,
               recommendedServiceName: svc?.name,
-              estimatedPrice: svc ? (svc.priceType === 'fixed' ? `$${svc.fixedPriceUSD} USD` : `${svc.rateUSD}`) : undefined,
+              estimatedPrice: svc
+                ? svc.priceType === 'fixed' && (svc.fixedPriceUSD ?? svc.minPriceUSD) != null
+                  ? `$${svc.fixedPriceUSD ?? svc.minPriceUSD} USD`
+                  : `${svc.rateUSD}`
+                : undefined,
             },
           ]);
         } else {

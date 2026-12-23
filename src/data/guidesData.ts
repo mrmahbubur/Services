@@ -4,7 +4,7 @@ export interface GuideSection {
   heading: string;
   body: string;
   steps?: string[];
-  experienceNotePlaceholder?: string;
+  fieldNote?: string;
 }
 
 export interface GuideComparisonRow {
@@ -49,11 +49,11 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
       'Start an automation, admin ops, or data entry project by documenting manual steps, sanitized sample inputs, desired schema format, and exception fallback rules. Clear input/output boundaries prevent rework and shorten delivery to 24–48 hours.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
-    updatedAt: '2026-12-06',
-    isTemplate: true,
+    updatedAt: '2026-12-23',
+    isTemplate: false,
     photoPlaceholder: {
-      alt: 'Workflow diagram placeholder showing sanitized input, processing step, and verified output',
-      caption: '[INSERT YOUR OWN WORKFLOW SCREENSHOT OR ARCHITECTURE DIAGRAM HERE]',
+      alt: 'Workflow diagram showing sanitized input, processing step, and verified output',
+      caption: 'Reference flow: sanitized input → validation & processing → human-checked output.',
       width: 1200,
       height: 630,
     },
@@ -66,14 +66,14 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
           'Specify exact output format (JSON, Markdown, CSV columns, or formatted report).',
           'Clarify whether edge cases should pause for human approval or return an exception flag.',
         ],
-        experienceNotePlaceholder:
-          '[ADD YOUR OWN EXPERIENCE HERE — Share a real anonymised workflow pattern you built and what input bottleneck clients run into most often.]',
+        fieldNote:
+          'Operational note: Providing sanitized sample inputs and an explicit output schema upfront lets M R S scope edge cases and confirm whether a rule-based script or AI-assisted step is the right fit before work begins.',
       },
       {
         heading: '2. Choose the Right Execution Path',
         body: 'Compare repeatable rule-based scripts against LLM-assisted steps so you only pay for AI inference where flexible classification or synthesis adds genuine value.',
-        experienceNotePlaceholder:
-          '[ADD YOUR OWN EXPERIENCE HERE — Document any Make, n8n, or Gemini API handoff rules you prefer.]',
+        fieldNote:
+          'Operational note: M R S defaults to deterministic rules for CSV cleanup, validation, and formatting, reserving API/AI steps for classification, drafting, or unstructured triage with a mandatory human review gate.',
       },
     ],
     comparisonRows: [
@@ -116,11 +116,11 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
       'An ATS-readable resume uses a clean single-column hierarchy, standard headings (Summary, Experience, Skills, Education), text-selectable PDF and DOCX formats, and exact terminology mapped honestly from your supplied history.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
-    updatedAt: '2026-12-06',
-    isTemplate: true,
+    updatedAt: '2026-12-23',
+    isTemplate: false,
     photoPlaceholder: {
-      alt: 'Annotated single-column ATS resume layout template preview',
-      caption: '[INSERT YOUR OWN BEFORE/AFTER ANONYMISED CV LAYOUT SCREENSHOT HERE]',
+      alt: 'Annotated single-column ATS resume layout preview',
+      caption: 'Reference structure: single-column selectable text with standard section headings.',
       width: 1200,
       height: 630,
     },
@@ -134,8 +134,8 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
           'Never include tables, charts, or skill-rating icons inside an ATS-targeted CV.',
           'Verify keywords honestly against 1 to 3 real target job descriptions.',
         ],
-        experienceNotePlaceholder:
-          '[ADD YOUR OWN EXPERIENCE HERE — Mention common parsing errors you spot when auditing client PDFs with the free M R S ATS Checker.]',
+        fieldNote:
+          'Operational note: Before rewriting a resume, run the plain text against a target job description in the free M R S ATS Checker (/tools) to spot missing role terminology while keeping all claims strictly faithful to your actual history.',
       },
       {
         heading: '2. Brief-to-Draft Technical Documentation Standards',
@@ -186,11 +186,11 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
       'Before updating web DNS, changing nameservers, or mapping a custom domain to Gravatar or Cloudflare, always export the complete zone file first so existing MX, SPF, DKIM, and DMARC records remain intact during cutover.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
-    updatedAt: '2026-12-06',
-    isTemplate: true,
+    updatedAt: '2026-12-23',
+    isTemplate: false,
     photoPlaceholder: {
-      alt: 'DNS record verification checklist placeholder showing A, CNAME, MX, and TXT records',
-      caption: '[INSERT YOUR OWN DNS PROPAGATION TEST SCREENSHOT HERE]',
+      alt: 'DNS record verification checklist showing A, CNAME, MX, and TXT records',
+      caption: 'Reference checklist: export zone file first, preserve MX/SPF/DKIM/DMARC, verify live.',
       width: 1200,
       height: 630,
     },
@@ -204,8 +204,8 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
           'Preserve MX, SPF, DKIM, and DMARC TXT records when adding A or CNAME records.',
           'Make one DNS change at a time and confirm propagation + TLS/SSL status before proceeding.',
         ],
-        experienceNotePlaceholder:
-          '[ADD YOUR OWN EXPERIENCE HERE — Note registrar nuances you have seen with Cloudflare, Namecheap, or GoDaddy CNAME flattening.]',
+        fieldNote:
+          'Operational note: Check whether your DNS provider flattens apex CNAME records or applies proxy toggling (for example Cloudflare orange-cloud mode) before updating verification records so SSL validation and email routing stay intact.',
       },
     ],
     comparisonRows: [
@@ -254,11 +254,11 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
       'Safe website maintenance, remote IT troubleshooting, and app store publishing follow three rules: create a full backup before touching live state, use revocable invited access rather than permanent passwords, and capture a clear change log after release.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
-    updatedAt: '2026-12-06',
-    isTemplate: true,
+    updatedAt: '2026-12-23',
+    isTemplate: false,
     photoPlaceholder: {
       alt: 'WordPress backup, Core Web Vitals audit, and App Store release compliance checklist',
-      caption: '[INSERT YOUR OWN PAGESPEED OR RELEASE CHECKLIST SCREENSHOT HERE]',
+      caption: 'Reference flow: baseline backup → invited role access → logged release verification.',
       width: 1200,
       height: 630,
     },
@@ -321,11 +321,11 @@ export const GUIDE_TEMPLATES: GuideTemplateItem[] = [
       'Get faster creative, tutoring, and setup outcomes by supplying exact brand text and target dimensions upfront, listing specific course milestones for coaching or roadmaps, and naming your exact smart TV or mobile player app.',
     author: OWNER_NAME,
     publishedAt: '2026-12-06',
-    updatedAt: '2026-12-06',
-    isTemplate: true,
+    updatedAt: '2026-12-23',
+    isTemplate: false,
     photoPlaceholder: {
       alt: 'Creative brief, syllabus milestones, and device player compatibility overview',
-      caption: '[INSERT YOUR OWN VECTOR SPEC OR CURRICULUM ROADMAP EXAMPLE HERE]',
+      caption: 'Reference checklist: finalized copy & dimensions, milestone goals, and device specs.',
       width: 1200,
       height: 630,
     },

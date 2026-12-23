@@ -257,7 +257,16 @@ export const RouteSeoManager: React.FC = () => {
     } else if (cleanPath === '/content-policy' || cleanPath === '/acceptable-use') {
       title = 'Acceptable Use & Content Policy | M R S';
       description = 'Authorized engagement rules and strictly prohibited request types enforced across M R S workflows and automation services.';
-    } else if (cleanPath === '/admin' || cleanPath.startsWith('/admin/') || cleanPath === '/portal' || cleanPath.startsWith('/payment') || cleanPath.startsWith('/pay')) {
+    } else if (
+      cleanPath === '/admin' ||
+      cleanPath.startsWith('/admin/') ||
+      cleanPath === '/portal' ||
+      cleanPath.startsWith('/portal/') ||
+      cleanPath.startsWith('/payment') ||
+      cleanPath.startsWith('/pay') ||
+      cleanPath.startsWith('/request') ||
+      cleanPath.startsWith('/order/')
+    ) {
       robots = 'noindex, nofollow';
     }
 

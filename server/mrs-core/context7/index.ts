@@ -44,7 +44,7 @@ export function buildContext7Manifest(): Context7Manifest {
       dimensionNumber: 2,
       id: 'dim2_authoritative_catalog',
       title: 'Authoritative Service Catalog',
-      summary: '16 production services across Career, Infrastructure, Growth, and IPTV with structured intake specifications.',
+      summary: `${CATALOG_SERVICES.length} production services across M R S Services, Gravatar Services, and M R S IPTV with structured intake specifications.`,
       status: 'active',
       attributes: {
         totalServices: CATALOG_SERVICES.length,

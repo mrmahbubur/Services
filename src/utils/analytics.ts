@@ -46,12 +46,36 @@ export function trackAdEvent(
   });
 }
 
+const BLOCKED_PII_KEYS = new Set([
+  'name',
+  'clientName',
+  'email',
+  'clientEmail',
+  'phone',
+  'whatsapp',
+  'address',
+  'pin',
+  'password',
+  'orderId',
+  'clientId',
+  'trxId',
+  'description',
+  'notes',
+  'fileName',
+]);
+
 export function trackConversionEvent(
   eventName: 'generate_lead' | 'add_payment_info',
   params: Record<string, any>
 ) {
+  const safeParams: Record<string, any> = {};
+  for (const [k, v] of Object.entries(params || {})) {
+    if (!BLOCKED_PII_KEYS.has(k)) {
+      safeParams[k] = v;
+    }
+  }
   dispatchGtag('event', eventName, {
-    ...params,
+    ...safeParams,
     run_mode: 'live',
     send_to: GA_MEASUREMENT_ID,
   });

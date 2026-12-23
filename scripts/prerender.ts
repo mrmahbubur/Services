@@ -181,11 +181,14 @@ function buildRoutes(): RouteSpec[] {
     bodyHtml: homeBody,
   });
 
+  const formatRatePair = (usd: string, bdt: string, sep = ' / ') =>
+    usd.trim() === bdt.trim() ? usd.trim() : `${usd}${sep}(${bdt})`;
+
   // 2. All Services Catalog
   const allServicesTable = activeServices
     .map(
       (s) =>
-        `<tr><td>${escapeHtml(s.serviceId)}</td><td><a href="/services/${escapeHtml(s.slug)}">${escapeHtml(s.name)}</a></td><td>${escapeHtml(s.category)}</td><td>${escapeHtml(s.rateUSD)} (${escapeHtml(s.rateBDT)})</td><td>${escapeHtml(s.typicalTurnaround)}</td></tr>`
+        `<tr><td>${escapeHtml(s.serviceId)}</td><td><a href="/services/${escapeHtml(s.slug)}">${escapeHtml(s.name)}</a></td><td>${escapeHtml(s.category)}</td><td>${escapeHtml(formatRatePair(s.rateUSD, s.rateBDT, ' '))}</td><td>${escapeHtml(s.typicalTurnaround)}</td></tr>`
     )
     .join('');
 
@@ -229,7 +232,7 @@ function buildRoutes(): RouteSpec[] {
     const catTable = catItems
       .map(
         (s) =>
-          `<tr><td>${escapeHtml(s.serviceId)}</td><td><a href="/services/${escapeHtml(s.slug)}">${escapeHtml(s.name)}</a></td><td>${escapeHtml(s.rateUSD)} · ${escapeHtml(s.rateBDT)}</td><td>${escapeHtml(s.typicalTurnaround)}</td></tr>`
+          `<tr><td>${escapeHtml(s.serviceId)}</td><td><a href="/services/${escapeHtml(s.slug)}">${escapeHtml(s.name)}</a></td><td>${escapeHtml(s.rateUSD.trim() === s.rateBDT.trim() ? s.rateUSD : `${s.rateUSD} · ${s.rateBDT}`)}</td><td>${escapeHtml(s.typicalTurnaround)}</td></tr>`
       )
       .join('');
     const faqHtml = cat.faqs
@@ -278,7 +281,7 @@ function buildRoutes(): RouteSpec[] {
             <tbody>${catTable}</tbody>
           </table>
           ${faqHtml}
-          <p>[ADD YOUR OWN EXPERIENCE HERE — Document client workflow insights for ${escapeHtml(cat.name)}.]</p>
+          <section><h2>Quality Control &amp; Client Isolation</h2><p>Orders under ${escapeHtml(cat.name)} follow a documented intake, written scope confirmation, and human quality-check workflow inside your isolated Client Portal.</p></section>
         </article>
       `),
     });
@@ -335,7 +338,7 @@ function buildRoutes(): RouteSpec[] {
     const matchingGuide = getGuideForService(svc.serviceId || svc.slug);
     const workflow = getServiceWorkflowContent(svc);
     const workflowStepsHtml = workflow.workflowSteps
-      .map((ws) => `<li><strong>${escapeHtml(ws.title)}:</strong> ${escapeHtml(ws.detail)}</li>`)
+      .map((ws) => `<li><strong>${escapeHtml(ws.title.replace(/^\d+\.\s*/, ''))}:</strong> ${escapeHtml(ws.detail)}</li>`)
       .join('');
     const faqHtml = (svc.faq || [])
       .map((f) => `<section><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></section>`)
@@ -360,7 +363,7 @@ function buildRoutes(): RouteSpec[] {
         <section><h2>What You Receive</h2><ul>${inclusionsHtml}</ul></section>
         <section><h2>What We Need From You</h2><ul>${requiredInputsHtml}</ul></section>
         <section><h2>Step-by-Step Process &amp; Turnaround (${escapeHtml(svc.typicalTurnaround)})</h2><ol>${workflowStepsHtml}</ol></section>
-        <section><h2>Price &amp; What Is Not Included</h2><p>Standard rate: ${escapeHtml(svc.rateUSD)} (${escapeHtml(svc.rateBDT)}). Guarantee: ${escapeHtml(svc.guarantee || 'Work matches the agreed scope or we fix it free.')}</p><ul>${notIncludedHtml}</ul></section>
+        <section><h2>Price &amp; What Is Not Included</h2><p>Standard rate: ${escapeHtml(formatRatePair(svc.rateUSD, svc.rateBDT, ' '))}. Guarantee: ${escapeHtml(svc.guarantee || 'Work matches the agreed scope or we fix it free.')}</p><ul>${notIncludedHtml}</ul></section>
         <section><h2>${escapeHtml(workflow.anonymisedExample.title)}</h2><p><strong>Brief:</strong> ${escapeHtml(workflow.anonymisedExample.scenario)}</p><p><strong>Outcome:</strong> ${escapeHtml(workflow.anonymisedExample.outcome)}</p></section>
         <section><h2>AI Assistance &amp; Quality Review Disclosure</h2><p>${escapeHtml(workflow.aiDisclosure)}</p></section>
         <section><h2>Frequently Asked Questions</h2>${faqHtml}</section>
@@ -447,7 +450,7 @@ function buildRoutes(): RouteSpec[] {
           <h2>${escapeHtml(sec.heading)}</h2>
           <p>${escapeHtml(sec.body)}</p>
           ${sec.steps ? `<ul>${sec.steps.map((st) => `<li>${escapeHtml(st)}</li>`).join('')}</ul>` : ''}
-          ${sec.experienceNotePlaceholder ? `<p>${escapeHtml(sec.experienceNotePlaceholder)}</p>` : ''}
+          ${sec.fieldNote ? `<p>${escapeHtml(sec.fieldNote)}</p>` : ''}
         </section>`
       )
       .join('');
@@ -506,7 +509,7 @@ function buildRoutes(): RouteSpec[] {
           <h1>${escapeHtml(guide.title)}</h1>
           <p>Author: ${escapeHtml(guide.author)} · Published: <time datetime="${escapeHtml(guide.publishedAt)}">${escapeHtml(guide.publishedAt)}</time> · Updated: <time datetime="${escapeHtml(guide.updatedAt)}">${escapeHtml(guide.updatedAt)}</time></p>
           <section><h2>Quick Answer</h2><p>${escapeHtml(guide.directAnswer)}</p></section>
-          <figure><figcaption>${escapeHtml(guide.photoPlaceholder.caption)} (${guide.photoPlaceholder.width}×${guide.photoPlaceholder.height})</figcaption></figure>
+          <figure><figcaption>${escapeHtml(guide.photoPlaceholder.caption)}</figcaption></figure>
           ${sectionsHtml}
           ${comparisonHtml}
         </article>
@@ -644,6 +647,52 @@ function buildRoutes(): RouteSpec[] {
       content: '<p>IPTV passes follow Mode C prepaid terms and are fulfilled via https://shahin-iptv.ai.studio/.</p>',
       inSitemap: true,
       priority: '0.4',
+    },
+    {
+      path: '/portal',
+      title: 'Client Portal | M R S',
+      desc: 'Private authenticated Client Portal for viewing M R S orders, payment review status, messages, and deliverables.',
+      h1: 'M R S Client Portal',
+      content: '<p>Sign in with your Client ID (MRS-YYMM-XXXX) and 6-digit PIN, or register a new workspace, to view only your own orders, payment review statuses, invoices, messages, and approved deliverables. JavaScript is required to authenticate and load private records.</p><p><a href="/services">Browse services</a> · <a href="/faq">Client Portal FAQ</a> · <a href="/contact">Contact support</a></p>',
+      inSitemap: false,
+      robots: 'noindex, nofollow',
+    },
+    {
+      path: '/request',
+      title: 'Request a Service | M R S',
+      desc: 'Submit a structured service request or quote inquiry to M R S Services.',
+      h1: 'Request a Service or Quote',
+      content: '<p>Select a service and submit your project scope to receive a unique reference ID and next steps. JavaScript is required to submit the interactive intake form.</p><p><a href="/services">Browse all services</a></p>',
+      inSitemap: false,
+      robots: 'noindex, nofollow',
+    },
+    {
+      path: '/payment',
+      title: 'Payment Instructions & Proof Review | M R S',
+      desc: 'View owner-approved payment instructions and submit transaction evidence for manual review.',
+      h1: 'Payment Instructions & Evidence Review',
+      content: '<p>Sign in or open your specific order invoice to view approved payment instructions and submit payment evidence for owner verification. JavaScript is required.</p>',
+      inSitemap: false,
+      robots: 'noindex, nofollow',
+    },
+    {
+      path: '/pay',
+      canonical: '/payment',
+      title: 'Invoice Payment | M R S',
+      desc: 'Submit payment evidence for manual review against an existing M R S invoice.',
+      h1: 'Invoice Payment',
+      content: '<p>Open your specific invoice link to submit payment evidence for manual review. JavaScript is required.</p>',
+      inSitemap: false,
+      robots: 'noindex, nofollow',
+    },
+    {
+      path: '/admin',
+      title: 'Owner Operations Console | M R S',
+      desc: 'Authenticated owner-only console for M R S order, payment, and fulfilment operations.',
+      h1: 'Owner Operations Console',
+      content: '<p>Owner authentication required. This route is excluded from search indexing.</p>',
+      inSitemap: false,
+      robots: 'noindex, nofollow',
     },
   ];
 

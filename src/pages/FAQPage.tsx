@@ -14,7 +14,7 @@ const FAQ_DATA: FAQItem[] = [
   {
     category: 'Client ID & Portal',
     question: 'How do I obtain a Client ID and PIN to access the portal?',
-    answer: 'There is no public open registration. When you submit your first order or quote request, our system server-side generates a unique Client ID in the format MRS-YYMM-XXXX along with a one-time 6-digit access PIN. Save these credentials to log in at /portal anytime.',
+    answer: 'You can either register directly inside /portal or submit your first order/quote request. In both cases, the server creates an isolated Client ID in the format MRS-YYMM-XXXX and a 6-digit access PIN. Save these credentials to sign in at /portal anytime.',
   },
   {
     category: 'Client ID & Portal',

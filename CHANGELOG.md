@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 — Full Website Audit, Content Repair & Private-Route Hardening
+- Removed all bracketed `[ADD YOUR OWN EXPERIENCE HERE]` and `[INSERT YOUR OWN ...]` placeholders from `src/data/guidesData.ts`, `src/pages/GuideDetailPage.tsx`, `src/utils/i18n.ts`, and `scripts/prerender.ts`, replacing them with verifiable operational notes.
+- Normalized `S-MRS-06` `rateUSD` (`$15 Fixed`) to eliminate duplicated BDT text, added explicit `fixedPriceUSD` on `S-MRS-13`, `S-MRS-14`, `S-MRS-17`, and `S-MRS-18`, added a safe `fixedPriceUSD ?? minPriceUSD` fallback in `AIConciergeModal.tsx`, and deduplicated identical USD/BDT labels in `scripts/prerender.ts`.
+- Fixed duplicated `<ol>` step numbering (`1. 1.`) in prerendered service pages, synced `server/mrs-core/context7/index.ts` to dynamic `CATALOG_SERVICES.length` (22), aligned `/faq` onboarding text with `/portal` self-registration, and updated `CATALOG_LAST_UPDATED_ISO` to `2026-12-23`.
+- Added dedicated `noindex, nofollow` prerendered HTML shells for `/portal`, `/request`, `/payment`, `/pay`, and `/admin`, marked `/request*` and `/order/*` `noindex, nofollow` in `RouteSeoManager.tsx`, and added PII key filtering to `trackConversionEvent` in `src/utils/analytics.ts`.
+- Added audit and operations documentation (`AUDIT_REPORT.md`, `IMPLEMENTATION_PLAN.md`, `SERVICE_CATALOG.md`, `TEST_PLAN.md`, `TEST_RESULTS.md`, `SECURITY_PRIVACY_REVIEW.md`, `OPERATIONS_GUIDE.md`, `ROLLBACK.md`).
+
 ## 2026-12-18 — Lettr Transactional Email SDK & Lettr SMTP Integration
 - Installed the official `lettr` Node SDK (`github.com/lettr-com/lettr-node`) and integrated it as the primary transactional email transport in `server/mrs-core/payments/mailer.ts` alongside Lettr SMTP (`smtp.lettr.com:465` TLS / `587` STARTTLS) via Nodemailer.
 - Added masked placeholder sanitization (`sanitizeSecretEnv`), retry with exponential backoff (`idempotency_in_progress`, `send_error`, `transmission_failed`, network/4xx transient errors), and `Idempotency-Key` support across signup, order receipt, payment verification & activation codes, PIN reset notices, deliverable notifications, contact inquiries, and Admin outbound replies.
