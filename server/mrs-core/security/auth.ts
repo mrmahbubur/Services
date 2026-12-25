@@ -8,7 +8,21 @@ import { Request, Response, NextFunction } from 'express';
 const SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 export function hashPin(pin: string): string {
-  return crypto.createHash('sha256').update(pin.trim()).digest('hex');
+  return hashPasswordScrypt(String(pin || '').trim());
+}
+
+export function needsPinRehash(storedHash: string): boolean {
+  return !storedHash || typeof storedHash !== 'string' || !storedHash.startsWith('scrypt$');
+}
+
+export function verifyPin(pin: string, storedHash: string): boolean {
+  const cleanPin = String(pin || '').trim();
+  if (!cleanPin || !storedHash || typeof storedHash !== 'string') return false;
+  if (storedHash.startsWith('scrypt$')) {
+    return verifyPasswordScrypt(cleanPin, storedHash);
+  }
+  const legacyDigest = crypto.createHash('sha256').update(cleanPin).digest('hex');
+  return timingSafeEqualStrings(legacyDigest, storedHash);
 }
 
 export function timingSafeEqualStrings(a: string, b: string): boolean {

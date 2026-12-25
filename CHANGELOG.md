@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 — Client PIN `scrypt` Migration, Idempotency Guards & Honest Email Feedback
+- Upgraded client 6-digit PIN hashing in `server/mrs-core/security/auth.ts` from unsalted SHA-256 to salted `scrypt` (`hashPasswordScrypt`) with constant-time `verifyPin` and automatic `scrypt$` upgrade on login for legacy SHA-256 hashes.
+- Removed Client ID disclosure from duplicate-email `409` responses on `POST /api/portal/register`.
+- Added validated optional `idempotencyKey` deduplication to `POST /api/orders` and `POST /api/contact`, saved `invoiceId` on newly created orders (with `orderId` lookup fallback on replay), persisted inquiry/order records *before* sending email notices so transient mailer errors cannot lose submissions, and wired honest `emailSent`/`emailStatus` feedback into `src/pages/AboutContactPage.tsx`.
+- Hardened `src/utils/analytics.ts` by blocking snake_case identifier keys (`order_id`, `client_id`, `invoice_id`, `invoiceId`, `trx_id`) and removed `order_id` from the `generate_lead` event in `src/pages/RequestOrderPage.tsx`.
+- Aligned PIN-hashing descriptions in `server/mrs-core/context7/index.ts`, `src/pages/FAQPage.tsx`, and `scripts/prerender.ts` with salted `scrypt`, and added Scenario 22 to `tests/lite6-verification.ts` (22/22 passing).
+
 ## 2026-12-23 — Full Website Audit, Content Repair & Private-Route Hardening
 - Removed all bracketed `[ADD YOUR OWN EXPERIENCE HERE]` and `[INSERT YOUR OWN ...]` placeholders from `src/data/guidesData.ts`, `src/pages/GuideDetailPage.tsx`, `src/utils/i18n.ts`, and `scripts/prerender.ts`, replacing them with verifiable operational notes.
 - Normalized `S-MRS-06` `rateUSD` (`$15 Fixed`) to eliminate duplicated BDT text, added explicit `fixedPriceUSD` on `S-MRS-13`, `S-MRS-14`, `S-MRS-17`, and `S-MRS-18`, added a safe `fixedPriceUSD ?? minPriceUSD` fallback in `AIConciergeModal.tsx`, and deduplicated identical USD/BDT labels in `scripts/prerender.ts`.

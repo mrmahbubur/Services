@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -103,6 +103,9 @@ export const RequestOrderPage: React.FC = () => {
   const [senderMask, setSenderMask] = useState<string>(savedDraft?.senderMask || '');
   const [paymentNote, setPaymentNote] = useState<string>(savedDraft?.paymentNote || '');
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string>('');
+  const orderIdemKeyRef = useRef<string>(
+    `ORDKEY_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+  );
   const [proofFileName, setProofFileName] = useState<string>('');
 
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
@@ -274,6 +277,7 @@ export const RequestOrderPage: React.FC = () => {
         isRush: rushDelivery,
         rushDelivery,
         couponCode: appliedCoupon?.code,
+        idempotencyKey: orderIdemKeyRef.current,
       });
 
       const nextResult: OrderResultState = {
@@ -291,7 +295,6 @@ export const RequestOrderPage: React.FC = () => {
         service_name: selectedService.name,
         value: finalPriceUSD,
         currency: 'USD',
-        order_id: res.order.orderId,
       });
 
       setStep(3);

@@ -87,7 +87,7 @@ export function buildContext7Manifest(): Context7Manifest {
       status: 'enforced',
       attributes: {
         firestoreSecurityRules: 'Locked (read/write false)',
-        clientAuth: '6-digit PIN with PBKDF2/SHA-256 hash',
+        clientAuth: '6-digit PIN with salted scrypt hash (legacy SHA-256 auto-upgraded on login)',
         maxLoginAttempts: 5,
         lockoutDurationMinutes: 15,
         webhookSignatures: 'HMAC-SHA256 with timestamp replay window',

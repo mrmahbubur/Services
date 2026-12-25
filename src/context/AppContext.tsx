@@ -99,6 +99,7 @@ interface AppContextType {
     noAi?: boolean;
     intake?: Record<string, any>;
     files?: { name: string; url: string; size?: string }[];
+    idempotencyKey?: string;
   }) => Promise<{ order: OrderRecord; client: ClientRecord; plainPin?: string; isNewClient: boolean }>;
 
   // Payment proof flow
@@ -1018,6 +1019,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     noAi?: boolean;
     intake?: Record<string, any>;
     files?: { name: string; url: string; size?: string }[];
+    idempotencyKey?: string;
   }) => {
     const isRushOrder = Boolean(payload.isRush || payload.rushDelivery);
     const service =
@@ -1039,6 +1041,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         planMonths: payload.planMonths,
         noAi: Boolean(payload.noAi),
         intake: payload.intake || {},
+        ...(payload.idempotencyKey ? { idempotencyKey: payload.idempotencyKey } : {}),
       }),
     });
 

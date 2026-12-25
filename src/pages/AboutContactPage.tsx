@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { SponsorSupportPanel } from '../components/SponsorSupportPanel';
 import {
@@ -46,7 +46,12 @@ export const AboutContactPage: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; message?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [submittedEmailSent, setSubmittedEmailSent] = useState<boolean | null>(null);
+  const [submittedEmailStatus, setSubmittedEmailStatus] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const contactIdemKeyRef = useRef<string>(
+    `INQKEY_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+  );
 
   useEffect(() => {
     fetch('/api/owner/profile')
@@ -82,7 +87,12 @@ export const AboutContactPage: React.FC = () => {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), message: message.trim() }),
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          message: message.trim(),
+          idempotencyKey: contactIdemKeyRef.current,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -90,8 +100,17 @@ export const AboutContactPage: React.FC = () => {
         showToast('Delivery Error', data.error || 'Could not dispatch message.', 'error');
         return;
       }
+      const emailSent = Boolean(data.emailSent);
       setSubmittedId(data.inquiryId || 'LOGGED');
-      showToast('Message Dispatched', `Inquiry ${data.inquiryId || ''} persisted for owner review.`, 'success');
+      setSubmittedEmailSent(emailSent);
+      setSubmittedEmailStatus(data.emailStatus || (emailSent ? 'sent' : 'pending_mailer_config'));
+      showToast(
+        emailSent ? 'Message Sent' : 'Inquiry Saved',
+        emailSent
+          ? `Inquiry ${data.inquiryId || ''} saved and email notice sent to owner.`
+          : `Inquiry ${data.inquiryId || ''} saved in the owner queue for review (email notice pending mailer configuration).`,
+        'success'
+      );
     } catch (err: any) {
       setSubmitError(err?.message || 'Network error while contacting server.');
       showToast('Network Error', err?.message || 'Could not reach server.', 'error');
@@ -291,14 +310,19 @@ export const AboutContactPage: React.FC = () => {
                 Inquiry Logged ({submittedId})
               </h3>
               <p className="text-[#475569] dark:text-[#E8EEF7]/90">
-                Thank you, {name}. Your inquiry has been stored on the server and routed to <strong>{ownerEmail}</strong>.
+                {submittedEmailSent
+                  ? <>Thank you, {name}. Your inquiry has been saved and an email notice has been sent to <strong>{ownerEmail}</strong>.</>
+                  : <>Thank you, {name}. Your inquiry has been saved in the server queue for <strong>{ownerEmail}</strong>. An automated email notice is currently pending mailer delivery ({submittedEmailStatus || 'queued'}), so your message will be reviewed directly in the operations queue.</>}
               </p>
               <button
                 type="button"
                 onClick={() => {
                   setSubmittedId(null);
+                  setSubmittedEmailSent(null);
+                  setSubmittedEmailStatus(null);
                   setMessage('');
                   setFieldErrors({});
+                  contactIdemKeyRef.current = `INQKEY_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
                 }}
                 className="mrs-btn px-5 bg-[#FFFFFF] dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2A3D] text-sm font-semibold"
               >

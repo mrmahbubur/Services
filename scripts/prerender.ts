@@ -615,7 +615,7 @@ function buildRoutes(): RouteSpec[] {
     {
       path: '/privacy',
       title: 'Privacy Policy & Data Isolation | M R S',
-      desc: 'How M R S isolates client briefs, SHA-256 PIN hashes, invoices, and deliverables in private Client ID workspaces.',
+      desc: 'How M R S isolates client briefs, salted scrypt PIN hashes, invoices, and deliverables in private Client ID workspaces.',
       h1: 'Privacy Policy & Client Data Isolation',
       content: '<p>Each client workspace is isolated by Client ID and hashed PIN verification with strict access controls.</p>',
       inSitemap: true,

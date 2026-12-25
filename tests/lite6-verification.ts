@@ -5,6 +5,7 @@
  */
 
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -2213,7 +2214,107 @@ async function run() {
 
     console.log('  [PASS] 21. Complete A-to-Z work process with human checkup, rework loop, staleness guard & audit report');
 
-    console.log('\nALL 21 VERIFICATION TESTS PASSED (21/21).');
+    // -----------------------------------------------------------------------
+    // TEST 22: Salted scrypt PIN hashing, legacy SHA-256 auto-upgrade,
+    //          non-leaking duplicate registration, order/contact idempotency
+    // -----------------------------------------------------------------------
+    const scryptReg = await api('POST', '/api/portal/register', {
+      name: 'Scrypt Verification Client',
+      email: 'scrypt-client@example.com',
+      whatsapp: '+8801700000022',
+      country: 'Bangladesh',
+      pin: '482916',
+    });
+    assert.equal(scryptReg.status, 201, 'New client registration must succeed');
+    const scryptClientId = scryptReg.data.client.clientId;
+    const storedNewClient = await store.get<any>('clients', scryptClientId);
+    assert.ok(storedNewClient.pinHash.startsWith('scrypt$'), 'New client PIN must be stored as salted scrypt hash');
+
+    // Duplicate email registration must return 409 without leaking Client ID
+    const dupReg = await api('POST', '/api/portal/register', {
+      name: 'Duplicate Probe',
+      email: 'scrypt-client@example.com',
+      pin: '123456',
+    });
+    assert.equal(dupReg.status, 409, 'Duplicate email registration must return 409');
+    assert.ok(!String(dupReg.data.error || '').includes(scryptClientId), 'Duplicate email 409 must NOT leak Client ID');
+
+    // Legacy unsalted SHA-256 client logs in and transparently upgrades to scrypt$
+    const legacyPin = '739154';
+    const legacySha256 = crypto.createHash('sha256').update(legacyPin).digest('hex');
+    const legacyClientId = 'MRS-2612-9022';
+    await store.set('clients', legacyClientId, {
+      clientId: legacyClientId,
+      name: 'Legacy PIN Client',
+      email: 'legacy-pin@example.com',
+      whatsapp: '',
+      country: 'US',
+      pinHash: legacySha256,
+      loginFailures: 0,
+      tokenVersion: 1,
+      trustTier: 'new',
+      createdAt: new Date().toISOString(),
+    });
+    const legacyLogin = await api('POST', '/api/portal/login', {
+      clientId: legacyClientId,
+      pin: legacyPin,
+    });
+    assert.equal(legacyLogin.status, 200, 'Legacy SHA-256 PIN must still authenticate cleanly');
+    const upgradedClient = await store.get<any>('clients', legacyClientId);
+    assert.ok(upgradedClient.pinHash.startsWith('scrypt$'), 'Legacy SHA-256 PIN must auto-upgrade to scrypt$ on login');
+
+    // Order idempotency key deduplicates retries without creating a second order/invoice
+    const ordIdemKey = 'ORDKEY_TEST_22_ABCDEF12';
+    const ordA = await api('POST', '/api/orders', {
+      serviceId: 'S-MRS-06',
+      details: 'Two-page ATS resume rewrite for backend engineer role.',
+      clientName: 'Idem Order Client',
+      clientEmail: 'idem-order@example.com',
+      clientWhatsapp: '+8801700000023',
+      clientCountry: 'Bangladesh',
+      idempotencyKey: ordIdemKey,
+    });
+    assert.equal(ordA.status, 201);
+    assert.equal(typeof ordA.data.emailSent, 'boolean');
+    assert.ok(['sent', 'pending_mailer_config', 'failed'].includes(ordA.data.emailStatus));
+    const ordB = await api('POST', '/api/orders', {
+      serviceId: 'S-MRS-06',
+      details: 'Two-page ATS resume rewrite for backend engineer role.',
+      clientName: 'Idem Order Client',
+      clientEmail: 'idem-order@example.com',
+      clientWhatsapp: '+8801700000023',
+      clientCountry: 'Bangladesh',
+      idempotencyKey: ordIdemKey,
+    });
+    assert.equal(ordB.status, 200);
+    assert.equal(ordB.data.deduplicated, true);
+    assert.equal(ordB.data.order.orderId, ordA.data.order.orderId, 'Duplicate idempotencyKey must return the original order');
+    assert.equal(ordB.data.invoice.invoiceId, ordA.data.invoice.invoiceId, 'Duplicate idempotencyKey must return the original invoice');
+
+    // Contact idempotency key deduplicates retries and reports honest email status
+    const inqIdemKey = 'INQKEY_TEST_22_ABCDEF12';
+    const inqA = await api('POST', '/api/contact', {
+      name: 'Idem Contact Sender',
+      email: 'idem-contact@example.com',
+      message: 'Checking honest email status and idempotency protection.',
+      idempotencyKey: inqIdemKey,
+    });
+    assert.equal(inqA.status, 201);
+    assert.equal(typeof inqA.data.emailSent, 'boolean');
+    assert.ok(['sent', 'pending_mailer_config', 'failed'].includes(inqA.data.emailStatus));
+    const inqB = await api('POST', '/api/contact', {
+      name: 'Idem Contact Sender',
+      email: 'idem-contact@example.com',
+      message: 'Checking honest email status and idempotency protection.',
+      idempotencyKey: inqIdemKey,
+    });
+    assert.equal(inqB.status, 200);
+    assert.equal(inqB.data.deduplicated, true);
+    assert.equal(inqB.data.inquiryId, inqA.data.inquiryId, 'Duplicate contact idempotencyKey must return the original inquiryId');
+
+    console.log('  [PASS] 22. Salted scrypt PIN hashing, legacy SHA-256 auto-upgrade, non-leaking 409 & order/contact idempotency');
+
+    console.log('\nALL 22 VERIFICATION TESTS PASSED (22/22).');
   } finally {
     globalThis.fetch = origFetch;
     await new Promise<void>((resolve) => server.close(() => resolve()));

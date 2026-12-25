@@ -57,6 +57,8 @@ import {
 } from './deliverables/formatter.js';
 import {
   hashPin,
+  verifyPin,
+  needsPinRehash,
   timingSafeEqualStrings,
   hashPasswordScrypt,
   verifyPasswordScrypt,
@@ -1355,36 +1357,66 @@ Respond as JSON with exact keys:
   });
 
   app.post('/api/contact', rateLimitByIp(publicEndpointLimiter, 'contact'), async (req: Request, res: Response) => {
-    const { name, email, message } = req.body || {};
+    const { name, email, message, idempotencyKey } = req.body || {};
     if (!String(name || '').trim() || !String(email || '').trim() || !String(message || '').trim()) {
       return res.status(400).json({ success: false, error: 'Name, email, and message are required.' });
     }
     if (containsSecretOrPassword(String(message))) {
       return res.status(400).json({ success: false, error: 'Please remove passwords or private API keys before submitting.' });
     }
+    const cleanKey =
+      typeof idempotencyKey === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(idempotencyKey.trim())
+        ? idempotencyKey.trim()
+        : '';
+    if (cleanKey) {
+      const existingInq = await store.list<any>('contact_inquiries', (r) => r.idempotencyKey === cleanKey);
+      if (existingInq.length > 0) {
+        const prev = existingInq[0];
+        return res.status(200).json({
+          success: true,
+          inquiryId: prev.id,
+          routedTo: prev.routedTo || OWNER_EMAIL,
+          emailSent: Boolean(prev.emailSent),
+          emailStatus: prev.emailStatus || (prev.emailSent ? 'sent' : 'pending_mailer_config'),
+          deduplicated: true,
+        });
+      }
+    }
     const inquiryId = `INQ-${Date.now().toString(36).toUpperCase()}`;
-    const record = {
+    const record: Record<string, any> = {
       id: inquiryId,
       name: String(name).trim().slice(0, 120),
       email: String(email).trim().slice(0, 180),
       message: String(message).trim().slice(0, 4000),
       routedTo: OWNER_EMAIL,
+      emailSent: false,
+      emailStatus: 'pending_mailer_config',
+      ...(cleanKey ? { idempotencyKey: cleanKey } : {}),
       createdAt: new Date().toISOString(),
     };
     await store.set('contact_inquiries', inquiryId, record);
-    await recordAudit('CONTACT_INQUIRY_RECEIVED', record.email, `Direct message ${inquiryId} logged for ${OWNER_EMAIL}`, inquiryId);
+
+    let emailSent = false;
+    let emailStatus: 'sent' | 'pending_mailer_config' | 'failed' = 'pending_mailer_config';
     try {
-      await sendContactInquiryNoticeEmail(store, {
+      const mailRes = await sendContactInquiryNoticeEmail(store, {
         ownerEmail: OWNER_EMAIL,
         senderName: record.name,
         senderEmail: record.email,
         inquiryId,
         message: record.message,
       });
+      emailSent = Boolean(mailRes?.sent);
+      emailStatus = mailRes?.status || (emailSent ? 'sent' : 'pending_mailer_config');
     } catch (mailErr) {
       console.error('[Contact Inquiry Email Error]', mailErr);
+      emailStatus = 'failed';
     }
-    return res.status(201).json({ success: true, inquiryId, routedTo: OWNER_EMAIL });
+    record.emailSent = emailSent;
+    record.emailStatus = emailStatus;
+    await store.set('contact_inquiries', inquiryId, record);
+    await recordAudit('CONTACT_INQUIRY_RECEIVED', record.email, `Direct message ${inquiryId} logged for ${OWNER_EMAIL} (email: ${emailStatus})`, inquiryId);
+    return res.status(201).json({ success: true, inquiryId, routedTo: OWNER_EMAIL, emailSent, emailStatus });
   });
 
   // ===========================================================================
@@ -1406,6 +1438,7 @@ Respond as JSON with exact keys:
       planMonths,
       intake = {},
       files = [],
+      idempotencyKey,
     } = req.body || {};
 
     if (!serviceId || !clientEmail || !clientName || !details) {
@@ -1415,6 +1448,57 @@ Respond as JSON with exact keys:
         code: 'bad_intake',
         fields: ['serviceId', 'clientName', 'clientEmail', 'details'],
       });
+    }
+
+    const cleanOrderIdemKey =
+      typeof idempotencyKey === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(idempotencyKey.trim())
+        ? idempotencyKey.trim()
+        : '';
+    if (cleanOrderIdemKey) {
+      const existingByKey = await store.list<OrderRecord>(
+        'orders',
+        (o: any) => o.idempotencyKey === cleanOrderIdemKey
+      );
+      if (existingByKey.length > 0) {
+        const existingOrder = existingByKey[0];
+        const existingInvId = (existingOrder as any).invoiceId as string | undefined;
+        let existingInvoice: InvoiceRecord | null = existingInvId
+          ? await store.get<InvoiceRecord>('invoices', existingInvId)
+          : null;
+        if (!existingInvoice) {
+          const invMatches = await store.list<InvoiceRecord>(
+            'invoices',
+            (inv) => inv.orderId === (existingOrder.orderId || existingOrder.id)
+          );
+          existingInvoice = invMatches[0] || null;
+        }
+        const existingClient = await store.get<ClientRecord>('clients', existingOrder.clientId);
+        const existingToken = existingClient
+          ? generateToken({
+              clientId: existingClient.clientId,
+              email: existingClient.email,
+              tokenVersion: existingClient.tokenVersion || 1,
+            })
+          : undefined;
+        return res.status(200).json({
+          order: existingOrder,
+          invoice: existingInvoice,
+          client: existingClient
+            ? {
+                clientId: existingClient.clientId,
+                name: existingClient.name,
+                email: existingClient.email,
+                whatsapp: existingClient.whatsapp,
+                country: existingClient.country,
+              }
+            : { clientId: existingOrder.clientId, name: clientName, email: clientEmail, whatsapp: clientWhatsapp, country: clientCountry },
+          isNewClient: false,
+          deduplicated: true,
+          emailSent: Boolean((existingOrder as any).confirmationEmailSent),
+          emailStatus: (existingOrder as any).confirmationEmailStatus || 'pending_mailer_config',
+          token: existingToken,
+        });
+      }
     }
 
     if (containsSecretOrPassword(details) || containsSecretOrPassword(JSON.stringify(intake))) {
@@ -1560,10 +1644,11 @@ Respond as JSON with exact keys:
       revisionsTotal: 2,
       revisionsUsed: 0,
       deliverablesLocked: Boolean(service.deliverablesLockedUntilPaid),
+      invoiceId: invoice.invoiceId,
+      ...(cleanOrderIdemKey ? { idempotencyKey: cleanOrderIdemKey } : {}),
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
-    };
-    await store.set('orders', order.id, order);
+    } as OrderRecord;
 
     const job: FulfilmentJob = {
       id: `JOB-${order.id}`,
@@ -1577,13 +1662,19 @@ Respond as JSON with exact keys:
     };
     await store.set('jobs', job.id, job);
 
+    (order as any).confirmationEmailSent = false;
+    (order as any).confirmationEmailStatus = 'pending_mailer_config';
+    await store.set('orders', order.id, order);
+
     const token = generateToken({ clientId: client.clientId, email: client.email, tokenVersion: client.tokenVersion || 1 });
     setSessionCookie(req, res, 'mrs_session', token);
 
     await recordAudit('CREATE_ORDER', client.clientId, `Order ${order.id} placed for ${service.name} ($${priceUSD})`, order.id);
     await logCamelliaActivity('order_registered', 'order', order.id, `Registered ${order.id} for ${service.name} ($${priceUSD})`);
+    let emailSent = false;
+    let emailStatus: 'sent' | 'pending_mailer_config' | 'failed' = 'pending_mailer_config';
     try {
-      await sendOrderConfirmationEmail(store, {
+      const mailRes = await sendOrderConfirmationEmail(store, {
         clientEmail: client.email,
         clientName: client.name,
         clientId: client.clientId,
@@ -1595,9 +1686,15 @@ Respond as JSON with exact keys:
         amountBDT: priceBDT,
         isNewClient,
       });
+      emailSent = Boolean(mailRes?.sent);
+      emailStatus = mailRes?.status || (emailSent ? 'sent' : 'pending_mailer_config');
     } catch (mailErr) {
       console.error('[Order Confirmation Email Error]', mailErr);
+      emailStatus = 'failed';
     }
+    (order as any).confirmationEmailSent = emailSent;
+    (order as any).confirmationEmailStatus = emailStatus;
+    await store.set('orders', order.id, order);
 
     return res.status(201).json({
       order,
@@ -1605,6 +1702,8 @@ Respond as JSON with exact keys:
       client: { clientId: client.clientId, name: client.name, email: client.email, whatsapp: client.whatsapp, country: client.country },
       isNewClient,
       plainPin,
+      emailSent,
+      emailStatus,
       token,
     });
   });
@@ -1624,7 +1723,7 @@ Respond as JSON with exact keys:
     if (existing.length > 0) {
       return res.status(409).json({
         success: false,
-        error: `An account already exists for ${cleanEmail} (${existing[0].clientId}). Sign in with your Client ID & PIN or ask admin to reset your PIN.`,
+        error: 'An account already exists for this email address. Sign in with your Client ID & PIN or contact support to recover access.',
       });
     }
 
@@ -1702,14 +1801,21 @@ Respond as JSON with exact keys:
       });
     }
 
-    if (client.pinHash !== hashPin(String(pin).trim())) {
+    if (!verifyPin(String(pin).trim(), client.pinHash)) {
       const failures = (client.loginFailures || 0) + 1;
       const lockedUntil = failures >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : undefined;
       await store.update('clients', client.clientId, { loginFailures: failures, lockedUntil });
       return res.status(401).json({ success: false, error: 'Invalid Client ID or PIN', code: 'bad_login' });
     }
 
-    await store.update('clients', client.clientId, { loginFailures: 0, lockedUntil: undefined });
+    const upgradePatch: Partial<ClientRecord> = needsPinRehash(client.pinHash)
+      ? { pinHash: hashPin(String(pin).trim()) }
+      : {};
+    await store.update('clients', client.clientId, {
+      loginFailures: 0,
+      lockedUntil: undefined,
+      ...upgradePatch,
+    });
     const token = generateToken({ clientId: client.clientId, email: client.email, tokenVersion: client.tokenVersion || 1 });
     setSessionCookie(req, res, 'mrs_session', token);
 
@@ -1735,7 +1841,7 @@ Respond as JSON with exact keys:
     }
     const client = await store.get<ClientRecord>('clients', clientId);
     if (!client) return res.status(404).json({ success: false, error: 'Client not found' });
-    if (client.pinHash !== hashPin(String(currentPin).trim())) {
+    if (!verifyPin(String(currentPin).trim(), client.pinHash)) {
       return res.status(401).json({ success: false, error: 'Current PIN does not match server record.' });
     }
     const nextVersion = (client.tokenVersion || 1) + 1;

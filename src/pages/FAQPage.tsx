@@ -19,7 +19,7 @@ const FAQ_DATA: FAQItem[] = [
   {
     category: 'Client ID & Portal',
     question: 'What happens if I lose my 6-digit access PIN?',
-    answer: 'Because PINs are cryptographically hashed using SHA-256 for zero-trust client isolation, plain PINs cannot be viewed by anyone. If lost, you can contact the owner desk (mr216873@gmail.com) to request an authorized PIN reset.',
+    answer: 'Because PINs are cryptographically hashed using salted scrypt for zero-trust client isolation, plain PINs cannot be viewed by anyone. If lost, you can contact the owner desk (mr216873@gmail.com) to request an authorized PIN reset.',
   },
   {
     category: 'Payments',
